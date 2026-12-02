@@ -5,6 +5,12 @@ const { createApp } = await import("./create-app.js");
 const { loadConfig } = await import("./config.js");
 
 const config = loadConfig();
+const { ownerSetupProblem } = await import("./demo-seed.js");
+const ownerProblem = ownerSetupProblem(config);
+if (ownerProblem) {
+  console.error(ownerProblem);
+  process.exit(1);
+}
 const app = await createApp(config);
 const { startMaintenance } = await import("./maintenance.js");
 const server = app.listen(config.port, "0.0.0.0", () => {

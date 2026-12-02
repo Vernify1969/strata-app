@@ -79,8 +79,8 @@ function daysUntil(expiry, today) {
   return Math.round((Date.parse(expiry + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) / 86400000);
 }
 
-export function complianceBlock(db, userId, today) {
-  const rows = db.prepare("SELECT kind, expiry_on, created_at FROM contractor_documents WHERE user_id = ? ORDER BY created_at DESC").all(userId);
+export async function complianceBlock(db, userId, today) {
+  const rows = await db.prepare("SELECT kind, expiry_on, created_at FROM contractor_documents WHERE user_id = ? ORDER BY created_at DESC").all(userId);
   const latest = {};
   for (const row of rows) if (!latest[row.kind]) latest[row.kind] = row;
   const expired = Object.values(latest).find(row => row.expiry_on && row.expiry_on < today);
@@ -111,32 +111,32 @@ export function registerDocumentRoutes(app, { db, config, mail, sendError, requi
     const stored = id + TYPES[mime];
     await saveObject(config, "document", stored, bytes, mime);
     const now = new Date().toISOString();
-    db.prepare(`INSERT INTO contractor_documents
+    await db.prepare(`INSERT INTO contractor_documents
       (id, user_id, kind, stored_name, original_name, mime, declared, declared_at, expiry_on, licence_number, suggested_expiry, suggested_number, suggested_kind, created_at)
       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, req.user.id, kind, stored, filename, mime, now, expiry, number,
       suggestions.suggestedExpiry, suggestions.suggestedNumber, suggestions.suggestedKind, now
     );
-    audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "document.declared", subjectType: "document", subjectId: id, detail: { kind, expiry } });
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "document.declared", subjectType: "document", subjectId: id, detail: { kind, expiry } });
     res.status(201).json({
-      document: publicDoc(db.prepare("SELECT * FROM contractor_documents WHERE id = ?").get(id)),
+      document: publicDoc(await db.prepare("SELECT * FROM contractor_documents WHERE id = ?").get(id)),
       suggestions,
       register: lookupVbaLicence(),
       badge: "Documents checked (self-declared)"
     });
   });
 
-  app.get("/api/documents", requireUser, (req, res) => {
+  app.get("/api/documents", requireUser, async (req, res) => {
     const userId = req.user.role === "contractor" ? req.user.id : String(req.query.contractorId || "");
     if (!userId) return res.json({ documents: [], badge: "Documents checked (self-declared)" });
-    if (!canView(db, req.user, userId)) return sendError(res, 403, "You cannot open those documents.");
-    const documents = db.prepare("SELECT * FROM contractor_documents WHERE user_id = ? ORDER BY created_at DESC").all(userId).map(publicDoc);
+    if (!await canView(db, req.user, userId)) return sendError(res, 403, "You cannot open those documents.");
+    const documents = (await db.prepare("SELECT * FROM contractor_documents WHERE user_id = ? ORDER BY created_at DESC").all(userId)).map(publicDoc);
     res.json({ documents, badge: "Documents checked (self-declared)" });
   });
 
   app.get("/api/documents/:id/file", requireUser, async (req, res) => {
-    const row = db.prepare("SELECT * FROM contractor_documents WHERE id = ?").get(req.params.id);
-    if (!row || !canView(db, req.user, row.user_id)) return sendError(res, 403, "You cannot open that document.");
+    const row = await db.prepare("SELECT * FROM contractor_documents WHERE id = ?").get(req.params.id);
+    if (!row || !await canView(db, req.user, row.user_id)) return sendError(res, 403, "You cannot open that document.");
     const bytes = await readObject(config, "document", row.stored_name);
     if (!bytes) return sendError(res, 404, "That file is missing.");
     res.setHeader("Content-Type", row.mime);
@@ -144,8 +144,8 @@ export function registerDocumentRoutes(app, { db, config, mail, sendError, requi
     res.send(bytes);
   });
 
-  app.get("/api/notifications", requireUser, (req, res) => {
-    const rows = db.prepare("SELECT id, body, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50").all(req.user.id);
+  app.get("/api/notifications", requireUser, async (req, res) => {
+    const rows = await db.prepare("SELECT id, body, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50").all(req.user.id);
     res.json({ notifications: rows });
   });
 
@@ -159,25 +159,25 @@ export function registerDocumentRoutes(app, { db, config, mail, sendError, requi
 }
 
 export async function sendDueAlerts(db, mail, today) {
-  const docs = db.prepare("SELECT contractor_documents.*, users.email, users.name FROM contractor_documents JOIN users ON users.id = contractor_documents.user_id").all();
+  const docs = await db.prepare("SELECT contractor_documents.*, users.email, users.name FROM contractor_documents JOIN users ON users.id = contractor_documents.user_id").all();
   let sent = 0;
   for (const doc of docs) {
     if (!doc.expiry_on) continue;
     const left = daysUntil(doc.expiry_on, today);
     const due = dueAlertDays(doc.expiry_on, today);
     if (!due.length) continue;
-    const managers = managersFor(db, doc.user_id);
+    const managers = await managersFor(db, doc.user_id);
     const people = [{ id: doc.user_id, email: doc.email, audience: "contractor" }, ...managers];
     for (const days of due) {
       for (const person of people) {
-        const already = db.prepare("SELECT 1 FROM document_alerts WHERE document_id = ? AND user_id = ? AND days_before = ?").get(doc.id, person.id, days);
+        const already = await db.prepare("SELECT 1 FROM document_alerts WHERE document_id = ? AND user_id = ? AND days_before = ?").get(doc.id, person.id, days);
         if (already) continue;
         const when = days === 0 ? `has expired (${doc.expiry_on})` : `expires on ${doc.expiry_on} (${left} days left). This is the ${days}-day reminder`;
-        const note = applyTemplate(db, "document-expiry", days === 0 ? "A document has expired" : "A document is close to expiry", `${doc.name}'s ${doc.kind} ${when}. The badge stays Documents checked (self-declared).`, { name: doc.name, kind: doc.kind, when });
+        const note = await applyTemplate(db, "document-expiry", days === 0 ? "A document has expired" : "A document is close to expiry", `${doc.name}'s ${doc.kind} ${when}. The badge stays Documents checked (self-declared).`, { name: doc.name, kind: doc.kind, when });
         const body = note.text;
         await mail.send({ to: person.email, subject: note.subject, text: body });
-        db.prepare("INSERT INTO notifications (id, user_id, body, created_at) VALUES (?, ?, ?, ?)").run(newId(), person.id, body, new Date().toISOString());
-        db.prepare("INSERT INTO document_alerts (document_id, user_id, days_before, sent_at) VALUES (?, ?, ?, ?)").run(doc.id, person.id, days, new Date().toISOString());
+        await db.prepare("INSERT INTO notifications (id, user_id, body, created_at) VALUES (?, ?, ?, ?)").run(newId(), person.id, body, new Date().toISOString());
+        await db.prepare("INSERT INTO document_alerts (document_id, user_id, days_before, sent_at) VALUES (?, ?, ?, ?)").run(doc.id, person.id, days, new Date().toISOString());
         sent += 1;
       }
     }
@@ -185,18 +185,18 @@ export async function sendDueAlerts(db, mail, today) {
   return sent;
 }
 
-function managersFor(db, contractorId) {
-  return db.prepare(`SELECT DISTINCT users.id, users.email FROM users
+async function managersFor(db, contractorId) {
+  return await db.prepare(`SELECT DISTINCT users.id, users.email FROM users
     JOIN jobs ON jobs.organisation_id = users.organisation_id
     JOIN quotes ON quotes.job_id = jobs.id
     WHERE quotes.contractor_user_id = ? AND users.role IN ('building_manager', 'oc_manager', 'property_manager')`).all(contractorId);
 }
 
-function canView(db, user, ownerId) {
+async function canView(db, user, ownerId) {
   if (user.role === "platform_owner") return true;
   if (user.id === ownerId) return true;
   if (!["building_manager", "oc_manager", "property_manager"].includes(user.role)) return false;
-  const link = db.prepare(`SELECT 1 FROM quotes
+  const link = await db.prepare(`SELECT 1 FROM quotes
     JOIN jobs ON jobs.id = quotes.job_id
     WHERE quotes.contractor_user_id = ? AND jobs.organisation_id = ?`).get(ownerId, user.organisation_id);
   return !!link;

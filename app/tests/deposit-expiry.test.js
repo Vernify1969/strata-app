@@ -16,13 +16,13 @@ test("an unpaid deposit is reminded and then lapses, and funds show only after S
   const server = await startApp({
     securityGate: true,
     stripeWebhookSecret: WEBHOOK_SECRET,
-    owner: { email: "owner@taskspeck.example", password: "Ownerpass1", name: "Nick Owner" }
+    owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" }
   });
   const owner = client(server.base);
   const manager = client(server.base);
   const plumber = client(server.base);
   try {
-    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "Ownerpass1" })).status, 200);
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
     const before = await owner("GET", "/api/owner/settings");
     assert.equal(before.json.depositHours, 48);
     assert.equal(before.json.urgentDepositHours, 12);

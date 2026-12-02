@@ -36,8 +36,11 @@ swap(
   .shell[data-screen="reset"],
   .shell[data-screen="terms"] { grid-template-columns: minmax(0, 1fr); }
   .workspace { min-width: 0; width: 100%; }
-  .welcome-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 0.8fr); gap: 28px; width: 100%; align-items: stretch; }
-  .welcome-layout .hero { min-height: 280px; display: flex; flex-direction: column; justify-content: center; }`,
+  .welcome-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr); gap: 16px; width: 100%; align-items: start; }
+  .welcome-layout > * { min-width: 0; }
+  .welcome-layout .hero { min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; }
+  .welcome-layout .stack { gap: 12px; }
+  @media (max-width: 1100px) { .welcome-layout { grid-template-columns: minmax(0, 1fr); } }`,
   "desktop content column"
 );
 
@@ -61,7 +64,7 @@ swap(
 
 swap(
   ".hero h1 { font-size: 2.45rem; text-shadow: 0 8px 24px rgba(0,0,0,.18); }",
-  ".hero h1 { font-size: 2.45rem; text-shadow: 0 8px 24px rgba(0,0,0,.18); overflow-wrap: break-word; }\n.hero p { overflow-wrap: break-word; }\n.auth-panel { width: 100%; margin: 0; }\n.auth-panel .card { max-width: 720px; }\n.signed-as { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }\n.role-pill { flex: none; }\n.demo-pair { display: grid; gap: 12px; }\n@media (min-width: 640px) { .demo-pair { grid-template-columns: 1fr 1fr; } }\n.demo-account { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--field); }\n.demo-account h2 { font-size: 1.05rem; }\n.rail .sign-out-tab { color: var(--ink); font-weight: 700; margin-top: 8px; }\n.header-sign-out { width: auto; flex: none; min-height: 36px; padding: 0 10px; font-size: 0.85rem; }\n@media (min-width: 900px) { .header-sign-out { display: none; } }\n@media (max-width: 899px) { .topbar:has(.signed-as) .brand > span:last-child { display: none; } .signed-label { display: none; } .topbar .roles { display: none; } .topbar { flex-wrap: wrap; row-gap: 6px; } .role-pill { flex: 1 0 100%; justify-content: flex-start; } }",
+  ".hero h1 { font-size: 2.45rem; text-shadow: 0 8px 24px rgba(0,0,0,.18); overflow-wrap: break-word; }\n.hero p { overflow-wrap: break-word; }\n.auth-panel { width: 100%; margin: 0; }\n.auth-panel .card { max-width: 720px; }\n.signed-as { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }\n.role-pill { flex: none; }\n.demo-pair { display: grid; gap: 12px; }\n@media (min-width: 720px) { .demo-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }\n.demo-account { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--field); min-width: 0; }\n.demo-account h2, .demo-account p { overflow-wrap: anywhere; }\n.demo-account h2 { font-size: 1.05rem; }\n.rail .sign-out-tab { color: var(--ink); font-weight: 700; margin-top: 8px; }\n.header-sign-out { width: auto; flex: none; min-height: 36px; padding: 0 10px; font-size: 0.85rem; }\n@media (min-width: 900px) { .header-sign-out { display: none; } }\n@media (max-width: 899px) { .topbar:has(.signed-as) .brand > span:last-child { display: none; } .signed-label { display: none; } .topbar .roles { display: none; } .topbar { flex-wrap: wrap; row-gap: 6px; } .role-pill { flex: 1 0 100%; justify-content: flex-start; } }",
   "hero wrapping"
 );
 
@@ -142,8 +145,13 @@ swap(
     const askTab = onAuth ? "" : '<button class="tab ask-tab" type="button" data-act="chloe-open" aria-pressed="' + (state.chloeOpen ? "true" : "false") + '">' + icon("spark") + '<span class="tab-label">Ask ' + esc(askName) + "</span></button>";
     const drawer = !onAuth && state.chloeOpen ? '<aside class="chloe-drawer">' + chloeDock() + "</aside>" : "";
     const signedLine = state.account ? (state.account.banner || "Signed in.") : "";
-    const demoBanner = state.demo && !signedLine ? '<p class="samplebar">Demo, test data only. Payments are simulated and QR sheets cannot be printed.</p>' : "";
-    const sample = demoBanner + (onAuth ? "" : '<p class="samplebar">' + esc(signedLine || "Sample data. The people, buildings and jobs are fictional.") + "</p>");
+    const bannerDetails = (text) => {
+      if (!text) return "";
+      if (text.length <= 42) return '<p class="samplebar demo-banner">' + esc(text) + "</p>";
+      return '<details class="samplebar demo-banner"><summary>' + esc(text.slice(0, 32)) + '…</summary><p class="demo-banner-copy">' + esc(text) + "</p></details>";
+    };
+    const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Payments are simulated and QR sheets cannot be printed.") : "";
+    const sample = demoBanner + (onAuth ? "" : bannerDetails(signedLine || "Sample data. The people, buildings and jobs are fictional."));
     const menuSignOut = state.account ? '<button class="tab sign-out-tab" type="button" data-act="sign-out" aria-label="Sign out of this device"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="tab-label">Sign out</span></button>' : "";
     const headerSignOut = state.account ? '<button class="btn btn-secondary header-sign-out" type="button" data-act="sign-out">Sign out</button>' : "";
     const rail = onAuth ? "" : '<aside class="rail">' + brandMark() + tabsHtml("rail") + menuSignOut + "</aside>";
@@ -205,31 +213,31 @@ swap(
         '<button class="btn btn-primary" type="button" data-act="auth-goto" data-screen="signin">Sign in</button></div>';
     }
     if (state.screen === "signin") {
-      return '<div class="stack auth-panel"><h1>Sign in</h1><div class="card stack">' +
+      return '<div class="stack auth-panel"><h1>Sign in</h1><form class="card stack" data-form="signin">' +
         '<label class="field" for="f-auth-email">Email<input id="f-auth-email" type="email" name="username" autocomplete="username" data-field="auth.email" value="' + esc(a.email) + '"></label>' +
         '<label class="field" for="f-auth-password">Password<input id="f-auth-password" type="password" name="password" autocomplete="current-password" data-field="auth.password" value="' + esc(a.password) + '"></label>' +
         '<label class="check"><input type="checkbox" data-field="auth.keep"' + (a.keep !== false ? " checked" : "") + "> <span>Keep me signed in on this device</span></label>" +
         '<p class="small muted">Your name, buildings and notices stay on your account, so signing in on any device brings them back. This box only keeps this device signed in. The password is not saved in the app.</p>' +
-        '<button class="btn btn-primary" type="button" data-act="auth-signin">Sign in</button>' +
-        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="forgot">Forgot your password?</button></div></div>';
+        '<button class="btn btn-primary" type="submit" data-act="auth-signin">Sign in</button>' +
+        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="forgot">Forgot your password?</button></form></div>';
     }
     if (state.screen === "forgot") {
-      return '<div class="stack auth-panel"><h1>Forgot your password?</h1><div class="card stack">' +
+      return '<div class="stack auth-panel"><h1>Forgot your password?</h1><form class="card stack" data-form="forgot">' +
         field("Email", "email", "auth.email", a.email) +
-        '<button class="btn btn-primary" type="button" data-act="auth-forgot">Send a reset link</button>' +
-        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="signin">Back to sign in</button></div></div>';
+        '<button class="btn btn-primary" type="submit" data-act="auth-forgot">Send a reset link</button>' +
+        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="signin">Back to sign in</button></form></div>';
     }
     if (state.screen === "reset") {
-      return '<div class="stack auth-panel"><h1>Choose a new password</h1><div class="card stack">' +
+      return '<div class="stack auth-panel"><h1>Choose a new password</h1><form class="card stack" data-form="reset">' +
         field("New password", "password", "auth.password", a.password) +
         field("Confirm password", "password", "auth.confirm", a.confirm) +
         '<p class="small muted">At least 8 characters, with letters and a number, and not containing the email.</p>' +
-        '<button class="btn btn-primary" type="button" data-act="auth-reset">Update password</button></div></div>';
+        '<button class="btn btn-primary" type="submit" data-act="auth-reset">Update password</button></form></div>';
     }
     const roles = a.kind === "manager"
       ? '<span class="field">Your role</span><div class="row" role="group" aria-label="Your role">' + roleBtn("building_manager", "Building manager") + roleBtn("oc_manager", "Owners Corporation manager") + roleBtn("property_manager", "Property manager") + '</div><p class="small muted">These are different roles. The account is one or the other. A building manager and an Owners Corporation manager can switch with each other. A property manager cannot.</p>'
       : "";
-    return '<div class="stack auth-panel"><h1>Create an account</h1><div class="card stack">' +
+    return '<form class="stack auth-panel" data-form="register"><h1>Create an account</h1><div class="card stack">' +
       '<span class="field">I am a</span><div class="row" role="group" aria-label="Account kind">' + kindBtn("manager", "Manager") + kindBtn("contractor", "Contractor") + "</div>" +
       roles +
       (a.kind === "contractor" ? field("Business name", "text", "auth.businessName", a.businessName) : "") +
@@ -240,15 +248,15 @@ swap(
       field("Confirm password", "password", "auth.confirm", a.confirm) +
       '<label class="check"><input type="checkbox" data-field="auth.agree"' + (a.agree ? " checked" : "") + '> <span>I agree to the terms and the privacy summary.</span></label>' +
       '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="terms">Read the terms and privacy summary</button>' +
-      '<button class="btn btn-primary" type="button" data-act="auth-register">Create an account</button></div></div>';
+      '<button class="btn btn-primary" type="submit" data-act="auth-register">Create an account</button></div></form>';
   }
   function passwordScreen() {
     const a = state.auth;
-    return '<div class="stack auth-panel"><h1>Change password</h1><div class="card stack">' +
+    return '<form class="stack auth-panel" data-form="password"><h1>Change password</h1><div class="card stack">' +
       field("Current password", "password", "auth.current", a.current || "") +
       field("New password", "password", "auth.password", a.password) +
       field("Confirm password", "password", "auth.confirm", a.confirm) +
-      '<button class="btn btn-primary" type="button" data-act="change-password">Change password</button></div></div>';
+      '<button class="btn btn-primary" type="submit" data-act="change-password">Change password</button></div></form>';
   }
   function screenHtml() {`,
   "auth screen functions"
@@ -321,9 +329,9 @@ swap(
       '<div class="row"><button class="btn btn-secondary" type="button" data-act="note-today">Today</button><span class="small">' + esc(diaryDateLabel(selected)) + "</span></div>" +
       renderMonth({ year: state.noteCal.year, month: state.noteCal.month, selected: selected, dots: dots, pick: "note-day", nav: "note-nav", mark: "has a notice", disable: () => "" }) +
       '<div class="diary-list">' + list + "</div>" +
-      '<label class="field" for="diary-text">Add a notice for ' + esc(diaryDateLabel(selected)) + '<textarea id="diary-text" data-field="note.draft" placeholder="What should the next manager know?">' + esc(state.noteDraft || "") + "</textarea></label>" +
+      '<form data-form="notice"><label class="field" for="diary-text">Add a notice for ' + esc(diaryDateLabel(selected)) + '<textarea id="diary-text" data-field="note.draft" placeholder="What should the next manager know?">' + esc(state.noteDraft || "") + "</textarea></label>" +
       '<p class="small muted">It will be saved as ' + esc((state.account && state.account.name) || state.manager.name || "the signed-in manager") + ".</p>" +
-      '<button class="btn btn-primary" type="button" data-act="add-note">Add notice</button></div></aside>';
+      '<button class="btn btn-primary" type="submit" data-act="add-note">Add notice</button></form></div></aside>';
   }`,
   "notices calendar"
 );

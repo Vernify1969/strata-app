@@ -7,27 +7,27 @@ import { emailOk, newId } from "./ids.js";
 const MANAGER_WORLDS = { common: "common", private: "private" };
 
 export function registerBuildingRoutes(app, { db, config = {}, sendError, requireUser, requireJson }) {
-  app.get("/api/area", requireUser, (_req, res) => {
-    const postcodes = db.prepare("SELECT postcode FROM service_postcodes ORDER BY postcode").all().map(row => row.postcode);
+  app.get("/api/area", requireUser, async (_req, res) => {
+    const postcodes = (await db.prepare("SELECT postcode FROM service_postcodes ORDER BY postcode").all()).map(row => row.postcode);
     res.json({
       postcodes,
       note: "Coverage is this list of postcodes. The kilometre figure is only a rough distance from a postcode centre."
     });
   });
 
-  app.put("/api/owner/postcodes", requireJson, requireUser, (req, res) => {
+  app.put("/api/owner/postcodes", requireJson, requireUser, async (req, res) => {
     if (req.user.role !== "platform_owner") return sendError(res, 403, "Only the platform owner can change the postcodes we serve.");
     const codes = Array.isArray(req.body?.postcodes) ? req.body.postcodes.map(code => String(code)) : null;
     if (!codes || codes.some(code => !/^\d{4}$/.test(code))) return sendError(res, 400, "Postcodes are four digits.");
-    db.exec("BEGIN");
+    await db.exec("BEGIN");
     try {
-      db.prepare("DELETE FROM service_postcodes").run();
-      const insert = db.prepare("INSERT INTO service_postcodes (postcode) VALUES (?)");
+      await db.prepare("DELETE FROM service_postcodes").run();
+      const insert = await db.prepare("INSERT INTO service_postcodes (postcode) VALUES (?)");
       for (const code of codes) insert.run(code);
-      audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "area.postcodes_updated", subjectType: "area", subjectId: "postcodes", detail: { count: codes.length } });
-      db.exec("COMMIT");
+      await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "area.postcodes_updated", subjectType: "area", subjectId: "postcodes", detail: { count: codes.length } });
+      await db.exec("COMMIT");
     } catch (err) {
-      db.exec("ROLLBACK");
+      await db.exec("ROLLBACK");
       throw err;
     }
     res.json({ postcodes: codes });
@@ -36,21 +36,21 @@ export function registerBuildingRoutes(app, { db, config = {}, sendError, requir
   app.get("/api/geo", requireUser, async (req, res) => {
     const postcode = String(req.query.postcode || "");
     const address = String(req.query.address || "");
-    const found = postcode ? locatePostcode(db, postcode) : await locateAddress(db, config, address);
+    const found = postcode ? await locatePostcode(db, postcode) : await locateAddress(db, config, address);
     if (!found) return sendError(res, 404, "That place is not on the map yet.");
     res.json(found);
   });
 
-  app.get("/api/buildings", requireUser, (req, res) => {
+  app.get("/api/buildings", requireUser, async (req, res) => {
     if (!MANAGER_WORLDS[req.user.world]) return sendError(res, 403, "This account does not keep buildings or properties.");
-    const rows = db.prepare(`SELECT buildings.* FROM buildings
+    const rows = await db.prepare(`SELECT buildings.* FROM buildings
       JOIN building_assignments ON building_assignments.building_id = buildings.id
       WHERE buildings.organisation_id = ? AND building_assignments.user_id = ?
       ORDER BY buildings.created_at`).all(req.user.organisation_id, req.user.id);
-    const waiting = db.prepare("SELECT * FROM waiting_places WHERE organisation_id = ? AND user_id = ? ORDER BY created_at").all(req.user.organisation_id, req.user.id);
+    const waiting = await db.prepare("SELECT * FROM waiting_places WHERE organisation_id = ? AND user_id = ? ORDER BY created_at").all(req.user.organisation_id, req.user.id);
     res.json({
-      buildings: rows.filter(row => !row.archived).map(row => publicBuilding(row, db)),
-      archived: rows.filter(row => row.archived).map(row => publicBuilding(row, db)),
+      buildings: await Promise.all(rows.filter(row => !row.archived).map(row => publicBuilding(row, db))),
+      archived: await Promise.all(rows.filter(row => row.archived).map(row => publicBuilding(row, db))),
       waiting: waiting.map(place => {
         const centre = centreOf(place.postcode);
         return {
@@ -65,23 +65,23 @@ export function registerBuildingRoutes(app, { db, config = {}, sendError, requir
     });
   });
 
-  app.get("/api/buildings/:id", requireUser, (req, res) => {
-    const row = assignedBuilding(db, req.user, req.params.id);
+  app.get("/api/buildings/:id", requireUser, async (req, res) => {
+    const row = await assignedBuilding(db, req.user, req.params.id);
     if (!row) return sendError(res, 404, "That building is not on your account.");
-    res.json({ building: publicBuilding(row, db) });
+    res.json({ building: await publicBuilding(row, db) });
   });
 
-  app.post("/api/buildings", requireJson, requireUser, (req, res) => {
+  app.post("/api/buildings", requireJson, requireUser, async (req, res) => {
     const world = MANAGER_WORLDS[req.user.world];
     if (!world) return sendError(res, 403, "This account does not keep buildings or properties.");
     const parsed = readPlace(req.body || {}, world);
     if (parsed.error) return sendError(res, 400, parsed.error);
-    const served = db.prepare("SELECT postcode FROM service_postcodes WHERE postcode = ?").get(parsed.postcode);
+    const served = await db.prepare("SELECT postcode FROM service_postcodes WHERE postcode = ?").get(parsed.postcode);
     if (!served) {
       const id = newId();
-      db.prepare(`INSERT INTO waiting_places (id, organisation_id, user_id, name, street_number, street, suburb, postcode, created_at)
+      await db.prepare(`INSERT INTO waiting_places (id, organisation_id, user_id, name, street_number, street, suburb, postcode, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, req.user.organisation_id, req.user.id, parsed.name, parsed.streetNumber, parsed.street, parsed.suburb, parsed.postcode, new Date().toISOString());
-      audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "building.waiting", subjectType: "waiting_place", subjectId: id, detail: { postcode: parsed.postcode } });
+      await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "building.waiting", subjectType: "waiting_place", subjectId: id, detail: { postcode: parsed.postcode } });
       return res.status(202).json({
         waiting: true,
         message: `We do not cover ${parsed.postcode} yet. The details are on your waiting list. Nothing was added as a ${world === "private" ? "property" : "building"}.`
@@ -90,27 +90,27 @@ export function registerBuildingRoutes(app, { db, config = {}, sendError, requir
     const id = newId();
     const now = new Date().toISOString();
     const centre = centreOf(parsed.postcode);
-    db.exec("BEGIN");
+    await db.exec("BEGIN");
     try {
-      db.prepare(`INSERT INTO buildings (
+      await db.prepare(`INSERT INTO buildings (
         id, organisation_id, world, name, street_number, street, suburb, postcode, lat, lng, oc_plan,
         tier1_cents, tier1_quotes, tier2_cents, tier2_quotes, tier3_cents, tier3_quotes, tiers_confirmed, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, ?)`).run(
         id, req.user.organisation_id, world, parsed.name, parsed.streetNumber, parsed.street, parsed.suburb, parsed.postcode,
         centre ? centre.lat : null, centre ? centre.lng : null, parsed.ocPlan, now
       );
-      db.prepare("INSERT INTO building_assignments (user_id, building_id) VALUES (?, ?)").run(req.user.id, id);
-      audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "building.created", subjectType: "building", subjectId: id, detail: { world } });
-      db.exec("COMMIT");
+      await db.prepare("INSERT INTO building_assignments (user_id, building_id) VALUES (?, ?)").run(req.user.id, id);
+      await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "building.created", subjectType: "building", subjectId: id, detail: { world } });
+      await db.exec("COMMIT");
     } catch (err) {
-      db.exec("ROLLBACK");
+      await db.exec("ROLLBACK");
       throw err;
     }
-    res.status(201).json({ building: publicBuilding(assignedBuilding(db, req.user, id), db) });
+    res.status(201).json({ building: await publicBuilding(await assignedBuilding(db, req.user, id), db) });
   });
 
-  app.patch("/api/buildings/:id", requireJson, requireUser, (req, res) => {
-    const row = assignedBuilding(db, req.user, req.params.id);
+  app.patch("/api/buildings/:id", requireJson, requireUser, async (req, res) => {
+    const row = await assignedBuilding(db, req.user, req.params.id);
     if (!row) return sendError(res, 404, "That building is not on your account.");
     const body = req.body || {};
     if (body.organisationId || body.world) return sendError(res, 400, "A building stays with the organisation that created it.");
@@ -126,7 +126,7 @@ export function registerBuildingRoutes(app, { db, config = {}, sendError, requir
     if (body.weekends != null) next.weekends = body.weekends ? 1 : 0;
     if (body.captureM != null) next.capture_m = Math.max(10, Math.min(500, Number(body.captureM) || 150));
     if (body.regionId != null) {
-      const region = db.prepare("SELECT id FROM regions WHERE id = ?").get(String(body.regionId));
+      const region = await db.prepare("SELECT id FROM regions WHERE id = ?").get(String(body.regionId));
       if (!region) return sendError(res, 400, "That region is not available.");
       next.region_id = region.id;
     }
@@ -144,7 +144,7 @@ export function registerBuildingRoutes(app, { db, config = {}, sendError, requir
     if (body.postcode != null) {
       const postcode = String(body.postcode);
       if (!/^\d{4}$/.test(postcode)) return sendError(res, 400, "Use a 4 digit postcode.");
-      if (!db.prepare("SELECT postcode FROM service_postcodes WHERE postcode = ?").get(postcode)) {
+      if (!await db.prepare("SELECT postcode FROM service_postcodes WHERE postcode = ?").get(postcode)) {
         return sendError(res, 400, "We do not cover this area yet.");
       }
       next.postcode = postcode;
@@ -173,14 +173,14 @@ export function registerBuildingRoutes(app, { db, config = {}, sendError, requir
       const payer = ["accounts", "owner", "manager"].includes(body.payer) ? body.payer : (row.payer || "accounts");
       const email = body.paymentEmail == null ? (row.payment_email || "") : String(body.paymentEmail).trim().slice(0, 120);
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendError(res, 400, "The payment email is not a valid address.");
-      const maxDays = moneySettings(db).maxPayDays || 14;
+      const maxDays = (await moneySettings(db)).maxPayDays || 14;
       const terms = body.paymentTermsDays == null ? Number(row.payment_terms_days || maxDays) : Number(body.paymentTermsDays);
       if (!Number.isInteger(terms) || terms < 0 || terms > maxDays) return sendError(res, 400, "Payment terms are a whole number of days from 0 to " + maxDays + ".");
       next.payer = payer;
       next.payment_email = email;
       next.payment_terms_days = terms;
     }
-    db.prepare(`UPDATE buildings SET name=?, street_number=?, street=?, suburb=?, postcode=?, lat=?, lng=?, oc_plan=?, quotes_wanted=?,
+    await db.prepare(`UPDATE buildings SET name=?, street_number=?, street=?, suburb=?, postcode=?, lat=?, lng=?, oc_plan=?, quotes_wanted=?,
       tier1_cents=?, tier1_quotes=?, tier2_cents=?, tier2_quotes=?, tier3_cents=?, tier3_quotes=?, tiers_confirmed=?,
       open_time=?, close_time=?, weekends=?, access_note=?, capture_m=?, region_id=?, building_use=?, building_class=?, payer=?, payment_email=?, payment_terms_days=? WHERE id=? AND organisation_id=?`).run(
       next.name, next.street_number, next.street, next.suburb, next.postcode, next.lat, next.lng, next.oc_plan, next.quotes_wanted,
@@ -199,28 +199,28 @@ export function registerBuildingRoutes(app, { db, config = {}, sendError, requir
       const ownerName = body.ownerName == null ? (row.owner_name || "") : String(body.ownerName).trim().slice(0, 80);
       const ownerEmail = body.ownerEmail == null ? (row.owner_email || "") : String(body.ownerEmail).trim().slice(0, 120);
       if (ownerEmail && !emailOk(ownerEmail)) return sendError(res, 400, "The owner email is not a valid address.");
-      db.prepare("UPDATE buildings SET committee_emails = ?, owner_name = ?, owner_email = ? WHERE id = ?").run(emails, ownerName, ownerEmail, row.id);
+      await db.prepare("UPDATE buildings SET committee_emails = ?, owner_name = ?, owner_email = ? WHERE id = ?").run(emails, ownerName, ownerEmail, row.id);
     }
-    audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "building.updated", subjectType: "building", subjectId: row.id, detail: {} });
-    res.json({ building: publicBuilding(assignedBuilding(db, req.user, row.id), db) });
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "building.updated", subjectType: "building", subjectId: row.id, detail: {} });
+    res.json({ building: await publicBuilding(await assignedBuilding(db, req.user, row.id), db) });
   });
 
-  app.post("/api/buildings/:id/archive", requireJson, requireUser, (req, res) => {
-    const row = assignedBuilding(db, req.user, req.params.id);
+  app.post("/api/buildings/:id/archive", requireJson, requireUser, async (req, res) => {
+    const row = await assignedBuilding(db, req.user, req.params.id);
     if (!row) return sendError(res, 404, "That building is not on your account.");
-    const active = db.prepare(`SELECT COUNT(*) AS n FROM buildings
+    const active = await db.prepare(`SELECT COUNT(*) AS n FROM buildings
       JOIN building_assignments ON building_assignments.building_id = buildings.id
       WHERE buildings.organisation_id = ? AND building_assignments.user_id = ? AND buildings.archived = 0`).get(req.user.organisation_id, req.user.id);
     if (Number(active.n) <= 1) return sendError(res, 400, "The last building or property cannot be archived.");
-    db.prepare("UPDATE buildings SET archived = 1 WHERE id = ? AND organisation_id = ?").run(row.id, req.user.organisation_id);
-    audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "building.archived", subjectType: "building", subjectId: row.id, detail: {} });
+    await db.prepare("UPDATE buildings SET archived = 1 WHERE id = ? AND organisation_id = ?").run(row.id, req.user.organisation_id);
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "building.archived", subjectType: "building", subjectId: row.id, detail: {} });
     res.json({ ok: true });
   });
 }
 
-function assignedBuilding(db, user, id) {
+async function assignedBuilding(db, user, id) {
   if (!MANAGER_WORLDS[user.world]) return null;
-  return db.prepare(`SELECT buildings.* FROM buildings
+  return await db.prepare(`SELECT buildings.* FROM buildings
     JOIN building_assignments ON building_assignments.building_id = buildings.id
     WHERE buildings.id = ? AND buildings.organisation_id = ? AND building_assignments.user_id = ?`).get(id, user.organisation_id, user.id);
 }
@@ -267,7 +267,7 @@ function dollars(cents) {
   return cents / 100;
 }
 
-export function publicBuilding(row, db) {
+export async function publicBuilding(row, db) {
   return {
     id: row.id,
     world: row.world,
@@ -301,7 +301,7 @@ export function publicBuilding(row, db) {
     payer: row.payer || "accounts",
     paymentEmail: row.payment_email || "",
     paymentTermsDays: row.payment_terms_days == null ? 14 : row.payment_terms_days,
-    overdueCount: db ? countOverdue(db, row.id) : 0,
+    overdueCount: db ? await countOverdue(db, row.id) : 0,
     committeeEmails: row.committee_emails || "",
     ownerName: row.owner_name || "",
     ownerEmail: row.owner_email || "",
@@ -315,9 +315,9 @@ function cleanEmails(value) {
   return { value: parts.join(", ") };
 }
 
-function countOverdue(db, buildingId) {
+async function countOverdue(db, buildingId) {
   const today = new Date().toISOString().slice(0, 10);
-  return db.prepare(`SELECT COUNT(*) AS n FROM payment_requests
+  return (await db.prepare(`SELECT COUNT(*) AS n FROM payment_requests
     JOIN jobs ON jobs.id = payment_requests.job_id
-    WHERE jobs.building_id = ? AND payment_requests.status = 'sent' AND payment_requests.due_on != '' AND payment_requests.due_on < ?`).get(buildingId, today).n;
+    WHERE jobs.building_id = ? AND payment_requests.status = 'sent' AND payment_requests.due_on != '' AND payment_requests.due_on < ?`).get(buildingId, today)).n;
 }

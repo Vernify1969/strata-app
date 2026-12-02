@@ -9,13 +9,13 @@ function todayIn(timeZone, now) {
 }
 
 export async function releaseExpiredReviews(db, config, now = new Date()) {
-  const due = db.prepare(`SELECT * FROM jobs
+  const due = await db.prepare(`SELECT * FROM jobs
     WHERE stage IN ('review0', 'review1') AND review_ends_at != '' AND review_ends_at <= ?`).all(now.toISOString());
   let released = 0;
   for (const job of due) {
     await releaseJobPayments(db, config, job);
-    db.prepare("UPDATE jobs SET stage = 'released' WHERE id = ?").run(job.id);
-    db.prepare("INSERT INTO job_events (job_id, at, actor_name, body) VALUES (?, ?, ?, ?)").run(
+    await db.prepare("UPDATE jobs SET stage = 'released' WHERE id = ?").run(job.id);
+    await db.prepare("INSERT INTO job_events (job_id, at, actor_name, body) VALUES (?, ?, ?, ?)").run(
       job.id, now.toISOString(), "TaskSpeck Strata",
       "The review window ended with no manager action, so the held payment was released."
     );
@@ -29,35 +29,35 @@ function urgentJob(job) {
 }
 
 export async function watchDeposits(db, mail, config, now = new Date()) {
-  const settings = moneySettings(db, config);
-  const jobs = db.prepare("SELECT * FROM jobs WHERE needs_prepay = 1 AND stage = 'approved' AND deposit_due_at != ''").all();
+  const settings = await moneySettings(db, config);
+  const jobs = await db.prepare("SELECT * FROM jobs WHERE needs_prepay = 1 AND stage = 'approved' AND deposit_due_at != ''").all();
   let reminded = 0;
   let lapsed = 0;
   for (const job of jobs) {
-    const paid = db.prepare("SELECT 1 AS ok FROM payments WHERE job_id = ? AND status = 'succeeded'").get(job.id);
+    const paid = await db.prepare("SELECT 1 AS ok FROM payments WHERE job_id = ? AND status = 'succeeded'").get(job.id);
     if (paid) continue;
     const due = Date.parse(job.deposit_due_at);
     const hours = urgentJob(job) ? settings.urgentDepositHours : settings.depositHours;
     const halfway = due - (hours * 3600 * 1000) / 2;
     if (!job.deposit_reminded_at && now.getTime() >= halfway && now.getTime() < due) {
-      const manager = db.prepare("SELECT email FROM users WHERE id = ?").get(job.created_by);
+      const manager = await db.prepare("SELECT email FROM users WHERE id = ?").get(job.created_by);
       if (manager?.email) {
-        const note = applyTemplate(db, "deposit-reminder", "The deposit is still unpaid", `The deposit for "${job.title}" is still unpaid. Pay it before ${job.deposit_due_at} or the approval will lapse. No fee has been charged.`, { title: job.title, due: job.deposit_due_at });
+        const note = await applyTemplate(db, "deposit-reminder", "The deposit is still unpaid", `The deposit for "${job.title}" is still unpaid. Pay it before ${job.deposit_due_at} or the approval will lapse. No fee has been charged.`, { title: job.title, due: job.deposit_due_at });
         await mail.send({ to: manager.email, subject: note.subject, text: note.text });
       }
-      db.prepare("UPDATE jobs SET deposit_reminded_at = ? WHERE id = ?").run(now.toISOString(), job.id);
+      await db.prepare("UPDATE jobs SET deposit_reminded_at = ? WHERE id = ?").run(now.toISOString(), job.id);
       reminded += 1;
     }
     if (now.getTime() >= due) {
-      if (job.awarded_quote_id) db.prepare("UPDATE quotes SET status = 'open' WHERE id = ?").run(job.awarded_quote_id);
-      const contractor = db.prepare("SELECT email FROM users WHERE id = ?").get(job.contractor_user_id);
-      db.prepare(`UPDATE jobs SET stage = 'open', approved_cents = NULL, awarded_quote_id = NULL, contractor_user_id = NULL,
+      if (job.awarded_quote_id) await db.prepare("UPDATE quotes SET status = 'open' WHERE id = ?").run(job.awarded_quote_id);
+      const contractor = await db.prepare("SELECT email FROM users WHERE id = ?").get(job.contractor_user_id);
+      await db.prepare(`UPDATE jobs SET stage = 'open', approved_cents = NULL, awarded_quote_id = NULL, contractor_user_id = NULL,
         needs_prepay = 0, pay_after = 1, deposit_due_at = '', deposit_reminded_at = '' WHERE id = ?`).run(job.id);
-      db.prepare("INSERT INTO job_events (job_id, at, actor_name, body) VALUES (?, ?, ?, ?)").run(
+      await db.prepare("INSERT INTO job_events (job_id, at, actor_name, body) VALUES (?, ?, ?, ?)").run(
         job.id, now.toISOString(), "TaskSpeck Strata", "The deposit was not paid in time. The approval has lapsed. No fee was charged."
       );
       if (contractor?.email) {
-        const note = applyTemplate(db, "deposit-lapsed", "The approval has lapsed", `The manager did not pay the deposit for "${job.title}" in time. You are free. No fee was charged and no money moved.`, { title: job.title });
+        const note = await applyTemplate(db, "deposit-lapsed", "The approval has lapsed", `The manager did not pay the deposit for "${job.title}" in time. You are free. No fee was charged and no money moved.`, { title: job.title });
         await mail.send({ to: contractor.email, subject: note.subject, text: note.text });
       }
       lapsed += 1;
@@ -67,19 +67,19 @@ export async function watchDeposits(db, mail, config, now = new Date()) {
 }
 
 export async function remindOpenReviews(db, mail, now = new Date()) {
-  const jobs = db.prepare(`SELECT * FROM jobs
+  const jobs = await db.prepare(`SELECT * FROM jobs
     WHERE stage IN ('review0', 'review1') AND review_ends_at != '' AND review_reminded_at = ''`).all();
   let reminded = 0;
   for (const job of jobs) {
     const end = Date.parse(job.review_ends_at);
     if (!Number.isFinite(end)) continue;
     if (now.getTime() < end - 24 * 3600 * 1000 || now.getTime() >= end) continue;
-    const manager = db.prepare("SELECT email FROM users WHERE id = ?").get(job.created_by);
+    const manager = await db.prepare("SELECT email FROM users WHERE id = ?").get(job.created_by);
     if (manager?.email) {
-      const note = applyTemplate(db, "review-reminder", "24 hours left to review the work", `You have about 24 hours left to accept or challenge "${job.title}". If you do nothing, the review window still ends at ${job.review_ends_at}.`, { title: job.title, due: job.review_ends_at });
+      const note = await applyTemplate(db, "review-reminder", "24 hours left to review the work", `You have about 24 hours left to accept or challenge "${job.title}". If you do nothing, the review window still ends at ${job.review_ends_at}.`, { title: job.title, due: job.review_ends_at });
       await mail.send({ to: manager.email, subject: note.subject, text: note.text });
     }
-    db.prepare("UPDATE jobs SET review_reminded_at = ? WHERE id = ?").run(now.toISOString(), job.id);
+    await db.prepare("UPDATE jobs SET review_reminded_at = ? WHERE id = ?").run(now.toISOString(), job.id);
     reminded += 1;
   }
   return reminded;
@@ -97,17 +97,55 @@ export async function runMaintenance(db, mail, config, now = new Date()) {
   return { alerts, released, deposits, captures, reviews, overdue, invoices, reports };
 }
 
+export function melbourneDay(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+function shiftDay(day, amount) {
+  const [year, month, date] = day.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, date + amount));
+  return next.toISOString().slice(0, 10);
+}
+
+export function missedMaintenanceDays(last, today, cap = 14) {
+  if (!last || last >= today) return [today];
+  const days = [];
+  let cursor = shiftDay(last, 1);
+  while (cursor <= today && days.length < cap + 8) {
+    days.push(cursor);
+    cursor = shiftDay(cursor, 1);
+  }
+  return days.slice(-cap);
+}
+
+export async function catchUpMaintenance(db, mail, config, now = new Date()) {
+  const today = melbourneDay(now);
+  const last = (await moneySettings(db, config)).maintenanceRanOn || "";
+  const days = missedMaintenanceDays(last, today);
+  const results = [];
+  for (const day of days) {
+    const when = day === today ? now : new Date(day + "T03:00:00.000Z");
+    results.push(await runMaintenance(db, mail, config, when));
+  }
+  await db.prepare("UPDATE platform_settings SET maintenance_ran_on = ? WHERE id = 'main'").run(today);
+  return { days, results };
+}
+
 export function startMaintenance({ db, mail, config }) {
   const run = () => {
-    runMaintenance(db, mail, config).catch(err => {
+    catchUpMaintenance(db, mail, config).catch(err => {
       console.error("The daily check failed:", err instanceof Error ? err.message : "unknown error");
     });
   };
   run();
   const arm = () => {
-    const hours = Math.min(168, Math.max(1, Number(moneySettings(db, config).reminderCheckHours || 3)));
-    const timer = setTimeout(() => { run(); arm(); }, hours * 60 * 60 * 1000);
-    if (typeof timer.unref === "function") timer.unref();
+    moneySettings(db, config).then(settings => {
+      const hours = Math.min(168, Math.max(1, Number(settings.reminderCheckHours || 3)));
+      const timer = setTimeout(() => { run(); arm(); }, hours * 60 * 60 * 1000);
+      if (typeof timer.unref === "function") timer.unref();
+    }).catch(err => {
+      console.error("The daily check failed:", err instanceof Error ? err.message : "unknown error");
+    });
   };
   arm();
 }

@@ -79,7 +79,7 @@ export function planNotice(prefs, event, urgent = false) {
 }
 
 export async function deliverNotice(db, mail, config, { userId, email, event, urgent = false, subject, text }) {
-  const row = userId ? db.prepare("SELECT id, email, notify_channels, notify_events FROM users WHERE id = ?").get(userId) : null;
+  const row = userId ? await db.prepare("SELECT id, email, notify_channels, notify_events FROM users WHERE id = ?").get(userId) : null;
   const prefs = readPrefs(row);
   const plan = planNotice(prefs, event, urgent);
   const to = email || row?.email || "";
@@ -89,7 +89,7 @@ export async function deliverNotice(db, mail, config, { userId, email, event, ur
     emailed = true;
   }
   if (plan.inApp && userId) {
-    db.prepare("INSERT INTO notifications (id, user_id, body, created_at) VALUES (?, ?, ?, ?)").run(newId(), userId, text, new Date().toISOString());
+    await db.prepare("INSERT INTO notifications (id, user_id, body, created_at) VALUES (?, ?, ?, ?)").run(newId(), userId, text, new Date().toISOString());
   }
   const pushed = plan.push ? await sendPush(db, config, userId, { title: subject, body: text }) : 0;
   return { emailed, pushed, sms: false };
@@ -115,7 +115,7 @@ export function registerNotifyRoutes(app, { db, config, sendError, requireUser, 
     });
   });
 
-  app.patch("/api/me/notifications", requireJson, requireUser, (req, res) => {
+  app.patch("/api/me/notifications", requireJson, requireUser, async (req, res) => {
     if (req.body?.events && Object.prototype.hasOwnProperty.call(req.body.events, "urgent")) {
       return sendError(res, 400, "Urgent and emergency alerts always stay on, and they always come by email.");
     }
@@ -132,13 +132,13 @@ export function registerNotifyRoutes(app, { db, config, sendError, requireUser, 
       if (!allowed.has(key)) return sendError(res, 400, "That notice is not one you can change.");
       events[key] = !!incoming[key];
     }
-    db.prepare("UPDATE users SET notify_channels = ?, notify_events = ? WHERE id = ?").run(JSON.stringify(channels), JSON.stringify(events), req.user.id);
-    audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "notify.updated", subjectType: "user", subjectId: req.user.id, detail: { channels } });
-    const saved = readPrefs(db.prepare("SELECT notify_channels, notify_events FROM users WHERE id = ?").get(req.user.id));
+    await db.prepare("UPDATE users SET notify_channels = ?, notify_events = ? WHERE id = ?").run(JSON.stringify(channels), JSON.stringify(events), req.user.id);
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "notify.updated", subjectType: "user", subjectId: req.user.id, detail: { channels } });
+    const saved = readPrefs(await db.prepare("SELECT notify_channels, notify_events FROM users WHERE id = ?").get(req.user.id));
     res.json({ channels: saved.channels, events: eventState(req.user.role, saved.events), urgentAlwaysEmail: true, smsSends: false });
   });
 
-  app.post("/api/me/push", requireJson, requireUser, (req, res) => {
+  app.post("/api/me/push", requireJson, requireUser, async (req, res) => {
     const keys = pushKeys(config);
     const demo = req.body?.demo === true || !keys.configured;
     const endpoint = demo ? "" : String(req.body?.endpoint || "");
@@ -148,7 +148,7 @@ export function registerNotifyRoutes(app, { db, config, sendError, requireUser, 
       return sendError(res, 400, "A push subscription needs an https address and its keys.");
     }
     const id = newId();
-    db.prepare("INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth_key, demo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    await db.prepare("INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth_key, demo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
       id, req.user.id, endpoint, p256dh, authKey, demo ? 1 : 0, new Date().toISOString()
     );
     res.status(201).json({
@@ -159,8 +159,8 @@ export function registerNotifyRoutes(app, { db, config, sendError, requireUser, 
     });
   });
 
-  app.delete("/api/me/push", requireUser, (req, res) => {
-    db.prepare("DELETE FROM push_subscriptions WHERE user_id = ?").run(req.user.id);
+  app.delete("/api/me/push", requireUser, async (req, res) => {
+    await db.prepare("DELETE FROM push_subscriptions WHERE user_id = ?").run(req.user.id);
     res.json({ removed: true });
   });
 }
@@ -174,7 +174,7 @@ function eventState(role, events) {
 async function sendPush(db, config, userId, payload) {
   const keys = pushKeys(config);
   if (!keys.configured || !userId) return 0;
-  const rows = db.prepare("SELECT * FROM push_subscriptions WHERE user_id = ? AND demo = 0 AND endpoint != ''").all(userId);
+  const rows = await db.prepare("SELECT * FROM push_subscriptions WHERE user_id = ? AND demo = 0 AND endpoint != ''").all(userId);
   if (!rows.length) return 0;
   const webpush = (await import("web-push")).default;
   webpush.setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
@@ -185,7 +185,7 @@ async function sendPush(db, config, userId, payload) {
       sent += 1;
     } catch (err) {
       const status = err && err.statusCode;
-      if (status === 404 || status === 410) db.prepare("DELETE FROM push_subscriptions WHERE id = ?").run(row.id);
+      if (status === 404 || status === 410) await db.prepare("DELETE FROM push_subscriptions WHERE id = ?").run(row.id);
     }
   }
   return sent;

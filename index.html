@@ -239,6 +239,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   font-size: 12.5px; font-weight: 500; letter-spacing: 0.01em;
   padding: 8px 20px;
 }
+.demo-banner summary { cursor: pointer; }
+.demo-banner .demo-banner-copy { margin: 4px 0 0; }
 .sample-pill, .demo, .pill {
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 999px; font-weight: 600; white-space: nowrap; letter-spacing: 0.01em;
@@ -422,7 +424,25 @@ textarea { min-height: 120px; resize: vertical; }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); border: 0;
 }
+@media (max-width: 899px) {
+  .tabbar {
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+  .tabbar button {
+    flex: 0 0 auto;
+    min-width: 68px;
+    padding: 4px 10px 6px;
+    font-size: 11px;
+  }
+}
 @media (max-width: 480px) {
+  .topbar { min-height: 48px; padding: 4px 10px; }
+  .btn { min-height: 40px; padding: 8px 12px; }
+  .samplebar, .demo-banner { padding: 4px 10px; }
+  .header-actions .icon-btn,
+  .header-emergency { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
   .topbar .brand span:last-child {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0 0 0 0); border: 0;
@@ -630,10 +650,15 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 }
 .hero.hero-photo {
   background-image:
+    linear-gradient(180deg, rgba(8, 28, 24, 0.28), rgba(8, 28, 24, 0.42)),
     linear-gradient(105deg, color-mix(in srgb, var(--brand) 88%, transparent) 0%, color-mix(in srgb, var(--brand) 70%, transparent) 48%, color-mix(in srgb, var(--brand) 36%, transparent) 100%),
     var(--hero);
   background-size: cover;
   background-position: center 40%;
+}
+.hero.hero-photo h1,
+.hero.hero-photo p {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 8px 22px rgba(0, 0, 0, 0.35);
 }
 .stat-grid { display: grid; gap: 12px; }
 @media (min-width: 800px) { .stat-grid { grid-template-columns: repeat(3, 1fr); } }
@@ -1629,7 +1654,7 @@ const PHOTOS = {
     const chips = (persona.chips || []).map(chip => '<button type="button" class="chip" data-act="chloe-chip">' + esc(chip) + "</button>").join("");
     return '<section class="chloe-panel" aria-label="Chat with ' + esc(persona.name) + '"><div class="chloe-head"><strong>' + esc(persona.name) + '</strong> <button type="button" class="btn btn-ghost" data-act="chloe-new">New chat</button> <button type="button" class="btn btn-ghost" data-act="chloe-close">Close</button></div><div class="chloe-log">' +
       (log || '<div class="chloe-bubble"><p>' + esc(persona.greeting) + '</p><div class="chloe-chips">' + chips + "</div></div>") +
-      '</div><form class="chloe-form"><input name="message" aria-label="Message" placeholder="Ask about your jobs or a Victorian rule"><button class="btn btn-primary" type="button" data-act="chloe-send">Send</button></form></section>';
+      '</div><form class="chloe-form" data-form="chloe"><input name="message" aria-label="Message" placeholder="Ask about your jobs or a Victorian rule"><button class="btn btn-primary" type="submit" data-act="chloe-send">Send</button></form></section>';
   }
 
   function shell() {
@@ -1872,7 +1897,7 @@ const PHOTOS = {
     const missing = profileMissing();
     const check = missing.length
       ? '<div class="notice notice-warn"><strong>Still to set up</strong><ul class="clean">' + missing.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul></div>"
-      : '<div class="notice notice-ok"><strong>Your profile is complete</strong><span class="small">You can create jobs.</span></div>';
+      : '<div class="notice notice-ok"><strong>Your profile is complete</strong> <span class="small">You can create jobs.</span></div>';
     const roleBtn = (id, label) => '<button class="chip" type="button" data-act="set-manager-role" data-value="' + id + '" aria-pressed="' + (m.role === id ? "true" : "false") + '">' + label + "</button>";
     const payBtn = (id, label) => '<button class="chip" type="button" data-act="set-manager-pay" data-value="' + id + '" aria-pressed="' + (m.payment === id ? "true" : "false") + '">' + label + "</button>";
     return '<div class="stack"><h1>Profile</h1>' + check +
@@ -2056,7 +2081,7 @@ const PHOTOS = {
     const km = s ? kmFromCbd(s.lat, s.lng) : 0;
     const outside = s && !inRadius(s.lat, s.lng);
     const opts = SUBURBS.map(x => '<option value="' + esc(x.name) + '"' + (x.name === n.suburb ? " selected" : "") + ">" + esc(x.name) + "</option>").join("");
-    return '<div class="stack"><div class="card stack">' +
+    return '<form class="stack" data-form="building"><div class="card stack">' +
       field("Building name", "text", "new.name", n.name) +
       field("Street number", "text", "new.number", n.number) +
       field("Street", "text", "new.street", n.street) +
@@ -2064,8 +2089,8 @@ const PHOTOS = {
       field("OC or plan number", "text", "new.oc", n.oc) +
       field("Approval limit without committee", "number", "new.limit", n.limit) +
       (outside ? '<div class="notice notice-bad" role="alert"><strong>We do not cover this area yet</strong><p>' + esc(n.suburb) + " is " + kmText(km) + ' from Flinders Street Station.</p><button class="btn btn-secondary" type="button" data-act="join-wait">Join the waiting list</button></div>' : "") +
-      (outside ? "" : '<button class="btn btn-primary" type="button" data-act="save-building">Save building</button>') +
-      "</div></div>";
+      (outside ? "" : '<button class="btn btn-primary" type="submit" data-act="save-building">Save building</button>') +
+      "</div></form>";
   }
 
   function contractorsScreen() {
@@ -2945,14 +2970,14 @@ const PHOTOS = {
     const summary = offerSummary(job, o);
     const clash = (!isEmergency(job) && clashForOffer(job, o.date, o.time, o.duration)) ? '<div class="notice notice-warn" role="alert">This time overlaps another booking of yours. You can still send the offer.</div>' : "";
     const durs = isEmergency(job) ? '<h3>How long</h3><div class="row">' + DURATIONS.map(d => '<button class="chip" type="button" data-act="offer-duration" data-dur="' + d.id + '" aria-pressed="' + (o.duration === d.id ? "true" : "false") + '">' + esc(d.label) + "</button>").join("") + "</div>" : "";
-    return btn + '<form id="offer-form" class="card stack" onsubmit="return false"><h2>Make an offer</h2>' +
+    return btn + '<form id="offer-form" class="card stack" data-form="offer"><h2>Make an offer</h2>' +
       '<div class="summary-card"><h3>Your start</h3><p>' + summary + "</p></div>" +
       field("Total price", "number", "offer.price", o.price, "0") +
       "<p>" + gst + "</p><p>" + preview + "</p>" + when + durs + clash +
       areaField("What is included (one item per line)", "offer.scope", o.scope) +
       areaField("Note (optional)", "offer.note", o.note) +
       "<p>Warranties and insurance are agreed between the manager and the contractor.</p>" +
-      '<button class="btn btn-primary" type="button" data-act="send-offer" data-id="' + job.id + '">Send my offer</button></form>';
+      '<button class="btn btn-primary" type="submit" data-act="send-offer" data-id="' + job.id + '">Send my offer</button></form>';
   }
   function offerSummary(job, o) {
     if (isEmergency(job)) {
@@ -3285,9 +3310,11 @@ const PHOTOS = {
     return true;
   }
 
+  let submitFromClick = false;
   function onClick(e) {
     const t = e.target.closest("[data-act]");
     if (!t) return;
+    if (t.type === "submit" && t.form) submitFromClick = true;
     if (t.getAttribute("aria-disabled") === "true" || t.disabled) return;
     const act = t.dataset.act;
     const keep = ["distance", "find-trade", "sort", "find-view", "toggle-filters", "show-booked", "people-trade", "pin"].indexOf(act) !== -1;
@@ -3831,6 +3858,16 @@ const PHOTOS = {
     if (el.dataset.field === "owner.gstOnFee" && state.remote && window.StrataWire) window.StrataWire.saveGst(!!el.checked);
     if (el.dataset.field.indexOf("notify.") === 0 && state.remote && window.StrataWire) window.StrataWire.saveNotify();
     render({ keepScroll: true, keepFocus: true });
+  });
+  document.addEventListener("submit", e => {
+    const form = e.target;
+    if (!form || form.tagName !== "FORM") return;
+    e.preventDefault();
+    if (submitFromClick) { submitFromClick = false; return; }
+    const button = e.submitter && e.submitter.dataset && e.submitter.dataset.act
+      ? e.submitter
+      : form.querySelector("button[type='submit'][data-act], button[data-act]");
+    if (button) onClick({ target: button });
   });
   document.addEventListener("keydown", e => {
     if (e.key === "Enter" && e.target.dataset && e.target.dataset.field === "find.q") {

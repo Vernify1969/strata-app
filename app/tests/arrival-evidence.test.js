@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { client, lastLink, startApp } from "./helpers.js";
+import { client, dayOffset, lastLink, startApp } from "./helpers.js";
 import { remindOpenReviews } from "../src/maintenance.js";
 
 async function signIn(api, server, details) {
@@ -33,7 +33,7 @@ test("arrival, evidence and a safety stop are saved, and the review reminder goe
     await plumber("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
 
     async function book(title) {
-      const posted = await alex("POST", "/api/jobs", { buildingId: building.id, title, area: "Lobby", tradeId: "plumbing", deadline: "2026-12-20" });
+      const posted = await alex("POST", "/api/jobs", { buildingId: building.id, title, area: "Lobby", tradeId: "plumbing", deadline: dayOffset(30) });
       const quote = await plumber("POST", "/api/jobs/" + posted.json.job.id + "/quotes", {
         price: 180, scope: ["Replace the washer", "Test for leaks"], date: "2026-12-02", time: "09:00", depositType: "none"
       });

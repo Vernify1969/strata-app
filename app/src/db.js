@@ -1,29 +1,27 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { openPostgres } from "./pg-sync.js";
 import { STARTING_POSTCODES } from "./area.js";
 import { holidaysForDatabase } from "./holidays.js";
 
-export function openDatabase(file) {
-  if (process.env.DATABASE_URL) return openPostgres(process.env.DATABASE_URL);
+export async function openDatabase(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
-  db.exec("PRAGMA foreign_keys = ON");
-  db.exec("PRAGMA journal_mode = WAL");
-  migrate(db);
+  await db.exec("PRAGMA foreign_keys = ON");
+  await db.exec("PRAGMA journal_mode = WAL");
+  await migrate(db);
   return db;
 }
 
-function userVersion(db) {
-  const row = db.prepare("PRAGMA user_version").get();
+async function userVersion(db) {
+  const row = await db.prepare("PRAGMA user_version").get();
   return Number(row.user_version || 0);
 }
 
-function migrate(db) {
-  const version = userVersion(db);
+async function migrate(db) {
+  const version = await userVersion(db);
   if (version < 1) {
-    db.exec(`
+    await db.exec(`
       CREATE TABLE organisations (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -93,10 +91,10 @@ function migrate(db) {
         detail TEXT NOT NULL
       );
     `);
-    db.exec("PRAGMA user_version = 1");
+    await db.exec("PRAGMA user_version = 1");
   }
-  if (userVersion(db) < 2) {
-    db.exec(`
+  if (await userVersion(db) < 2) {
+    await db.exec(`
       CREATE TABLE regions (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -158,15 +156,15 @@ function migrate(db) {
         created_at TEXT NOT NULL
       );
     `);
-    db.prepare("INSERT INTO regions (id, name, time_zone) VALUES ('AU-VIC', 'Victoria', 'Australia/Melbourne')").run();
-    const holiday = db.prepare("INSERT INTO public_holidays (region_id, day, name) VALUES ('AU-VIC', ?, ?)");
+    await db.prepare("INSERT INTO regions (id, name, time_zone) VALUES ('AU-VIC', 'Victoria', 'Australia/Melbourne')").run();
+    const holiday = await db.prepare("INSERT INTO public_holidays (region_id, day, name) VALUES ('AU-VIC', ?, ?)");
     for (const row of holidaysForDatabase()) holiday.run(row.day, row.name);
-    const postcode = db.prepare("INSERT INTO service_postcodes (postcode) VALUES (?)");
+    const postcode = await db.prepare("INSERT INTO service_postcodes (postcode) VALUES (?)");
     for (const code of STARTING_POSTCODES) postcode.run(code);
-    db.exec("PRAGMA user_version = 2");
+    await db.exec("PRAGMA user_version = 2");
   }
-  if (userVersion(db) < 3) {
-    db.exec(`
+  if (await userVersion(db) < 3) {
+    await db.exec(`
       ALTER TABLE users ADD COLUMN base_postcode TEXT NOT NULL DEFAULT '';
       ALTER TABLE users ADD COLUMN trades TEXT NOT NULL DEFAULT '[]';
       ALTER TABLE users ADD COLUMN gst_registered INTEGER NOT NULL DEFAULT 1;
@@ -228,10 +226,10 @@ function migrate(db) {
         body TEXT NOT NULL
       );
     `);
-    db.exec("PRAGMA user_version = 3");
+    await db.exec("PRAGMA user_version = 3");
   }
-  if (userVersion(db) < 4) {
-    db.exec(`
+  if (await userVersion(db) < 4) {
+    await db.exec(`
       ALTER TABLE users ADD COLUMN stripe_account_id TEXT NOT NULL DEFAULT '';
       CREATE TABLE payments (
         id TEXT PRIMARY KEY,
@@ -248,10 +246,10 @@ function migrate(db) {
         created_at TEXT NOT NULL
       );
     `);
-    db.exec("PRAGMA user_version = 4");
+    await db.exec("PRAGMA user_version = 4");
   }
-  if (userVersion(db) < 5) {
-    db.exec(`
+  if (await userVersion(db) < 5) {
+    await db.exec(`
       ALTER TABLE buildings ADD COLUMN emergency_emails TEXT NOT NULL DEFAULT '';
       CREATE TABLE places (
         id TEXT PRIMARY KEY,
@@ -295,10 +293,10 @@ function migrate(db) {
         created_at TEXT NOT NULL
       );
     `);
-    db.exec("PRAGMA user_version = 5");
+    await db.exec("PRAGMA user_version = 5");
   }
-  if (userVersion(db) < 6) {
-    db.exec(`
+  if (await userVersion(db) < 6) {
+    await db.exec(`
       ALTER TABLE notes ADD COLUMN notice_on TEXT NOT NULL DEFAULT '';
       UPDATE notes SET notice_on = substr(created_at, 1, 10) WHERE notice_on = '';
       ALTER TABLE users ADD COLUMN preferences TEXT NOT NULL DEFAULT '{}';
@@ -306,10 +304,10 @@ function migrate(db) {
       ALTER TABLE sessions ADD COLUMN last_seen_at TEXT NOT NULL DEFAULT '';
       ALTER TABLE sessions ADD COLUMN keep_signed_in INTEGER NOT NULL DEFAULT 0;
     `);
-    db.exec("PRAGMA user_version = 6");
+    await db.exec("PRAGMA user_version = 6");
   }
-  if (userVersion(db) < 7) {
-    db.exec(`
+  if (await userVersion(db) < 7) {
+    await db.exec(`
       ALTER TABLE payments ADD COLUMN released_at TEXT NOT NULL DEFAULT '';
       ALTER TABLE payments ADD COLUMN kind TEXT NOT NULL DEFAULT 'full';
       ALTER TABLE payments ADD COLUMN urgent_fee_cents INTEGER NOT NULL DEFAULT 0;
@@ -352,44 +350,44 @@ function migrate(db) {
         read_at TEXT
       );
     `);
-    db.exec("PRAGMA user_version = 7");
+    await db.exec("PRAGMA user_version = 7");
   }
-  if (userVersion(db) < 8) {
-    db.exec(`
+  if (await userVersion(db) < 8) {
+    await db.exec(`
       ALTER TABLE reports ADD COLUMN unit_number TEXT NOT NULL DEFAULT '';
     `);
-    db.exec("PRAGMA user_version = 8");
+    await db.exec("PRAGMA user_version = 8");
   }
-  if (userVersion(db) < 9) {
-    const columns = db.prepare("PRAGMA table_info(public_holidays)").all();
+  if (await userVersion(db) < 9) {
+    const columns = await db.prepare("PRAGMA table_info(public_holidays)").all();
     if (!columns.some(column => column.name === "note")) {
-      db.exec("ALTER TABLE public_holidays ADD COLUMN note TEXT NOT NULL DEFAULT ''");
+      await db.exec("ALTER TABLE public_holidays ADD COLUMN note TEXT NOT NULL DEFAULT ''");
     }
-    db.prepare("DELETE FROM public_holidays WHERE region_id = 'AU-VIC'").run();
-    const holiday = db.prepare("INSERT INTO public_holidays (region_id, day, name, note) VALUES ('AU-VIC', ?, ?, ?)");
+    await db.prepare("DELETE FROM public_holidays WHERE region_id = 'AU-VIC'").run();
+    const holiday = await db.prepare("INSERT INTO public_holidays (region_id, day, name, note) VALUES ('AU-VIC', ?, ?, ?)");
     for (const row of holidaysForDatabase()) holiday.run(row.day, row.name, row.note);
-    db.exec("PRAGMA user_version = 9");
+    await db.exec("PRAGMA user_version = 9");
   }
-  if (userVersion(db) < 10) {
-    db.exec(`
+  if (await userVersion(db) < 10) {
+    await db.exec(`
       ALTER TABLE platform_settings ADD COLUMN deposit_hours INTEGER NOT NULL DEFAULT 48;
       ALTER TABLE platform_settings ADD COLUMN urgent_deposit_hours INTEGER NOT NULL DEFAULT 12;
       ALTER TABLE jobs ADD COLUMN deposit_due_at TEXT NOT NULL DEFAULT '';
       ALTER TABLE jobs ADD COLUMN deposit_reminded_at TEXT NOT NULL DEFAULT '';
       ALTER TABLE payments ADD COLUMN funds_confirmed_at TEXT NOT NULL DEFAULT '';
     `);
-    db.exec("PRAGMA user_version = 10");
+    await db.exec("PRAGMA user_version = 10");
   }
-  if (userVersion(db) < 11) {
-    db.exec(`
+  if (await userVersion(db) < 11) {
+    await db.exec(`
       ALTER TABLE payments ADD COLUMN authorize_expires_at TEXT NOT NULL DEFAULT '';
       ALTER TABLE payments ADD COLUMN captured_at TEXT NOT NULL DEFAULT '';
       ALTER TABLE payments ADD COLUMN capture_requested_at TEXT NOT NULL DEFAULT '';
     `);
-    db.exec("PRAGMA user_version = 11");
+    await db.exec("PRAGMA user_version = 11");
   }
-  if (userVersion(db) < 12) {
-    db.exec(`
+  if (await userVersion(db) < 12) {
+    await db.exec(`
       ALTER TABLE platform_settings ADD COLUMN ai_cap_cents INTEGER NOT NULL DEFAULT 500;
       ALTER TABLE platform_settings ADD COLUMN min_cover_cents INTEGER NOT NULL DEFAULT 2000000000;
       CREATE TABLE ai_uses (
@@ -407,10 +405,10 @@ function migrate(db) {
         created_at TEXT NOT NULL
       );
     `);
-    db.exec("PRAGMA user_version = 12");
+    await db.exec("PRAGMA user_version = 12");
   }
-  if (userVersion(db) < 13) {
-    db.exec(`
+  if (await userVersion(db) < 13) {
+    await db.exec(`
       ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE users ADD COLUMN suspended_reason TEXT NOT NULL DEFAULT '';
       ALTER TABLE payments ADD COLUMN payout_paused INTEGER NOT NULL DEFAULT 0;
@@ -425,14 +423,14 @@ function migrate(db) {
         created_at TEXT NOT NULL
       );
     `);
-    db.exec("PRAGMA user_version = 13");
+    await db.exec("PRAGMA user_version = 13");
   }
-  if (userVersion(db) < 14) {
-    db.exec("ALTER TABLE platform_settings ADD COLUMN contractor_ai_cap_cents INTEGER NOT NULL DEFAULT 200");
-    db.exec("PRAGMA user_version = 14");
+  if (await userVersion(db) < 14) {
+    await db.exec("ALTER TABLE platform_settings ADD COLUMN contractor_ai_cap_cents INTEGER NOT NULL DEFAULT 200");
+    await db.exec("PRAGMA user_version = 14");
   }
-  if (userVersion(db) < 17) {
-    db.exec(`
+  if (await userVersion(db) < 17) {
+    await db.exec(`
       ALTER TABLE platform_settings ADD COLUMN assistant_name TEXT NOT NULL DEFAULT 'Chloe';
       ALTER TABLE platform_settings ADD COLUMN assistant_greeting TEXT NOT NULL DEFAULT 'Hi, I''m {name}, your AI assistant. How can I help you today?';
       ALTER TABLE platform_settings ADD COLUMN assistant_tone TEXT NOT NULL DEFAULT 'friendly';
@@ -476,12 +474,12 @@ function migrate(db) {
         created_at TEXT NOT NULL
       );
     `);
-    db.exec("PRAGMA user_version = 17");
+    await db.exec("PRAGMA user_version = 17");
   }
-  ensureAdminSchema(db);
-  if (userVersion(db) < 18) db.exec("PRAGMA user_version = 18");
-  if (!db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'geo_cache'").get()) {
-    db.exec(`
+  await ensureAdminSchema(db);
+  if (await userVersion(db) < 18) await db.exec("PRAGMA user_version = 18");
+  if (!await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'geo_cache'").get()) {
+    await db.exec(`
       CREATE TABLE geo_cache (
         key TEXT PRIMARY KEY,
         lat REAL NOT NULL,
@@ -490,25 +488,25 @@ function migrate(db) {
       );
     `);
   }
-  if (userVersion(db) < 19) db.exec("PRAGMA user_version = 19");
-  const settingColumns = db.prepare("PRAGMA table_info(platform_settings)").all().map(column => column.name);
+  if (await userVersion(db) < 19) await db.exec("PRAGMA user_version = 19");
+  const settingColumns = (await db.prepare("PRAGMA table_info(platform_settings)").all()).map(column => column.name);
   if (!settingColumns.includes("design_theme")) {
-    db.exec("ALTER TABLE platform_settings ADD COLUMN design_theme TEXT NOT NULL DEFAULT 'clear'");
+    await db.exec("ALTER TABLE platform_settings ADD COLUMN design_theme TEXT NOT NULL DEFAULT 'clear'");
   }
-  if (userVersion(db) < 20) db.exec("PRAGMA user_version = 20");
-  if (!columnExists(db, "quotes", "decline_reason")) {
-    db.exec("ALTER TABLE quotes ADD COLUMN decline_reason TEXT NOT NULL DEFAULT ''");
-    db.exec("ALTER TABLE quotes ADD COLUMN declined_at TEXT NOT NULL DEFAULT ''");
+  if (await userVersion(db) < 20) await db.exec("PRAGMA user_version = 20");
+  if (!await columnExists(db, "quotes", "decline_reason")) {
+    await db.exec("ALTER TABLE quotes ADD COLUMN decline_reason TEXT NOT NULL DEFAULT ''");
+    await db.exec("ALTER TABLE quotes ADD COLUMN declined_at TEXT NOT NULL DEFAULT ''");
   }
-  if (!columnExists(db, "contractor_strikes", "job_id")) {
-    db.exec("ALTER TABLE contractor_strikes ADD COLUMN job_id TEXT NOT NULL DEFAULT ''");
+  if (!await columnExists(db, "contractor_strikes", "job_id")) {
+    await db.exec("ALTER TABLE contractor_strikes ADD COLUMN job_id TEXT NOT NULL DEFAULT ''");
   }
-  if (!columnExists(db, "contractor_strikes", "kind")) {
-    db.exec("ALTER TABLE contractor_strikes ADD COLUMN kind TEXT NOT NULL DEFAULT 'note'");
+  if (!await columnExists(db, "contractor_strikes", "kind")) {
+    await db.exec("ALTER TABLE contractor_strikes ADD COLUMN kind TEXT NOT NULL DEFAULT 'note'");
   }
-  if (userVersion(db) < 21) db.exec("PRAGMA user_version = 21");
-  if (!columnExists(db, "jobs", "arrival_status")) {
-    db.exec(`
+  if (await userVersion(db) < 21) await db.exec("PRAGMA user_version = 21");
+  if (!await columnExists(db, "jobs", "arrival_status")) {
+    await db.exec(`
       ALTER TABLE jobs ADD COLUMN arrival_status TEXT NOT NULL DEFAULT '';
       ALTER TABLE jobs ADD COLUMN arrival_eta INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE jobs ADD COLUMN arrival_at TEXT NOT NULL DEFAULT '';
@@ -530,11 +528,11 @@ function migrate(db) {
       );
     `);
   }
-  if (userVersion(db) < 22) db.exec("PRAGMA user_version = 22");
-  if (!columnExists(db, "jobs", "work_order")) {
-    db.exec("ALTER TABLE jobs ADD COLUMN work_order TEXT NOT NULL DEFAULT ''");
-    db.exec("ALTER TABLE quotes ADD COLUMN quote_number TEXT NOT NULL DEFAULT ''");
-    db.exec(`
+  if (await userVersion(db) < 22) await db.exec("PRAGMA user_version = 22");
+  if (!await columnExists(db, "jobs", "work_order")) {
+    await db.exec("ALTER TABLE jobs ADD COLUMN work_order TEXT NOT NULL DEFAULT ''");
+    await db.exec("ALTER TABLE quotes ADD COLUMN quote_number TEXT NOT NULL DEFAULT ''");
+    await db.exec(`
       CREATE TABLE number_counters (
         name TEXT PRIMARY KEY,
         next_value INTEGER NOT NULL
@@ -565,20 +563,20 @@ function migrate(db) {
       );
     `);
   }
-  if (userVersion(db) < 23) db.exec("PRAGMA user_version = 23");
-  if (!columnExists(db, "platform_settings", "gst_on_fee")) {
-    db.exec("ALTER TABLE platform_settings ADD COLUMN gst_on_fee INTEGER NOT NULL DEFAULT 0");
-    db.exec("ALTER TABLE platform_settings ADD COLUMN overdue_pause_days INTEGER NOT NULL DEFAULT 7");
-    db.exec("ALTER TABLE platform_settings ADD COLUMN max_pay_days INTEGER NOT NULL DEFAULT 14");
-    db.exec("ALTER TABLE buildings ADD COLUMN payer TEXT NOT NULL DEFAULT 'accounts'");
-    db.exec("ALTER TABLE buildings ADD COLUMN payment_email TEXT NOT NULL DEFAULT ''");
-    db.exec("ALTER TABLE buildings ADD COLUMN payment_terms_days INTEGER NOT NULL DEFAULT 14");
-    db.exec("ALTER TABLE buildings ADD COLUMN payments_paused INTEGER NOT NULL DEFAULT 0");
-    db.exec("ALTER TABLE jobs ADD COLUMN closed_at TEXT NOT NULL DEFAULT ''");
-    db.exec("ALTER TABLE payments ADD COLUMN release_on TEXT NOT NULL DEFAULT ''");
-    db.exec("ALTER TABLE payments ADD COLUMN refunded_cents INTEGER NOT NULL DEFAULT 0");
-    db.exec("ALTER TABLE payments ADD COLUMN dispute_status TEXT NOT NULL DEFAULT ''");
-    db.exec(`
+  if (await userVersion(db) < 23) await db.exec("PRAGMA user_version = 23");
+  if (!await columnExists(db, "platform_settings", "gst_on_fee")) {
+    await db.exec("ALTER TABLE platform_settings ADD COLUMN gst_on_fee INTEGER NOT NULL DEFAULT 0");
+    await db.exec("ALTER TABLE platform_settings ADD COLUMN overdue_pause_days INTEGER NOT NULL DEFAULT 7");
+    await db.exec("ALTER TABLE platform_settings ADD COLUMN max_pay_days INTEGER NOT NULL DEFAULT 14");
+    await db.exec("ALTER TABLE buildings ADD COLUMN payer TEXT NOT NULL DEFAULT 'accounts'");
+    await db.exec("ALTER TABLE buildings ADD COLUMN payment_email TEXT NOT NULL DEFAULT ''");
+    await db.exec("ALTER TABLE buildings ADD COLUMN payment_terms_days INTEGER NOT NULL DEFAULT 14");
+    await db.exec("ALTER TABLE buildings ADD COLUMN payments_paused INTEGER NOT NULL DEFAULT 0");
+    await db.exec("ALTER TABLE jobs ADD COLUMN closed_at TEXT NOT NULL DEFAULT ''");
+    await db.exec("ALTER TABLE payments ADD COLUMN release_on TEXT NOT NULL DEFAULT ''");
+    await db.exec("ALTER TABLE payments ADD COLUMN refunded_cents INTEGER NOT NULL DEFAULT 0");
+    await db.exec("ALTER TABLE payments ADD COLUMN dispute_status TEXT NOT NULL DEFAULT ''");
+    await db.exec(`
       CREATE TABLE payment_requests (
         id TEXT PRIMARY KEY,
         job_id TEXT NOT NULL,
@@ -598,11 +596,11 @@ function migrate(db) {
       );
     `);
   }
-  if (userVersion(db) < 24) db.exec("PRAGMA user_version = 24");
-  if (!columnExists(db, "users", "notify_channels")) {
-    db.exec("ALTER TABLE users ADD COLUMN notify_channels TEXT NOT NULL DEFAULT '{\"email\":true,\"sms\":false,\"push\":true}'");
-    db.exec("ALTER TABLE users ADD COLUMN notify_events TEXT NOT NULL DEFAULT '{}'");
-    db.exec(`
+  if (await userVersion(db) < 24) await db.exec("PRAGMA user_version = 24");
+  if (!await columnExists(db, "users", "notify_channels")) {
+    await db.exec("ALTER TABLE users ADD COLUMN notify_channels TEXT NOT NULL DEFAULT '{\"email\":true,\"sms\":false,\"push\":true}'");
+    await db.exec("ALTER TABLE users ADD COLUMN notify_events TEXT NOT NULL DEFAULT '{}'");
+    await db.exec(`
       CREATE TABLE push_subscriptions (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -614,22 +612,22 @@ function migrate(db) {
       );
     `);
   }
-  if (userVersion(db) < 25) db.exec("PRAGMA user_version = 25");
-  if (userVersion(db) < 26) {
-    if (!columnExists(db, "platform_settings", "reminder_every_days")) {
-      db.exec("ALTER TABLE platform_settings ADD COLUMN reminder_every_days INTEGER NOT NULL DEFAULT 7");
+  if (await userVersion(db) < 25) await db.exec("PRAGMA user_version = 25");
+  if (await userVersion(db) < 26) {
+    if (!await columnExists(db, "platform_settings", "reminder_every_days")) {
+      await db.exec("ALTER TABLE platform_settings ADD COLUMN reminder_every_days INTEGER NOT NULL DEFAULT 7");
     }
-    db.exec("UPDATE buildings SET payments_paused = 0");
-    db.exec("PRAGMA user_version = 26");
+    await db.exec("UPDATE buildings SET payments_paused = 0");
+    await db.exec("PRAGMA user_version = 26");
   }
-  if (userVersion(db) < 27) {
-    if (!columnExists(db, "buildings", "committee_emails")) {
-      db.exec("ALTER TABLE buildings ADD COLUMN committee_emails TEXT NOT NULL DEFAULT ''");
-      db.exec("ALTER TABLE buildings ADD COLUMN owner_name TEXT NOT NULL DEFAULT ''");
-      db.exec("ALTER TABLE buildings ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''");
-      db.exec("ALTER TABLE users ADD COLUMN report_schedule TEXT NOT NULL DEFAULT 'off'");
-      db.exec("ALTER TABLE users ADD COLUMN report_last_on TEXT NOT NULL DEFAULT ''");
-      db.exec(`
+  if (await userVersion(db) < 27) {
+    if (!await columnExists(db, "buildings", "committee_emails")) {
+      await db.exec("ALTER TABLE buildings ADD COLUMN committee_emails TEXT NOT NULL DEFAULT ''");
+      await db.exec("ALTER TABLE buildings ADD COLUMN owner_name TEXT NOT NULL DEFAULT ''");
+      await db.exec("ALTER TABLE buildings ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''");
+      await db.exec("ALTER TABLE users ADD COLUMN report_schedule TEXT NOT NULL DEFAULT 'off'");
+      await db.exec("ALTER TABLE users ADD COLUMN report_last_on TEXT NOT NULL DEFAULT ''");
+      await db.exec(`
         CREATE TABLE submitted_reports (
           id TEXT PRIMARY KEY,
           building_id TEXT NOT NULL,
@@ -648,24 +646,43 @@ function migrate(db) {
         );
       `);
     }
-    db.exec("PRAGMA user_version = 27");
+    await db.exec("PRAGMA user_version = 27");
+  }
+  if (await userVersion(db) < 28) {
+    await db.exec(`
+      CREATE TABLE login_attempts_v2 (
+        email TEXT NOT NULL,
+        ip TEXT NOT NULL DEFAULT '',
+        failures INTEGER NOT NULL DEFAULT 0,
+        locked_until TEXT,
+        PRIMARY KEY (email, ip)
+      );
+      INSERT INTO login_attempts_v2 (email, ip, failures, locked_until)
+        SELECT email, '', failures, locked_until FROM login_attempts;
+      DROP TABLE login_attempts;
+      ALTER TABLE login_attempts_v2 RENAME TO login_attempts;
+    `);
+    if (!await columnExists(db, "platform_settings", "maintenance_ran_on")) {
+      await db.exec("ALTER TABLE platform_settings ADD COLUMN maintenance_ran_on TEXT NOT NULL DEFAULT ''");
+    }
+    await db.exec("PRAGMA user_version = 28");
   }
 }
 
-function tableExists(db, name) {
-  return !!db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
+async function tableExists(db, name) {
+  return !!await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
 }
 
-function columnExists(db, table, column) {
-  return db.prepare(`PRAGMA table_info(${table})`).all().some(row => row.name === column);
+async function columnExists(db, table, column) {
+  return (await db.prepare(`PRAGMA table_info(${table})`).all()).some(row => row.name === column);
 }
 
-function ensureAdminSchema(db) {
-  if (!columnExists(db, "platform_settings", "reminder_check_hours")) {
-    db.exec("ALTER TABLE platform_settings ADD COLUMN reminder_check_hours INTEGER NOT NULL DEFAULT 3");
+async function ensureAdminSchema(db) {
+  if (!await columnExists(db, "platform_settings", "reminder_check_hours")) {
+    await db.exec("ALTER TABLE platform_settings ADD COLUMN reminder_check_hours INTEGER NOT NULL DEFAULT 3");
   }
-  if (tableExists(db, "mail_log")) return;
-  db.exec(`
+  if (await tableExists(db, "mail_log")) return;
+  await db.exec(`
     CREATE TABLE mail_log (
       id TEXT PRIMARY KEY,
       to_email TEXT NOT NULL,
@@ -702,7 +719,7 @@ function ensureAdminSchema(db) {
     );
   `);
   const now = new Date().toISOString();
-  const template = db.prepare("INSERT INTO email_templates (id, name, subject, body, updated_at) VALUES (?, ?, ?, ?, ?)");
+  const template = await db.prepare("INSERT INTO email_templates (id, name, subject, body, updated_at) VALUES (?, ?, ?, ?, ?)");
   template.run("verify", "Confirm email", "Confirm your TaskSpeck Strata email", "Confirm your email for TaskSpeck Strata by opening this link within 24 hours:\n{{link}}\n\nIf you did not create an account, ignore this email.", now);
   template.run("reset", "Password reset", "Reset your TaskSpeck Strata password", "Reset your TaskSpeck Strata password by opening this link within 1 hour:\n{{link}}\n\nIf you did not ask for this, ignore this email.", now);
   template.run("document-expiry", "Document expiry", "A document is close to expiry", "{{name}}'s {{kind}} {{when}}. The badge stays Documents checked (self-declared).", now);
@@ -710,8 +727,8 @@ function ensureAdminSchema(db) {
   template.run("deposit-lapsed", "Deposit lapsed", "The approval has lapsed", "The manager did not pay the deposit for \"{{title}}\" in time. You are free. No fee was charged and no money moved.", now);
 }
 
-export function audit(db, event) {
-  db.prepare(`INSERT INTO audit_events (at, actor_id, organisation_id, action, subject_type, subject_id, detail)
+export async function audit(db, event) {
+  await db.prepare(`INSERT INTO audit_events (at, actor_id, organisation_id, action, subject_type, subject_id, detail)
     VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
     new Date().toISOString(),
     event.actorId || null,

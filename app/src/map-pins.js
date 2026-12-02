@@ -4,41 +4,41 @@ const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const COVER_KM = 12;
 
 export function registerMapPinRoutes(app, { db, requireUser }) {
-  app.get("/api/map-pins", requireUser, (req, res) => {
-    res.json(mapPins(db, req.user));
+  app.get("/api/map-pins", requireUser, async (req, res) => {
+    res.json(await mapPins(db, req.user));
   });
 }
 
-export function mapPins(db, user) {
-  if (user.role === "platform_owner") return { points: spread(ownerPoints(db)), booked: [], coverage: null };
-  if (user.role === "contractor") return contractorPins(db, user);
-  if (MANAGER.has(user.role)) return { points: spread(managerPoints(db, user)), booked: [], coverage: null };
+export async function mapPins(db, user) {
+  if (user.role === "platform_owner") return { points: spread(await ownerPoints(db)), booked: [], coverage: null };
+  if (user.role === "contractor") return await contractorPins(db, user);
+  if (MANAGER.has(user.role)) return { points: spread(await managerPoints(db, user)), booked: [], coverage: null };
   return { points: [], booked: [], coverage: null };
 }
 
-function managerPoints(db, user) {
-  const buildings = db.prepare(`SELECT buildings.* FROM buildings
+async function managerPoints(db, user) {
+  const buildings = await db.prepare(`SELECT buildings.* FROM buildings
     JOIN building_assignments ON building_assignments.building_id = buildings.id
     WHERE buildings.organisation_id = ? AND building_assignments.user_id = ? AND buildings.archived = 0`).all(user.organisation_id, user.id);
-  const jobs = db.prepare(`SELECT jobs.*, buildings.name AS building_name, buildings.street_number, buildings.street, buildings.suburb, buildings.postcode, buildings.lat, buildings.lng
+  const jobs = await db.prepare(`SELECT jobs.*, buildings.name AS building_name, buildings.street_number, buildings.street, buildings.suburb, buildings.postcode, buildings.lat, buildings.lng
     FROM jobs JOIN buildings ON buildings.id = jobs.building_id
     JOIN building_assignments ON building_assignments.building_id = jobs.building_id
     WHERE jobs.organisation_id = ? AND building_assignments.user_id = ?`).all(user.organisation_id, user.id);
   return buildings.map(buildingPin).filter(Boolean).concat(jobs.map(row => jobPin(row, false)).filter(Boolean));
 }
 
-function ownerPoints(db) {
-  const buildings = db.prepare("SELECT * FROM buildings WHERE archived = 0").all();
-  const jobs = db.prepare(`SELECT jobs.*, buildings.name AS building_name, buildings.street_number, buildings.street, buildings.suburb, buildings.postcode, buildings.lat, buildings.lng
+async function ownerPoints(db) {
+  const buildings = await db.prepare("SELECT * FROM buildings WHERE archived = 0").all();
+  const jobs = await db.prepare(`SELECT jobs.*, buildings.name AS building_name, buildings.street_number, buildings.street, buildings.suburb, buildings.postcode, buildings.lat, buildings.lng
     FROM jobs JOIN buildings ON buildings.id = jobs.building_id`).all();
   return buildings.map(buildingPin).filter(Boolean).concat(jobs.map(row => jobPin(row, false)).filter(Boolean));
 }
 
-function contractorPins(db, user) {
+async function contractorPins(db, user) {
   const trades = parseTrades(user.trades);
   const home = centreOf(user.base_postcode || "");
   const coverage = home ? { lat: home.lat, lng: home.lng, km: COVER_KM } : null;
-  const rows = db.prepare(`SELECT jobs.*, buildings.name AS building_name, buildings.street_number, buildings.street, buildings.suburb, buildings.postcode, buildings.lat AS blat, buildings.lng AS blng, buildings.id AS bid
+  const rows = await db.prepare(`SELECT jobs.*, buildings.name AS building_name, buildings.street_number, buildings.street, buildings.suburb, buildings.postcode, buildings.lat AS blat, buildings.lng AS blng, buildings.id AS bid
     FROM jobs JOIN buildings ON buildings.id = jobs.building_id
     WHERE jobs.stage = 'open' OR jobs.contractor_user_id = ?`).all(user.id);
   const open = [];

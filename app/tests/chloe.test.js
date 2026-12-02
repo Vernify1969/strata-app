@@ -70,7 +70,7 @@ test("a rules answer cites a source, and a missing rule is not invented", async 
 test("the emergency switch stops web search, and each organisation keeps its own memory", async () => {
   const searches = [];
   const server = await startApp({
-    owner: { email: "owner@taskspeck.example", password: "Ownerpass1", name: "Nick Owner" },
+    owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" },
     webSearch: async ({ query }) => {
       searches.push(query);
       return { citations: [{ title: "VBA", url: "https://www.vba.vic.gov.au/", section: "Guidance" }], searches: 1, text: "See the VBA." };
@@ -104,7 +104,7 @@ test("the emergency switch stops web search, and each organisation keeps its own
     const hers = await helen("GET", "/api/ai/memory");
     assert.equal(hers.json.memory.length, 0);
     assert.equal((await helen("DELETE", "/api/ai/memory/" + mine.json.memory[0].id)).status, 404);
-    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "Ownerpass1" })).status, 200);
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
     const added = await owner("POST", "/api/owner/sources", {
       title: "EPA Victoria",
       url: "https://www.epa.vic.gov.au/for-business",

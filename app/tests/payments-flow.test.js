@@ -26,12 +26,12 @@ async function signIn(api, server, details) {
 }
 
 test("payment requests can be sent, retried, released, closed, refunded and paused", async () => {
-  const server = await startApp({ owner: { email: "owner@taskspeck.example", password: "Ownerpass1", name: "Nick Owner" } });
+  const server = await startApp({ owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" } });
   const alex = client(server.base);
   const plumber = client(server.base);
   const owner = client(server.base);
   try {
-    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "Ownerpass1" })).status, 200);
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
     const before = await owner("GET", "/api/owner/settings");
     assert.equal(before.json.gstOnFee, false);
     assert.equal(before.json.maxPayDays, 14);

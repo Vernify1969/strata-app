@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export function applyTemplate(db, id, fallbackSubject, fallbackBody, vars = {}) {
+export async function applyTemplate(db, id, fallbackSubject, fallbackBody, vars = {}) {
   let subject = fallbackSubject;
   let body = fallbackBody;
   try {
-    const row = db.prepare("SELECT subject, body FROM email_templates WHERE id = ?").get(id);
+    const row = await db.prepare("SELECT subject, body FROM email_templates WHERE id = ?").get(id);
     if (row) {
       subject = row.subject;
       body = row.body;

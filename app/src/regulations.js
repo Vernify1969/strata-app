@@ -228,10 +228,10 @@ export const SOURCES = [
   }
 ];
 
-export function ensureSources(db) {
-  const count = db.prepare("SELECT COUNT(*) AS n FROM regulation_sources").get().n;
+export async function ensureSources(db) {
+  const count = (await db.prepare("SELECT COUNT(*) AS n FROM regulation_sources").get()).n;
   if (count > 0) return;
-  const insert = db.prepare(`INSERT INTO regulation_sources
+  const insert = await db.prepare(`INSERT INTO regulation_sources
     (id, title, url, section, excerpt, classes, topics, last_checked, reviewed, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`);
   for (const source of SOURCES) {
@@ -243,9 +243,9 @@ export function classesForUse(use) {
   return CLASSES[use] || [];
 }
 
-export function searchSources(db, query, buildingClass = "") {
+export async function searchSources(db, query, buildingClass = "") {
   const words = String(query || "").toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length > 2);
-  const rows = db.prepare("SELECT * FROM regulation_sources").all();
+  const rows = await db.prepare("SELECT * FROM regulation_sources").all();
   const ranked = rows.map(row => {
     const classes = JSON.parse(row.classes || "[]");
     const topics = JSON.parse(row.topics || "[]");

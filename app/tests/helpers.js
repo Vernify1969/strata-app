@@ -37,10 +37,16 @@ export async function startApp(overrides = {}) {
   };
 }
 
-export function client(base) {
+export function dayOffset(days) {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function client(base, extraHeaders = {}) {
   const jar = new Map();
   return async function api(method, urlPath, body) {
-    const headers = { "x-requested-with": "StrataApp" };
+    const headers = { "x-requested-with": "StrataApp", ...extraHeaders };
     if (jar.size) headers.cookie = [...jar.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
     let payload;
     if (body !== undefined) {
