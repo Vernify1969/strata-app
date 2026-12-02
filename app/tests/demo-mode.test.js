@@ -27,7 +27,7 @@ test("demo mode ignores Stripe keys and says it is a demo", () => {
   }
 });
 
-test("the demo seeds sample people, simulates a payment, and keeps QR printing locked", async () => {
+test("the demo seeds sample people, keeps payments on Stripe test mode, and keeps QR printing locked", async () => {
   const server = await startApp({ demoMode: true, securityGate: true, publicBaseUrl: "https://qr.taskspeck.com.au" });
   const manager = client(server.base);
   const guest = client(server.base);
@@ -40,6 +40,7 @@ test("the demo seeds sample people, simulates a payment, and keeps QR printing l
     assert.equal(signed.status, 200);
     const me = await manager("GET", "/api/me");
     assert.match(me.json.banner, /Demo, test data only/);
+    assert.match(me.json.banner, /Stripe test mode/);
     const buildings = await manager("GET", "/api/buildings");
     assert.equal(buildings.json.buildings.length, 1);
     assert.equal(buildings.json.buildings[0].name, "Harbour View Apartments");
@@ -47,14 +48,16 @@ test("the demo seeds sample people, simulates a payment, and keeps QR printing l
     const quoted = jobs.json.jobs.find(job => job.title === "Garden tap will not turn off");
     const quote = jobs.json.quotes.find(item => item.jobId === quoted.id);
     const approved = await manager("POST", "/api/jobs/" + quoted.id + "/approve", { quoteId: quote.id });
+    assert.equal(approved.status, 200);
     assert.equal(approved.json.paid, false);
-    const paid = await manager("POST", "/api/jobs/" + quoted.id + "/payments", { idempotencyKey: "demo-pay-1" });
-    assert.equal(paid.status, 201);
-    assert.equal(paid.json.simulated, true);
-    assert.equal(paid.json.paid, true);
-    assert.equal(paid.json.holder, "stripe");
+    assert.equal(approved.json.needsPrepay, true);
+    const started = await manager("POST", "/api/jobs/" + quoted.id + "/payments", { idempotencyKey: "demo-pay-1" });
+    assert.equal(started.status, 201);
+    assert.equal(started.json.paid, false);
+    assert.equal(started.json.status, "requires_payment");
+    assert.equal(started.json.holder, "stripe");
     const stage = server.app.locals.db.prepare("SELECT stage FROM jobs WHERE id = ?").get(quoted.id);
-    assert.equal(stage.stage, "paid");
+    assert.equal(stage.stage, "approved");
     const places = server.app.locals.db.prepare("SELECT id FROM places WHERE token = ?").get(DEMO_QR_TOKEN);
     const sheet = await manager("GET", "/api/places/" + places.id + "/sheet");
     assert.equal(sheet.status, 403);

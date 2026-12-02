@@ -150,7 +150,7 @@ swap(
       if (text.length <= 42) return '<p class="samplebar demo-banner">' + esc(text) + "</p>";
       return '<details class="samplebar demo-banner"><summary>' + esc(text.slice(0, 32)) + '…</summary><p class="demo-banner-copy">' + esc(text) + "</p></details>";
     };
-    const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Payments are simulated and QR sheets cannot be printed.") : "";
+    const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Use Stripe test mode for payments. QR sheets cannot be printed.") : "";
     const sample = demoBanner + (onAuth ? "" : bannerDetails(signedLine || "Sample data. The people, buildings and jobs are fictional."));
     const menuSignOut = state.account ? '<button class="tab sign-out-tab" type="button" data-act="sign-out" aria-label="Sign out of this device"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="tab-label">Sign out</span></button>' : "";
     const headerSignOut = state.account ? '<button class="btn btn-secondary header-sign-out" type="button" data-act="sign-out">Sign out</button>' : "";

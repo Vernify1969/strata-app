@@ -65,10 +65,9 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
     const id = newId();
     const now = new Date().toISOString();
     const releaseOn = row.kind === "final" ? "complete" : "arrival";
-    const simulate = fail || !!config.demoMode || !config.stripeSecretKey;
     let providerRef = "test_" + id;
-    let status = fail ? "failed" : "succeeded";
-    if (!simulate) {
+    let status = fail ? "failed" : "requires_payment";
+    if (!fail && config.stripeSecretKey) {
       const Stripe = (await import("stripe")).default;
       const stripe = new Stripe(config.stripeSecretKey);
       const intent = await stripe.paymentIntents.create({
@@ -78,7 +77,6 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
         metadata: { jobId: job.id, paymentId: id, requestId: row.id }
       }, { idempotencyKey: key });
       providerRef = intent.id;
-      status = "requires_payment";
     }
     await db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at, kind, urgent_fee_cents, authorize_expires_at, release_on, failure_reason)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, 0, ?, ?, ?)`).run(
@@ -90,16 +88,8 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
       await addEvent(db, job.id, req.user.name, "Payment failed for " + row.number + ". Nothing was taken. You can try again.");
       return res.status(402).json({ failed: true, reason: "The card was declined.", request: publicRequest(await db.prepare("SELECT * FROM payment_requests WHERE id = ?").get(row.id)), repeated: false });
     }
-    if (status !== "succeeded") {
-      await db.prepare("UPDATE payment_requests SET payment_id = ? WHERE id = ?").run(id, row.id);
-      await addEvent(db, job.id, req.user.name, "Payment started for " + row.number + ". Stripe has not confirmed it yet.");
-      return res.status(201).json({ ...publicPayment(await db.prepare("SELECT * FROM payments WHERE id = ?").get(id)), request: publicRequest(await db.prepare("SELECT * FROM payment_requests WHERE id = ?").get(row.id)), repeated: false });
-    }
-    await db.prepare("UPDATE payment_requests SET status = 'paid', paid_at = ?, payment_id = ?, failure_reason = '' WHERE id = ?").run(now, id, row.id);
-    if (row.kind !== "final" && job.stage === "approved") await db.prepare("UPDATE jobs SET stage = 'paid' WHERE id = ?").run(job.id);
-    const freshJob = await db.prepare("SELECT * FROM jobs WHERE id = ?").get(job.id);
-    if (freshJob.arrival_confirmed === 1) await releasePrepaidOnArrival(db, config, freshJob);
-    await addEvent(db, job.id, req.user.name, "Payment received for " + row.number + ".");
+    await db.prepare("UPDATE payment_requests SET payment_id = ? WHERE id = ?").run(id, row.id);
+    await addEvent(db, job.id, req.user.name, "Payment started for " + row.number + ". Stripe has not confirmed it yet.");
     res.status(201).json({ ...publicPayment(await db.prepare("SELECT * FROM payments WHERE id = ?").get(id)), request: publicRequest(await db.prepare("SELECT * FROM payment_requests WHERE id = ?").get(row.id)), repeated: false });
   });
 

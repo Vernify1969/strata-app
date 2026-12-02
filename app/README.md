@@ -23,7 +23,7 @@ Open http://127.0.0.1:8787
 
 Until an email service is connected, confirmation and password-reset messages are written to `app/var/outbox.jsonl`. Open the link in that file, then sign in. Do not commit `.env` or the `var` folder.
 
-To try the shareable sample on your own computer, set `DEMO_MODE=1` in `.env` and start again. The sample people, building and jobs load on their own. Confirmation links appear on the screen. A payment is marked paid without a card. A banner says "Demo, test data only." Live payments and printable QR sheets stay off. Leave `DEMO_MODE` at `0` for a real setup.
+To try the shareable sample on your own computer, set `DEMO_MODE=1` in `.env` and start again. The sample people, building and jobs load on their own. Confirmation links appear on the screen. Payments use Stripe test mode only; nothing is marked paid until Stripe confirms it. A banner says "Demo, test data only." Live payments and printable QR sheets stay off. Leave `DEMO_MODE` at `0` for a real setup.
 
 ```
 npm test

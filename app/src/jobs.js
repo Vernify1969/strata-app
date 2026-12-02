@@ -246,8 +246,8 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const urgentJob = job.urgency === "urgent" || job.urgency === "after_hours" || job.urgency === "emergency";
     const depositHours = urgentJob ? settings.urgentDepositHours : settings.depositHours;
     const depositDue = prepay ? new Date(Date.now() + depositHours * 3600 * 1000).toISOString() : "";
-    await db.prepare(`UPDATE jobs SET stage = ?, approved_cents = ?, awarded_quote_id = ?, contractor_user_id = ?, needs_prepay = ?, pay_after = ?, fewer_reason = ?, deposit_due_at = ?, deposit_reminded_at = '' WHERE id = ?`).run(
-      prepay ? "approved" : "paid", quote.price_cents, quote.id, quote.contractor_user_id, prepay ? 1 : 0, prepay ? 0 : 1,
+    await db.prepare(`UPDATE jobs SET stage = 'approved', approved_cents = ?, awarded_quote_id = ?, contractor_user_id = ?, needs_prepay = ?, pay_after = ?, fewer_reason = ?, deposit_due_at = ?, deposit_reminded_at = '' WHERE id = ?`).run(
+      quote.price_cents, quote.id, quote.contractor_user_id, prepay ? 1 : 0, prepay ? 0 : 1,
       String(req.body?.fewerReason || ""), depositDue, job.id
     );
     await db.prepare("UPDATE quotes SET status = 'awarded' WHERE id = ?").run(quote.id);
@@ -259,8 +259,9 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.approved", subjectType: "job", subjectId: job.id, detail: { prepay, quoteId: quote.id } });
     const urgent = job.urgency === "urgent" || job.urgency === "after_hours";
     res.json({
-      stage: prepay ? "approved" : "paid",
+      stage: "approved",
       paid: false,
+      needsPrepay: prepay,
       urgent,
       urgentFeeCents: urgent ? settings.urgentFeeCents : 0,
       commissionPercent: settings.commissionPercent,

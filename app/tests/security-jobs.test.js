@@ -85,7 +85,8 @@ test("approving a quote does not mark it paid, and an invoice above the approved
     const approved = await alex("POST", "/api/jobs/" + posted.json.job.id + "/approve", { quoteId: offer.json.quoteId });
     assert.equal(approved.status, 200);
     assert.equal(approved.json.paid, false);
-    assert.equal(approved.json.stage, "paid");
+    assert.equal(approved.json.stage, "approved");
+    assert.equal(approved.json.needsPrepay, false);
     const address = await plumber("GET", "/api/jobs/" + posted.json.job.id);
     assert.equal(address.json.job.place.streetNumber, "42");
     const invoice = await plumber("POST", "/api/jobs/" + posted.json.job.id + "/invoice", { amount: 900 });

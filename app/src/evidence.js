@@ -79,10 +79,11 @@ export function registerEvidenceRoutes(app, { db, config, sendError, requireUser
   app.post("/api/jobs/:id/unsafe", requireJson, requireUser, async (req, res) => {
     const job = await bookedJob(db, req.user, req.params.id);
     if (!job) return sendError(res, 404, "That job is not booked to you.");
-    await db.prepare("UPDATE jobs SET stage = 'paid', safety_answers = '[]', stopped_unsafe = 1 WHERE id = ?").run(job.id);
+    const bookedStage = job.pay_after ? "approved" : "paid";
+    await db.prepare("UPDATE jobs SET stage = ?, safety_answers = '[]', stopped_unsafe = 1 WHERE id = ?").run(bookedStage, job.id);
     await addEvent(db, job.id, req.user.name, "Stopped as unsafe and left. No penalty and no strike.");
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.stopped_unsafe", subjectType: "job", subjectId: job.id, detail: {} });
-    res.json({ stage: "paid", strike: false });
+    res.json({ stage: bookedStage, strike: false });
   });
 
   app.post("/api/jobs/:id/evidence", requireJson, requireUser, async (req, res) => {

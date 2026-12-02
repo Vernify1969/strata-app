@@ -1074,7 +1074,8 @@
         return;
       }
       if (!res.ok) { api.toast((res.json && res.json.error) || "The payment was not recorded."); return; }
-      api.toast(res.json.repeated ? "That payment was already recorded." : "Payment recorded.");
+      const paid = res.json.paid || (res.json.status === "succeeded");
+      api.toast(res.json.repeated ? "That payment was already recorded." : (paid ? "Stripe has confirmed the payment." : "Stripe is holding this payment. It is not paid until Stripe confirms it."));
       api.render();
     },
     async closeJob(jobId) {
@@ -1180,7 +1181,7 @@
       const api = hooks();
       const res = await call("POST", "/api/jobs/" + jobId + "/payments", { idempotencyKey: "pay-" + jobId });
       if (!res.ok) { api.toast((res.json && res.json.error) || "The payment was not started."); return; }
-      api.toast(res.json.simulated ? "Demo only. No card was charged. The test payment is marked paid so you can see the next step." : (res.json.paid ? "Stripe has confirmed the payment." : "Stripe is holding this request. It is not paid until Stripe confirms it."));
+      api.toast(res.json.paid ? "Stripe has confirmed the payment." : "Stripe is holding this request. It is not paid until Stripe confirms it.");
       await loadJobs();
       api.render();
     },

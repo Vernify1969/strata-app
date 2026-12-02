@@ -669,7 +669,7 @@ function contentPolicy(config) {
 }
 
 function bannerFor(user, demoMode) {
-  const demo = demoMode ? "Demo, test data only. Payments are simulated and QR sheets cannot be printed. " : "";
+  const demo = demoMode ? "Demo, test data only. Use Stripe test mode for payments. QR sheets cannot be printed. " : "";
   if (user.role === "contractor") {
     return demo + `Signed in as ${user.name}, contractor. Open jobs from other buildings are not loaded yet.`;
   }
