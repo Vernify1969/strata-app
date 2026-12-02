@@ -120,7 +120,8 @@ test("job messages, help and notification settings stay with the person", async 
     assert.match(page, /A quote arrives/);
     assert.match(page, /A new job near me/);
     assert.match(page, /always by email/);
-    assert.match(page, /Send message/);
+    assert.match(page, /Add notice/);
+    assert.match(page, /Notices and updates on this job/);
     for (const question of ["How do I send a request?", "What does it cost?", "What if the work is not right?", "Can I change a request?", "What if no one quotes?", "How do I stop being notified?", "How do I get or delete my data?"]) {
       assert.match(page, new RegExp(question.replace(/[?]/g, "\\?")));
     }

@@ -12,7 +12,9 @@ test("the server serves the existing front end and the account script", async ()
     assert.match(html, /New request/);
     assert.match(html, /Notices and updates/);
     assert.match(html, /Finish your profile/);
+    assert.match(html, /Jobs need you/);
     assert.match(html, /diary-pinned/);
+    assert.match(html, /Notices and updates on this job/);
     assert.doesNotMatch(html, /<div class="dash">/);
     assert.match(html, /src="\/wire\.js"/);
     assert.match(html, /class="tab sign-out-tab" type="button" data-act="sign-out"/);

@@ -132,8 +132,12 @@ test("notes stay inside the organisation and a download leaves out the password"
       confirm: "Pipes123",
       agree: true
     });
-    const blocked = await contractor("POST", "/api/notes", { text: "hello" });
-    assert.equal(blocked.status, 403);
+    const contractorNote = await contractor("POST", "/api/notes", { text: "Sam is on the Harbour View tap tomorrow." });
+    assert.equal(contractorNote.status, 201);
+    const contractorNotes = await contractor("GET", "/api/notes");
+    assert.equal(contractorNotes.json.notes.length, 1);
+    assert.equal(mine.json.notes.length, 1);
+    assert.equal(theirs.json.notes.length, 0);
     const file = await api("GET", "/api/me/export");
     assert.equal(file.status, 200);
     assert.equal(JSON.stringify(file.json).includes("password"), false);

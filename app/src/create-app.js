@@ -497,13 +497,11 @@ export async function createApp(config) {
   });
 
   app.get("/api/notes", requireUser, async (req, res) => {
-    if (req.user.role === "contractor") return res.json({ notes: [] });
     const rows = await db.prepare("SELECT id, author_name, body, notice_on, created_at FROM notes WHERE organisation_id = ? ORDER BY created_at DESC").all(req.user.organisation_id);
     res.json({ notes: rows });
   });
 
   app.post("/api/notes", requireJson, requireUser, async (req, res) => {
-    if (req.user.role === "contractor") return sendError(res, 403, "Notices and comments are for the manager account.");
     const body = String(req.body?.text || "").trim();
     if (!body) return sendError(res, 400, "Write a short note first.");
     if (body.length > 2000) return sendError(res, 400, "Keep the note under 2,000 characters.");

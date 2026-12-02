@@ -193,7 +193,7 @@
 
   async function loadNotes() {
     const state = hooks().state;
-    if (!state.account || state.account.role === "contractor") {
+    if (!state.account) {
       state.notes = [];
       return;
     }

@@ -1067,6 +1067,17 @@ const PHOTOS = {
     return items;
   }
   function profileComplete() { return profileMissing().length === 0; }
+  function contractorProfileMissing() {
+    const c = me();
+    const items = [];
+    if (!c.guideDone) items.push("Read the safety guide");
+    if (!c.trades || !c.trades.length) items.push("Choose at least one trade");
+    if (!String(c.basePostcode || "").trim()) items.push("Add your work postcode");
+    if (insuranceExpired(c)) items.push("Renew your public liability insurance");
+    if (!c.consentPublic) items.push("Agree to show your verification to managers");
+    return items;
+  }
+  function contractorProfileComplete() { return contractorProfileMissing().length === 0; }
 
   function insuranceDays(c) {
     const end = parseISO(c.insuranceUntil).getTime();
@@ -1658,7 +1669,7 @@ const PHOTOS = {
       ["offers", "My offers", 0],
       ["active", "Active", needsContractorCount()],
       ["calendar", "Calendar", 0],
-      ["profile", "Profile", 0]
+      ["profile", "Profile", contractorProfileComplete() ? 0 : -1]
     ];
   }
   function tabsHtml(kind) {
@@ -1740,8 +1751,8 @@ const PHOTOS = {
     const rail = onAuth ? "" : '<aside class="rail">' + brandMark() + tabsHtml("rail") + menuSignOut + "</aside>";
     const nav = onAuth ? "" : '<nav class="tabbar" aria-label="Sections">' + tabsHtml("bar") + askTab + "</nav>";
     const stage = screenHtml();
-    const managerNotices = state.role === "manager" && !onAuth && !detail;
-    const mainStage = managerNotices
+    const sideNotices = !onAuth && !detail && (state.role === "manager" || state.role === "contractor");
+    const mainStage = sideNotices
       ? '<div class="home-layout"><div class="home-primary">' + stage + "</div>" + diaryPanel() + "</div>"
       : stage;
     return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
@@ -1902,13 +1913,45 @@ const PHOTOS = {
     if (!missing.length) return "";
     return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="profile"><span class="dash-badge">' + icon("user") + '</span><span><strong>Finish your profile</strong><span class="small">Still to do: ' + esc(missing.join(", ")) + ".</span></span><span class="pill pill-muted">Pinned</span></button>";
   }
+  function noticeContractorProfile() {
+    const missing = contractorProfileMissing();
+    if (!missing.length) return "";
+    return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="profile"><span class="dash-badge">' + icon("user") + '</span><span><strong>Finish your profile</strong><span class="small">Still to do: ' + esc(missing.join(", ")) + ".</span></span><span class="pill pill-muted">Pinned</span></button>";
+  }
   function noticeNeeds(count, screen) {
     if (!count) return "";
     const word = count === 1 ? "job needs" : "jobs need";
     return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="' + screen + '"><span class="dash-badge">' + icon("clipboard") + "</span><span><strong>" + count + " " + word + ' you</strong><span class="small">Tap to open them.</span></span></button>';
   }
+  function noticeContractorJobs() {
+    const count = needsContractorCount();
+    if (!count) return "";
+    const label = count === 1 ? "Job needs you" : "Jobs need you";
+    return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="active"><span class="dash-badge">' + icon("clipboard") + "</span><span><strong>" + label + '</strong><span class="small">' + count + " active " + (count === 1 ? "job" : "jobs") + ".</span></span></button>";
+  }
   function diaryPinnedNotices() {
+    if (state.role === "contractor") {
+      return noticeContractorProfile() + noticeContractorJobs();
+    }
     return noticeProfile() + noticeReports() + noticeNeeds(needsManagerCount(), "jobs");
+  }
+  function diaryPanelHint() {
+    if (state.role === "contractor") {
+      return state.account
+        ? "Notes for your business. They are not visible to managers or other contractors. On a job, use Notices and updates on that job."
+        : "Sample notes for a contractor business. Handover entries are fictional.";
+    }
+    return state.account
+      ? "The name is taken from the signed-in account. It is not typed, and another organisation cannot see these notes. On a job, use Notices and updates on that job."
+      : "Handover notes for managers who share this profile. Sample entries are fictional.";
+  }
+  function diaryAuthorLabel() {
+    if (state.account) return state.account.name;
+    if (state.role === "contractor") {
+      const c = me();
+      return c && c.name ? c.name : "the signed-in contractor";
+    }
+    return state.manager.name || "the signed-in manager";
   }
 
   function ownJobs() { return state.jobs.filter(j => j.owned); }
@@ -2043,12 +2086,12 @@ const PHOTOS = {
     const pinned = diaryPinnedNotices();
     return '<aside class="diary" aria-labelledby="diary-title"><div class="card diary-card"><div class="between"><h2 id="diary-title">Notices and updates</h2>' + (state.account ? "" : '<span class="pill pill-muted">Sample</span>') + "</div>" +
       (pinned ? '<div class="diary-pinned" aria-label="Pinned notices">' + pinned + "</div>" : "") +
-      '<p class="small muted">' + (state.account ? "The name is taken from the signed-in account. It is not typed, and another organisation cannot see these notes." : "Handover notes for managers who share this profile. Sample entries are fictional.") + "</p>" +
+      '<p class="small muted">' + esc(diaryPanelHint()) + "</p>" +
       '<div class="row"><button class="btn btn-secondary" type="button" data-act="note-today">Today</button><span class="small">' + esc(diaryDateLabel(selected)) + "</span></div>" +
       renderMonth({ year: state.noteCal.year, month: state.noteCal.month, selected: selected, dots: dots, pick: "note-day", nav: "note-nav", mark: "has a notice", disable: () => "" }) +
       '<div class="diary-list">' + list + "</div>" +
-      '<form data-form="notice"><label class="field" for="diary-text">Add a notice for ' + esc(diaryDateLabel(selected)) + '<textarea id="diary-text" data-field="note.draft" placeholder="What should the next manager know?">' + esc(state.noteDraft || "") + "</textarea></label>" +
-      '<p class="small muted">It will be saved as ' + esc((state.account && state.account.name) || state.manager.name || "the signed-in manager") + ".</p>" +
+      '<form data-form="notice"><label class="field" for="diary-text">Add a notice for ' + esc(diaryDateLabel(selected)) + '<textarea id="diary-text" data-field="note.draft" placeholder="' + (state.role === "contractor" ? "What should your team know?" : "What should the next manager know?") + '">' + esc(state.noteDraft || "") + "</textarea></label>" +
+      '<p class="small muted">It will be saved as ' + esc(diaryAuthorLabel()) + ".</p>" +
       '<button class="btn btn-primary" type="submit" data-act="add-note">Add notice</button></form></div></aside>';
   }
 
@@ -2824,8 +2867,6 @@ const PHOTOS = {
     const emergencies = opens.some(isEmergency);
     return '<div class="stack"><section class="hero"><p class="eyebrow">For contractors</p><h1>Find work</h1><p class="hero-stat"><strong>' + opens.length + "</strong> open " + (opens.length === 1 ? "job" : "jobs") + "</p></section>" +
       '<p class="small">Ask Chloe from the top of the page, or the Ask tab on a phone. Drafts only.</p>' +
-      (!c.guideDone ? '<button class="notice notice-warn" type="button" data-act="open-guide" style="text-align:left"><strong>Read the safety guide before you start work.</strong></button>' : "") +
-      noticeNeeds(needsContractorCount(), "active") +
       (emergencies ? '<button class="notice notice-bad" type="button" data-act="tab" data-screen="find" style="text-align:left"><strong>An emergency job is open.</strong><span class="small">Contractors have been alerted. <span class="demo">Demo</span></span></button>' : "") +
       '<label class="field" for="home-q">Search jobs<input id="home-q" type="text" data-field="find.q" value="' + esc(state.find.q) + '" placeholder="Try leak, light, old sofa"></label>' +
       '<button class="btn btn-primary" type="button" data-act="search">Search jobs</button>' +
@@ -3085,9 +3126,9 @@ const PHOTOS = {
     const choose = state.role !== "contractor" && people.length > 1
       ? '<label class="field">Contractor<select data-field="messageFor">' + people.map(person => '<option value="' + esc(person.id) + '"' + (person.id === forId ? " selected" : "") + ">" + esc(person.name) + "</option>").join("") + "</select></label>"
       : "";
-    return '<div class="card stack"><h2>Messages</h2>' + choose + list +
-      '<label class="field">Message<textarea data-field="messageDraft" maxlength="500">' + esc(state.messageDraft || "") + "</textarea></label>" +
-      '<button class="btn btn-secondary" type="button" data-act="send-message" data-id="' + job.id + '" data-contractor="' + esc(forId) + '">Send message</button>' +
+    return '<div class="card stack"><h2>Notices and updates on this job</h2><p class="small muted">Managers and contractors can both add an update here.</p>' + choose + list +
+      '<label class="field">Add an update<textarea data-field="messageDraft" maxlength="500" placeholder="What should the other side know about this job?">' + esc(state.messageDraft || "") + "</textarea></label>" +
+      '<button class="btn btn-secondary" type="button" data-act="send-message" data-id="' + job.id + '" data-contractor="' + esc(forId) + '">Add notice</button>' +
       '<p class="small">Phone numbers and emails cannot be shared before the job is booked.</p></div>';
   }
   function requirementLines(job) {
@@ -3263,8 +3304,7 @@ const PHOTOS = {
   }
   function activeJobs() {
     const groups = [["needs", "Needs you"], ["waiting", "Waiting for the manager"], ["done", "Done"]];
-    const n = needsContractorCount();
-    let html = '<div class="stack"><h1>Active</h1>' + (n ? noticeNeeds(n, "active") : '<div class="notice notice-ok"><strong>Nothing needs you right now</strong></div>');
+    let html = '<div class="stack"><h1>Active</h1>' + (needsContractorCount() ? "" : '<div class="notice notice-ok"><strong>Nothing needs you right now</strong></div>');
     groups.forEach(g => {
       const items = state.jobs.filter(j => contractorBucket(j) === g[0]);
       html += "<h2>" + g[1] + "</h2>";
