@@ -51,14 +51,12 @@ test("held money is not released before the job is complete, and the commission 
   const server = await startApp({ securityGate: true, commissionPercent: 10, stripeWebhookSecret: WEBHOOK_SECRET });
   try {
     const { manager, jobId } = await openJob(server);
-    const quote = await (await (async () => {
-      const plumber = client(server.base);
-      await signIn(plumber, server, { ...plumberBody, email: "sam2@plumbing.example" });
-      await plumber("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
-      return plumber("POST", "/api/jobs/" + jobId + "/quotes", {
-        price: 400, scope: ["Replace the washer"], date: "2026-11-20", time: "09:00", depositType: "25"
-      });
-    })());
+    const sam2 = client(server.base);
+    await signIn(sam2, server, { ...plumberBody, email: "sam2@plumbing.example" });
+    await sam2("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
+    const quote = await sam2("POST", "/api/jobs/" + jobId + "/quotes", {
+      price: 400, scope: ["Replace the washer"], date: "2026-11-20", time: "09:00", depositType: "25"
+    });
     const approved = await manager("POST", "/api/jobs/" + jobId + "/approve", { quoteId: quote.json.quoteId });
     assert.equal(approved.json.urgentFeeCents, 0);
     assert.equal(approved.json.commissionPercent, 10);
@@ -82,15 +80,13 @@ test("held money is not released before the job is complete, and the commission 
     assert.equal((await paid.json()).status, "succeeded");
     const still = await manager("POST", "/api/jobs/" + jobId + "/release", {});
     assert.equal(still.status, 400);
-    assert.equal(server.app.locals.db.prepare("SELECT released_at FROM payments WHERE id = ?").get(first.json.id).released_at, "");
-    server.app.locals.db.prepare("UPDATE jobs SET stage = 'accepted' WHERE id = ?").run(jobId);
-    const released = await manager("POST", "/api/jobs/" + jobId + "/release", {});
-    assert.equal(released.status, 200);
-    assert.equal(released.json.released, true);
-    assert.equal(released.json.payments[0].released, true);
-    assert.equal(released.json.payments[0].feeCents, 1000);
-    assert.match(released.json.payments[0].providerRef || "tr_test", /tr_test_|test_|pi_/);
-    const row = server.app.locals.db.prepare("SELECT transfer_ref, fee_cents FROM payments WHERE id = ?").get(first.json.id);
+    const coords = server.app.locals.db.prepare("SELECT buildings.lat, buildings.lng FROM buildings JOIN jobs ON jobs.building_id = buildings.id WHERE jobs.id = ?").get(jobId);
+    assert.equal((await sam2("POST", "/api/login", { email: "sam2@plumbing.example", password: plumberBody.password })).status, 200);
+    assert.equal((await sam2("POST", "/api/jobs/" + jobId + "/arrival", { status: "arrived", lat: coords.lat, lng: coords.lng })).status, 200);
+    const confirmed = await manager("POST", "/api/jobs/" + jobId + "/confirm-arrival", {});
+    assert.equal(confirmed.status, 200);
+    const row = server.app.locals.db.prepare("SELECT transfer_ref, fee_cents, released_at FROM payments WHERE id = ?").get(first.json.id);
+    assert.ok(row.released_at);
     assert.match(row.transfer_ref, /^tr_test_/);
     assert.equal(row.fee_cents, 1000);
   } finally {

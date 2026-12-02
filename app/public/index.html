@@ -1193,6 +1193,12 @@ const PHOTOS = {
 
   function me() { return state.contractors.find(c => c.id === state.meId); }
   function person(id) { return state.contractors.find(c => c.id === id); }
+  function jobNeedsDeposit(job) {
+    if (job && job.needsPrepay) return true;
+    const q = job && job.awardedQuoteId ? quoteById(job.awardedQuoteId) : null;
+    const type = q && (q.depositType || q.deposit_type);
+    return !!(type && type !== "none");
+  }
   function building(id) { return state.buildings.find(b => b.id === id); }
   function jobById(id) { return state.jobs.find(j => j.id === id); }
   function quotesFor(jobId) { return state.quotes.filter(q => q.jobId === jobId).slice().sort((a, b) => a.price - b.price); }
@@ -1917,7 +1923,7 @@ const PHOTOS = {
       if (text.length <= 42) return '<p class="samplebar demo-banner">' + esc(text) + "</p>";
       return '<details class="samplebar demo-banner"><summary>' + esc(text.slice(0, 32)) + '…</summary><p class="demo-banner-copy">' + esc(text) + "</p></details>";
     };
-    const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Payments are simulated and QR sheets cannot be printed.") : "";
+    const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Use Stripe test mode for payments. QR sheets cannot be printed.") : "";
     const sample = demoBanner + (onAuth ? "" : bannerDetails(signedLine || "Sample data. The people, buildings and jobs are fictional."));
     const menuSignOut = state.account ? '<button class="tab sign-out-tab" type="button" data-act="sign-out" aria-label="Sign out of this device"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="tab-label">Sign out</span></button>' : "";
     const headerSignOut = state.account && !onAuth ? '<button class="btn btn-secondary header-sign-out" type="button" data-act="sign-out" aria-label="Sign out">' + icon("logout") + " Sign out</button>" : "";
@@ -3119,7 +3125,11 @@ const PHOTOS = {
         stage += '<div class="card stack"><h2>Waiting for quotes</h2><p>Contractors in the area can make an offer.</p><button class="btn btn-secondary" type="button" data-act="edit-job" data-id="' + job.id + '">Edit this request</button><p class="small">You can edit a request until the first quote arrives.</p></div>';
       } else stage += compareQuotes(job);
     }
-    if (job.stage === "approved") stage += '<div class="card stack"><h2>Pay to start</h2><p>The quote is approved. The job starts once the money is held.</p><button class="btn btn-primary" type="button" data-act="open-pay" data-id="' + job.id + '">Pay to start</button></div>' + managerCancel(job);
+    if (job.stage === "approved" && jobNeedsDeposit(job)) {
+      stage += '<div class="card stack"><h2>Pay deposit</h2><p>The quote is approved. Pay the deposit through Stripe test mode. Stripe holds it until the contractor arrives.</p><button class="btn btn-primary" type="button" data-act="open-pay" data-id="' + job.id + '">Pay deposit</button></div>' + managerCancel(job);
+    } else if (job.stage === "approved") {
+      stage += '<div class="notice notice-ok"><strong>Quote approved</strong><p class="small">Nothing is paid before the work. The contractor is paid on the invoice after the job.</p></div>' + managerCancel(job);
+    }
     if (job.stage === "paid") stage += managerCancel(job);
     if (["paid", "onsite", "fix1", "fix2"].indexOf(job.stage) !== -1) stage += arrivalCard(job) + accessCard(job);
     if (job.stage === "review0" || job.stage === "review1") stage += reviewPanel(job);
@@ -3212,7 +3222,7 @@ const PHOTOS = {
       '<div class="row" role="group" aria-label="Payment method"><button class="chip" type="button" data-act="pay-method" data-v="bank" aria-pressed="' + (method === "bank" ? "true" : "false") + '">Bank transfer</button><button class="chip" type="button" data-act="pay-method" data-v="card" aria-pressed="' + (method === "card" ? "true" : "false") + '">Card</button></div>' +
       "<p>Chargebacks are charged to the OC or manager under the terms.</p>" +
       "<p>If this is not paid within 48 hours before the job starts, the time slot is released. Access details unlock only after payment.</p>" +
-      '<button class="btn btn-primary" type="button" data-act="pay-hold" data-id="' + job.id + '"' + (method ? "" : " disabled") + '>Pay and hold <span class="demo">Demo</span></button>' +
+      '<button class="btn btn-primary" type="button" data-act="pay-hold" data-id="' + job.id + '"' + (method ? "" : " disabled") + '>Pay through Stripe</button>' +
       '<button class="btn btn-ghost" type="button" data-act="release-slot" data-id="' + job.id + '">Release the unpaid slot <span class="demo">Demo</span></button></div>';
   }
   function reviewPanel(job) {
@@ -3430,7 +3440,8 @@ const PHOTOS = {
     }
     top += "</div>";
     let work = "";
-    if (awarded && job.stage === "approved") work = '<div class="card"><h2>Waiting for payment</h2><p>The manager has approved your offer. You will see the address after they pay.</p></div>' + cancelBeforeArrival(job);
+    if (awarded && job.stage === "approved" && jobNeedsDeposit(job)) work = '<div class="card"><h2>Waiting for deposit</h2><p>The manager has approved your offer. You will see the address after Stripe confirms the deposit.</p></div>' + cancelBeforeArrival(job);
+    else if (awarded && job.stage === "approved") work = '<div class="notice notice-ok"><h2>Quote approved</h2><p>You are booked. Payment follows the invoice after the work.</p></div>' + gettingThere(job) + cancelBeforeArrival(job);
     if (awarded && job.stage === "paid") work = gettingThere(job) + cancelBeforeArrival(job);
     if (awarded && (job.stage === "onsite" || job.stage === "fix1" || job.stage === "fix2")) work = evidenceCapture(job);
     if (awarded && (job.stage === "review0" || job.stage === "review1")) work = '<div class="card"><h2>Waiting for the manager</h2><p>They have 72 hours to accept or challenge. If that lands on a weekend or public holiday, it stays open until 5 pm on the next working day.</p></div>';
@@ -3683,7 +3694,8 @@ const PHOTOS = {
       const job = jobById(q.jobId);
       if (!job) return "";
       let status = "Offer sent";
-      if (job.awardedQuoteId === q.id && job.stage === "approved") status = "Waiting for payment";
+      if (job.awardedQuoteId === q.id && job.stage === "approved" && jobNeedsDeposit(job)) status = "Waiting for deposit";
+      if (job.awardedQuoteId === q.id && job.stage === "approved" && !jobNeedsDeposit(job)) status = "Booked";
       else if (job.awardedQuoteId === q.id) status = statusLabel(job);
       else if (job.awardedQuoteId && job.awardedQuoteId !== q.id) status = "Not chosen";
       return '<article class="card stack"><h2>' + esc(job.title) + "</h2><p>" + esc(streetPublic(job)) + "</p><p>" + money(q.price) + " · " + esc(status) + '</p><button class="btn btn-secondary" type="button" data-act="open-job" data-id="' + job.id + '">View details</button></article>';
@@ -4313,7 +4325,7 @@ const PHOTOS = {
       if (!o.date || !o.duration || !o.time) { toast("Choose a date, how long, and a start time."); return; }
       date = o.date; time = o.time; duration = o.duration;
     }
-    const quote = { id: uid("q"), jobId: job.id, contractorId: state.meId, price: price, date: date, time: time, duration: duration, scope: scope, note: o.note.trim(), at: Date.now(), committeeApproved: false };
+    const quote = { id: uid("q"), jobId: job.id, contractorId: state.meId, price: price, date: date, time: time, duration: duration, scope: scope, note: o.note.trim(), depositType: (state.offer && state.offer.depositType) || "none", at: Date.now(), committeeApproved: false };
     state.quotes.push(quote);
     log(job, "Offer sent by " + me().name + " for " + money(price) + ".");
     toast("Offer sent.");
@@ -4326,39 +4338,36 @@ const PHOTOS = {
     const p = placeOf(job);
     if (q.price > p.limit && !q.committeeApproved) { toast("Needs committee approval."); return; }
     if (!state.approveConsent) { toast("Tick the consent to continue."); return; }
+    const needsDeposit = !!(q.depositType && q.depositType !== "none");
     job.stage = "approved";
+    job.needsPrepay = needsDeposit;
+    job.payAfter = !needsDeposit;
     job.awardedQuoteId = q.id;
     job.awardedTo = q.contractorId;
     log(job, "Quote from " + person(q.contractorId).name + " approved for " + money(q.price) + ".");
-    state.payMethod = state.manager.payment || "";
     state.history = [];
-    state.screen = "pay";
+    state.screen = "job";
     state.ctx = { id: job.id };
-    state.title = "Pay to start";
-    toast("Quote approved. Pay to hold the money.");
+    state.title = job.title;
+    toast(needsDeposit ? "Quote approved. Pay the deposit through Stripe test mode." : "Quote approved. Nothing is paid before the work.");
+  if (needsDeposit) {
+      state.payMethod = state.manager.payment || "";
+      state.screen = "pay";
+      state.ctx = { id: job.id };
+      state.title = "Pay deposit";
+    }
     render();
   }
   function doPay(jobId) {
     if (state.remote && window.StrataWire) return window.StrataWire.pay(jobId);
-    const job = jobById(jobId);
-    if (!state.payMethod) { toast("Choose bank transfer or card."); return; }
-    job.stage = "paid";
-    job.payMethod = state.payMethod;
-    job.paidAt = Date.now();
-    log(job, "Payment held (" + (state.payMethod === "card" ? "card" : "bank transfer") + "). The job can start.");
-    toast("Payment held (demo). The job can start.");
-    state.history = [];
-    state.screen = "success";
-    state.ctx = { id: job.id };
-    state.title = "Payment held";
-    render();
+    toast("Payments go through Stripe test mode. Sign in to use the live app.");
   }
   function successScreen() {
     const job = jobById(state.ctx.id);
     if (!job) return "<p>That job is not here.</p>";
     const p = placeOf(job);
     const q = quoteById(job.awardedQuoteId);
-    return '<section class="success"><p class="eyebrow">Demo</p><h1>Payment held</h1><p>The money is held until the work is finished. The job is booked.</p><p><span class="pill pill-ok">Booked</span></p><p><strong>' + esc(p.buildingName) + "</strong><br>" + esc(addressFull(job)) + "</p><p>Live status: " + esc(liveStatus(job)) + "</p>" + (q ? "<p>Held amount " + money(q.price) + "</p>" : "") + '<button class="btn btn-primary" type="button" data-act="open-job" data-id="' + job.id + '">Open the job</button></section>';
+    return '<section class="success"><h1>Stripe payment</h1><p>Use Stripe test mode on the server. The job is not booked until Stripe confirms the payment.</p><p><strong>' + esc(p.buildingName) + "</strong><br>" + esc(addressFull(job)) + "</p>" + (q ? "<p>Amount " + money(q.price) + "</p>" : "") + '<button class="btn btn-primary" type="button" data-act="open-job" data-id="' + job.id + '">Open the job</button></section>';
   }
   function doReleaseSlot(jobId) {
     const job = jobById(jobId);

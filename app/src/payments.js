@@ -96,10 +96,8 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     const id = newId();
     const now = new Date().toISOString();
     let providerRef = "test_" + id;
-    let simulated = false;
-    if (config.demoMode) {
-      simulated = true;
-    } else if (config.stripeSecretKey) {
+    const releaseOn = kind === "deposit" ? "arrival" : "complete";
+    if (config.stripeSecretKey) {
       const Stripe = (await import("stripe")).default;
       const stripe = new Stripe(config.stripeSecretKey);
       const contractor = await db.prepare("SELECT stripe_account_id FROM users WHERE id = ?").get(job.contractor_user_id);
@@ -115,18 +113,14 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
       }, { idempotencyKey: key });
       providerRef = intent.id;
     }
-    const status = simulated ? "succeeded" : "requires_payment";
+    const status = "requires_payment";
     const authorizeExpires = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
-    await db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at, kind, urgent_fee_cents, authorize_expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, ?, ?)`).run(
-      id, job.id, job.organisation_id, amount, fee, net, status, key, providerRef, now, kind, urgent, authorizeExpires
+    await db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at, kind, urgent_fee_cents, authorize_expires_at, release_on)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, ?, ?, ?)`).run(
+      id, job.id, job.organisation_id, amount, fee, net, status, key, providerRef, now, kind, urgent, authorizeExpires, releaseOn
     );
-    if (simulated && job.needs_prepay && job.stage === "approved") {
-      await db.prepare("UPDATE jobs SET stage = 'paid' WHERE id = ?").run(job.id);
-    }
-    await audit(db, { actorId: req.user.id, organisationId: job.organisation_id, action: simulated ? "payment.simulated" : "payment.created", subjectType: "payment", subjectId: id, detail: { holder: "stripe", amount, simulated } });
+    await audit(db, { actorId: req.user.id, organisationId: job.organisation_id, action: "payment.created", subjectType: "payment", subjectId: id, detail: { holder: "stripe", amount, kind, releaseOn } });
     const body = publicPayment(await db.prepare("SELECT * FROM payments WHERE id = ?").get(id));
-    body.simulated = simulated;
     res.status(201).json(body);
   });
 

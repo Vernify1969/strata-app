@@ -70,7 +70,7 @@ test("arrival, evidence and a safety stop are saved, and the review reminder goe
     const stopped = await book("Unsafe stair");
     const unsafe = await plumber("POST", "/api/jobs/" + stopped + "/unsafe", {});
     assert.equal(unsafe.json.strike, false);
-    assert.equal(unsafe.json.stage, "paid");
+    assert.equal(unsafe.json.stage, "approved");
 
     const db = new DatabaseSync(server.config.databasePath, { readOnly: true });
     assert.ok(db.prepare("PRAGMA user_version").get().user_version >= 22);
