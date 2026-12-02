@@ -21,7 +21,7 @@ test("each role only reaches its own helpers", async () => {
   assert.equal(helpersForRole("building_manager").some(item => item.id === "triage"), true);
   const seen = [];
   const server = await startApp({
-    owner: { email: "owner@taskspeck.example", password: "Ownerpass1", name: "Nick Owner" },
+    owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" },
     aiComplete: async (request) => {
       seen.push(request.user);
       return { text: "A short draft.", inputTokens: 0, outputTokens: 0, demo: true };
@@ -46,7 +46,7 @@ test("each role only reaches its own helpers", async () => {
       kind: "contractor", name: "Ada Bolts", businessName: "Ada Electrical", email: "ada@electrical.example",
       mobile: "0400333444", password: "Sparks12", confirm: "Sparks12", agree: true
     });
-    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "Ownerpass1" })).status, 200);
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
 
     assert.equal((await property("POST", "/api/ai/triage", {})).status, 403);
     assert.equal((await property("POST", "/api/ai/budget-warning", {})).status, 403);
@@ -106,7 +106,7 @@ test("a contractor allowance stops at A$2 and the owner stays uncapped", async (
   const server = await startApp({
     anthropicApiKey: "sk-ant-test-not-real",
     aiComplete: async () => ({ text: "A short draft.", inputTokens: 100, outputTokens: 20, demo: false }),
-    owner: { email: "owner@taskspeck.example", password: "Ownerpass1", name: "Nick Owner" }
+    owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" }
   });
   const plumber = client(server.base);
   const owner = client(server.base);
@@ -115,7 +115,7 @@ test("a contractor allowance stops at A$2 and the owner stays uncapped", async (
       kind: "contractor", name: "Sam Okonkwo", businessName: "Sam Plumbing", email: "sam@plumbing.example",
       mobile: "0400222333", password: "Pipes123", confirm: "Pipes123", agree: true
     });
-    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "Ownerpass1" })).status, 200);
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
     const first = await plumber("POST", "/api/ai/contractor-waiting", {});
     assert.equal(first.status, 200);
     const user = server.app.locals.db.prepare("SELECT id FROM users WHERE email = 'sam@plumbing.example'").get();

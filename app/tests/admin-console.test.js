@@ -62,7 +62,7 @@ const paths = [
 ];
 
 test("other roles are refused on every admin endpoint, and edits are audited without passwords", async () => {
-  const server = await startApp({ owner: { email: "owner@taskspeck.example", password: "Ownerpass1", name: "Nick Owner" } });
+  const server = await startApp({ owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" } });
   const manager = client(server.base);
   const owner = client(server.base);
   try {
@@ -75,7 +75,7 @@ test("other roles are refused on every admin endpoint, and edits are audited wit
       assert.equal(result.status, 403, path);
       assert.equal(JSON.stringify(result.json || {}).includes("password_hash"), false);
     }
-    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "Ownerpass1" })).status, 200);
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
     const page = await owner("GET", "/admin");
     assert.equal(page.status, 200);
     assert.match(page.text, /Admin console/);

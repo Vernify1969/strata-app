@@ -42,7 +42,7 @@ npm test
 - An email sending service, by filling in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM` in `.env`.
 - A web address of your own, in `PUBLIC_BASE_URL`, before any link is sent to a real person.
 - Hosting for this server. GitHub Pages can only serve the static file at the root. It cannot run accounts.
-- A platform-owner sign-in, if you want one, with `OWNER_EMAIL` and `OWNER_PASSWORD`. Leave them empty until you choose them.
+- A platform-owner sign-in. When `DEMO_MODE` is off, set both `OWNER_EMAIL` and `OWNER_PASSWORD` before the server starts. The published demo password is refused in that mode, and the demo owner account is not created. Demo mode (`DEMO_MODE=1`) is the only mode that creates the sample owner.
 
 Stripe test payments can be started only after the security tests have passed. A live secret key is refused. Nothing is marked paid until a signed payment notice arrives. The platform does not keep a balance of the job money: the record says Stripe holds it, and a connected contractor account is the destination. Leave `STRIPE_SECRET_KEY` empty until you have a test key (`sk_test_...`). Set `SECURITY_GATE=passed` only on a machine where `npm test` has passed.
 
@@ -75,6 +75,23 @@ S3_SECRET_ACCESS_KEY
 ```
 
 `S3_ENDPOINT` is the R2 S3 address Cloudflare shows for the bucket. `S3_REGION` can be `auto`.
+
+## A daily check while the free service sleeps
+
+The free web service stops when nobody is using it, so a timer inside the process does not run overnight. On startup the app catches up: it replays each missed Melbourne day, up to 14 days, then runs today’s checks. That covers document reminders, deposit expiry, card-hold capture, review windows, overdue payment reminders, invoice reminders and scheduled reports.
+
+A Render cron job can trigger the same catch-up while the web service is asleep. Create a cron job that sends:
+
+```
+POST https://your-service.onrender.com/api/cron/run
+Authorization: Bearer <CRON_SECRET>
+```
+
+Set `CRON_SECRET` on the web service and on the cron job. Use a long random value. Do not put it in git. If `CRON_SECRET` is empty, the endpoint refuses every request. The reply does not include the secret. A suggested schedule is `15 16 * * *` (16:15 UTC, which is early morning in Melbourne). The cron command can be:
+
+```
+curl -fsS -X POST "$PUBLIC_BASE_URL/api/cron/run" -H "Authorization: Bearer $CRON_SECRET"
+```
 
 Stripe test mode still needs `STRIPE_SECRET_KEY` (a test key only) and `STRIPE_WEBHOOK_SECRET`. If the webhook secret is missing, payment notices are rejected and a warning is written to the log. There is no built-in stand-in secret.
 

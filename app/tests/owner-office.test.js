@@ -16,7 +16,7 @@ async function signIn(api, server, details) {
 }
 
 test("other roles are refused on every owner endpoint", async () => {
-  const server = await startApp({ owner: { email: "owner@taskspeck.example", password: "Ownerpass1", name: "Nick Owner" } });
+  const server = await startApp({ owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" } });
   const manager = client(server.base);
   const owner = client(server.base);
   try {
@@ -51,7 +51,7 @@ test("other roles are refused on every owner endpoint", async () => {
       const result = method === "GET" ? await manager(method, path) : await manager(method, path, {});
       assert.equal(result.status, 403, path);
     }
-    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "Ownerpass1" })).status, 200);
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
     const overview = await owner("GET", "/api/owner/overview");
     assert.equal(overview.status, 200);
     assert.match(overview.json.refunds, /refund a payment in full or in part/);
@@ -78,13 +78,13 @@ test("other roles are refused on every owner endpoint", async () => {
 test("the owner can pause a payout, review a document, disable a code, and export the log", async () => {
   const server = await startApp({
     securityGate: true,
-    owner: { email: "owner@taskspeck.example", password: "Ownerpass1", name: "Nick Owner" }
+    owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" }
   });
   const owner = client(server.base);
   const manager = client(server.base);
   const plumber = client(server.base);
   try {
-    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "Ownerpass1" })).status, 200);
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
     await signIn(manager, server, ownerBody);
     await manager("PATCH", "/api/me", { abn: "51824753556", consent: true, payment: "bank", businessName: "Harbour View OC" });
     const building = await manager("POST", "/api/buildings", {

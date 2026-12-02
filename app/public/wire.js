@@ -91,6 +91,7 @@
       q2: item.q2,
       tier3: item.tier3,
       q3: item.q3,
+      tiersConfirmed: !!item.tiersConfirmed,
       quotesWanted: item.quotesWanted,
       open: item.open,
       close: item.close,
@@ -830,7 +831,17 @@
         }
       }
       const res = await call("PATCH", "/api/buildings/" + id, body);
-      if (!res.ok) api.toast((res.json && res.json.error) || "The building was not updated.");
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The building was not updated."); return; }
+      if (res.json && res.json.building) {
+        building.tiersConfirmed = !!res.json.building.tiersConfirmed;
+        building.tier1 = res.json.building.tier1;
+        building.q1 = res.json.building.q1;
+        building.tier2 = res.json.building.tier2;
+        building.q2 = res.json.building.q2;
+        building.tier3 = res.json.building.tier3;
+        building.q3 = res.json.building.q3;
+        api.render({ keepScroll: true });
+      }
     },
     async postDraft() {
       const api = hooks();

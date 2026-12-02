@@ -239,6 +239,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   font-size: 12.5px; font-weight: 500; letter-spacing: 0.01em;
   padding: 8px 20px;
 }
+.demo-banner summary { cursor: pointer; }
+.demo-banner .demo-banner-copy { margin: 4px 0 0; }
 .sample-pill, .demo, .pill {
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 999px; font-weight: 600; white-space: nowrap; letter-spacing: 0.01em;
@@ -427,7 +429,25 @@ textarea { min-height: 120px; resize: vertical; }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); border: 0;
 }
+@media (max-width: 899px) {
+  .tabbar {
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+  .tabbar button {
+    flex: 0 0 auto;
+    min-width: 68px;
+    padding: 4px 10px 6px;
+    font-size: 11px;
+  }
+}
 @media (max-width: 480px) {
+  .topbar { min-height: 48px; padding: 4px 10px; }
+  .btn { min-height: 40px; padding: 8px 12px; }
+  .samplebar, .demo-banner { padding: 4px 10px; }
+  .header-actions .icon-btn,
+  .header-emergency { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
   .topbar .brand span:last-child {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0 0 0 0); border: 0;
@@ -506,8 +526,11 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   .shell[data-screen="reset"],
   .shell[data-screen="terms"] { grid-template-columns: minmax(0, 1fr); }
   .workspace { min-width: 0; width: 100%; }
-  .welcome-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 0.8fr); gap: 28px; width: 100%; align-items: stretch; }
-  .welcome-layout .hero { min-height: 280px; display: flex; flex-direction: column; justify-content: center; }
+  .welcome-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr); gap: 16px; width: 100%; align-items: start; }
+  .welcome-layout > * { min-width: 0; }
+  .welcome-layout .hero { min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; }
+  .welcome-layout .stack { gap: 12px; }
+  @media (max-width: 1100px) { .welcome-layout { grid-template-columns: minmax(0, 1fr); } }
   .shell.chloe-open { grid-template-columns: 248px minmax(0, 1fr) 380px; }
   .chloe-drawer { position: sticky; top: 0; height: 100vh; overflow: auto; border-left: 1px solid var(--line); }
   .header-actions .theme-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; }
@@ -562,8 +585,9 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .signed-as { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .role-pill { flex: none; }
 .demo-pair { display: grid; gap: 12px; }
-@media (min-width: 640px) { .demo-pair { grid-template-columns: 1fr 1fr; } }
-.demo-account { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--field); }
+@media (min-width: 720px) { .demo-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.demo-account { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--field); min-width: 0; }
+.demo-account h2, .demo-account p { overflow-wrap: anywhere; }
 .demo-account h2 { font-size: 1.05rem; }
 .rail .sign-out-tab { color: var(--ink); font-weight: 700; margin-top: 8px; }
 .header-sign-out { width: auto; flex: none; min-height: 36px; padding: 0 10px; font-size: 0.85rem; }
@@ -658,10 +682,15 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 }
 .hero.hero-photo {
   background-image:
+    linear-gradient(180deg, rgba(8, 28, 24, 0.28), rgba(8, 28, 24, 0.42)),
     linear-gradient(105deg, color-mix(in srgb, var(--brand) 88%, transparent) 0%, color-mix(in srgb, var(--brand) 70%, transparent) 48%, color-mix(in srgb, var(--brand) 36%, transparent) 100%),
     var(--hero);
   background-size: cover;
   background-position: center 40%;
+}
+.hero.hero-photo h1,
+.hero.hero-photo p {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 8px 22px rgba(0, 0, 0, 0.35);
 }
 .stat-grid { display: grid; gap: 12px; }
 @media (min-width: 800px) { .stat-grid { grid-template-columns: repeat(3, 1fr); } }
@@ -1664,7 +1693,7 @@ const PHOTOS = {
     const chips = (persona.chips || []).map(chip => '<button type="button" class="chip" data-act="chloe-chip">' + esc(chip) + "</button>").join("");
     return '<section class="chloe-panel" aria-label="Chat with ' + esc(persona.name) + '"><div class="chloe-head"><strong>' + esc(persona.name) + '</strong> <button type="button" class="btn btn-ghost" data-act="chloe-new">New chat</button> <button type="button" class="btn btn-ghost" data-act="chloe-close">Close</button></div><div class="chloe-log">' +
       (log || '<div class="chloe-bubble"><p>' + esc(persona.greeting) + '</p><div class="chloe-chips">' + chips + "</div></div>") +
-      '</div><form class="chloe-form"><input name="message" aria-label="Message" placeholder="Ask about your jobs or a Victorian rule"><button class="btn btn-primary" type="button" data-act="chloe-send">Send</button></form></section>';
+      '</div><form class="chloe-form" data-form="chloe"><input name="message" aria-label="Message" placeholder="Ask about your jobs or a Victorian rule"><button class="btn btn-primary" type="submit" data-act="chloe-send">Send</button></form></section>';
   }
 
   function shell() {
@@ -1690,8 +1719,13 @@ const PHOTOS = {
     const askTab = onAuth ? "" : '<button class="tab ask-tab" type="button" data-act="chloe-open" aria-pressed="' + (state.chloeOpen ? "true" : "false") + '">' + icon("spark") + '<span class="tab-label">Ask ' + esc(askName) + "</span></button>";
     const drawer = !onAuth && state.chloeOpen ? '<aside class="chloe-drawer">' + chloeDock() + "</aside>" : "";
     const signedLine = state.account ? (state.account.banner || "Signed in.") : "";
-    const demoBanner = state.demo && !signedLine ? '<p class="samplebar">Demo, test data only. Payments are simulated and QR sheets cannot be printed.</p>' : "";
-    const sample = demoBanner + (onAuth ? "" : '<p class="samplebar">' + esc(signedLine || "Sample data. The people, buildings and jobs are fictional.") + "</p>");
+    const bannerDetails = (text) => {
+      if (!text) return "";
+      if (text.length <= 42) return '<p class="samplebar demo-banner">' + esc(text) + "</p>";
+      return '<details class="samplebar demo-banner"><summary>' + esc(text.slice(0, 32)) + '…</summary><p class="demo-banner-copy">' + esc(text) + "</p></details>";
+    };
+    const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Payments are simulated and QR sheets cannot be printed.") : "";
+    const sample = demoBanner + (onAuth ? "" : bannerDetails(signedLine || "Sample data. The people, buildings and jobs are fictional."));
     const menuSignOut = state.account ? '<button class="tab sign-out-tab" type="button" data-act="sign-out" aria-label="Sign out of this device"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="tab-label">Sign out</span></button>' : "";
     const headerSignOut = state.account ? '<button class="btn btn-secondary header-sign-out" type="button" data-act="sign-out">Sign out</button>' : "";
     const rail = onAuth ? "" : '<aside class="rail">' + brandMark() + tabsHtml("rail") + menuSignOut + "</aside>";
@@ -1734,31 +1768,31 @@ const PHOTOS = {
         '<button class="btn btn-primary" type="button" data-act="auth-goto" data-screen="signin">Sign in</button></div>';
     }
     if (state.screen === "signin") {
-      return '<div class="stack auth-panel"><h1>Sign in</h1><div class="card stack">' +
+      return '<div class="stack auth-panel"><h1>Sign in</h1><form class="card stack" data-form="signin">' +
         '<label class="field" for="f-auth-email">Email<input id="f-auth-email" type="email" name="username" autocomplete="username" data-field="auth.email" value="' + esc(a.email) + '"></label>' +
         '<label class="field" for="f-auth-password">Password<input id="f-auth-password" type="password" name="password" autocomplete="current-password" data-field="auth.password" value="' + esc(a.password) + '"></label>' +
         '<label class="check"><input type="checkbox" data-field="auth.keep"' + (a.keep !== false ? " checked" : "") + "> <span>Keep me signed in on this device</span></label>" +
         '<p class="small muted">Your name, buildings and notices stay on your account, so signing in on any device brings them back. This box only keeps this device signed in. The password is not saved in the app.</p>' +
-        '<button class="btn btn-primary" type="button" data-act="auth-signin">Sign in</button>' +
-        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="forgot">Forgot your password?</button></div></div>';
+        '<button class="btn btn-primary" type="submit" data-act="auth-signin">Sign in</button>' +
+        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="forgot">Forgot your password?</button></form></div>';
     }
     if (state.screen === "forgot") {
-      return '<div class="stack auth-panel"><h1>Forgot your password?</h1><div class="card stack">' +
+      return '<div class="stack auth-panel"><h1>Forgot your password?</h1><form class="card stack" data-form="forgot">' +
         field("Email", "email", "auth.email", a.email) +
-        '<button class="btn btn-primary" type="button" data-act="auth-forgot">Send a reset link</button>' +
-        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="signin">Back to sign in</button></div></div>';
+        '<button class="btn btn-primary" type="submit" data-act="auth-forgot">Send a reset link</button>' +
+        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="signin">Back to sign in</button></form></div>';
     }
     if (state.screen === "reset") {
-      return '<div class="stack auth-panel"><h1>Choose a new password</h1><div class="card stack">' +
+      return '<div class="stack auth-panel"><h1>Choose a new password</h1><form class="card stack" data-form="reset">' +
         field("New password", "password", "auth.password", a.password) +
         field("Confirm password", "password", "auth.confirm", a.confirm) +
         '<p class="small muted">At least 8 characters, with letters and a number, and not containing the email.</p>' +
-        '<button class="btn btn-primary" type="button" data-act="auth-reset">Update password</button></div></div>';
+        '<button class="btn btn-primary" type="submit" data-act="auth-reset">Update password</button></form></div>';
     }
     const roles = a.kind === "manager"
       ? '<span class="field">Your role</span><div class="row" role="group" aria-label="Your role">' + roleBtn("building_manager", "Building manager") + roleBtn("oc_manager", "Owners Corporation manager") + roleBtn("property_manager", "Property manager") + '</div><p class="small muted">These are different roles. The account is one or the other. A building manager and an Owners Corporation manager can switch with each other. A property manager cannot.</p>'
       : "";
-    return '<div class="stack auth-panel"><h1>Create an account</h1><div class="card stack">' +
+    return '<form class="stack auth-panel" data-form="register"><h1>Create an account</h1><div class="card stack">' +
       '<span class="field">I am a</span><div class="row" role="group" aria-label="Account kind">' + kindBtn("manager", "Manager") + kindBtn("contractor", "Contractor") + "</div>" +
       roles +
       (a.kind === "contractor" ? field("Business name", "text", "auth.businessName", a.businessName) : "") +
@@ -1769,15 +1803,15 @@ const PHOTOS = {
       field("Confirm password", "password", "auth.confirm", a.confirm) +
       '<label class="check"><input type="checkbox" data-field="auth.agree"' + (a.agree ? " checked" : "") + '> <span>I agree to the terms and the privacy summary.</span></label>' +
       '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="terms">Read the terms and privacy summary</button>' +
-      '<button class="btn btn-primary" type="button" data-act="auth-register">Create an account</button></div></div>';
+      '<button class="btn btn-primary" type="submit" data-act="auth-register">Create an account</button></div></form>';
   }
   function passwordScreen() {
     const a = state.auth;
-    return '<div class="stack auth-panel"><h1>Change password</h1><div class="card stack">' +
+    return '<form class="stack auth-panel" data-form="password"><h1>Change password</h1><div class="card stack">' +
       field("Current password", "password", "auth.current", a.current || "") +
       field("New password", "password", "auth.password", a.password) +
       field("Confirm password", "password", "auth.confirm", a.confirm) +
-      '<button class="btn btn-primary" type="button" data-act="change-password">Change password</button></div></div>';
+      '<button class="btn btn-primary" type="submit" data-act="change-password">Change password</button></div></form>';
   }
   function screenHtml() {
     const map = {
@@ -1995,9 +2029,9 @@ const PHOTOS = {
       '<div class="row"><button class="btn btn-secondary" type="button" data-act="note-today">Today</button><span class="small">' + esc(diaryDateLabel(selected)) + "</span></div>" +
       renderMonth({ year: state.noteCal.year, month: state.noteCal.month, selected: selected, dots: dots, pick: "note-day", nav: "note-nav", mark: "has a notice", disable: () => "" }) +
       '<div class="diary-list">' + list + "</div>" +
-      '<label class="field" for="diary-text">Add a notice for ' + esc(diaryDateLabel(selected)) + '<textarea id="diary-text" data-field="note.draft" placeholder="What should the next manager know?">' + esc(state.noteDraft || "") + "</textarea></label>" +
+      '<form data-form="notice"><label class="field" for="diary-text">Add a notice for ' + esc(diaryDateLabel(selected)) + '<textarea id="diary-text" data-field="note.draft" placeholder="What should the next manager know?">' + esc(state.noteDraft || "") + "</textarea></label>" +
       '<p class="small muted">It will be saved as ' + esc((state.account && state.account.name) || state.manager.name || "the signed-in manager") + ".</p>" +
-      '<button class="btn btn-primary" type="button" data-act="add-note">Add notice</button></div></aside>';
+      '<button class="btn btn-primary" type="submit" data-act="add-note">Add notice</button></form></div></aside>';
   }
 
   function managerProfile() {
@@ -2005,7 +2039,7 @@ const PHOTOS = {
     const missing = profileMissing();
     const check = missing.length
       ? '<div class="notice notice-warn"><strong>Still to set up</strong><ul class="clean">' + missing.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul></div>"
-      : '<div class="notice notice-ok"><strong>Your profile is complete</strong><span class="small">You can create jobs.</span></div>';
+      : '<div class="notice notice-ok"><strong>Your profile is complete</strong> <span class="small">You can create jobs.</span></div>';
     const roleBtn = (id, label) => '<button class="chip" type="button" data-act="set-manager-role" data-value="' + id + '" aria-pressed="' + (m.role === id ? "true" : "false") + '">' + label + "</button>";
     const payBtn = (id, label) => '<button class="chip" type="button" data-act="set-manager-pay" data-value="' + id + '" aria-pressed="' + (m.payment === id ? "true" : "false") + '">' + label + "</button>";
     return '<div class="stack"><h1>Profile</h1>' + check +
@@ -2204,7 +2238,7 @@ const PHOTOS = {
     const km = s ? kmFromCbd(s.lat, s.lng) : 0;
     const outside = state.owner.postcodes ? (n.postcode && state.owner.postcodes.indexOf(String(n.postcode)) === -1) : (s && !inRadius(s.lat, s.lng));
     const opts = SUBURBS.map(x => '<option value="' + esc(x.name) + '"' + (x.name === n.suburb ? " selected" : "") + ">" + esc(x.name) + "</option>").join("");
-    return '<div class="stack"><div class="card stack">' +
+    return '<form class="stack" data-form="building"><div class="card stack">' +
       field("Building name", "text", "new.name", n.name) +
       field("Street number", "text", "new.number", n.number) +
       field("Street", "text", "new.street", n.street) +
@@ -2212,8 +2246,8 @@ const PHOTOS = {
       field("Postcode", "text", "new.postcode", n.postcode || "") +
       field(state.manager.role === "property" ? "Property type" : "OC or plan number", "text", "new.oc", n.oc) +
       (outside ? '<div class="notice notice-bad" role="alert"><strong>We do not cover this area yet</strong><p>' + esc(n.suburb) + " is " + kmText(km) + ' from Flinders Street Station.</p><button class="btn btn-secondary" type="button" data-act="join-wait">Join the waiting list</button></div>' : "") +
-      (outside ? "" : '<button class="btn btn-primary" type="button" data-act="save-building">Save building</button>') +
-      "</div></div>";
+      (outside ? "" : '<button class="btn btn-primary" type="submit" data-act="save-building">Save building</button>') +
+      "</div></form>";
   }
 
   function contractorsScreen() {
@@ -3094,7 +3128,7 @@ const PHOTOS = {
     const summary = offerSummary(job, o);
     const clash = (!isEmergency(job) && clashForOffer(job, o.date, o.time, o.duration)) ? '<div class="notice notice-warn" role="alert">This time overlaps another booking of yours. You can still send the offer.</div>' : "";
     const durs = isEmergency(job) ? '<h3>How long</h3><div class="row">' + DURATIONS.map(d => '<button class="chip" type="button" data-act="offer-duration" data-dur="' + d.id + '" aria-pressed="' + (o.duration === d.id ? "true" : "false") + '">' + esc(d.label) + "</button>").join("") + "</div>" : "";
-    return btn + '<form id="offer-form" class="card stack" onsubmit="return false"><h2>Make an offer</h2>' +
+    return btn + '<form id="offer-form" class="card stack" data-form="offer"><h2>Make an offer</h2>' +
       '<div class="summary-card"><h3>Your start</h3><p>' + summary + "</p></div>" +
       field("Total price", "number", "offer.price", o.price, "0") +
       "<p>" + gst + "</p><p>" + preview + "</p>" + when + durs + clash +
@@ -3103,7 +3137,7 @@ const PHOTOS = {
       areaField("What is included (one item per line)", "offer.scope", o.scope) +
       areaField("Note (optional)", "offer.note", o.note) +
       "<p>Warranties and insurance are agreed between the manager and the contractor.</p>" +
-      '<button class="btn btn-primary" type="button" data-act="send-offer" data-id="' + job.id + '">Send my offer</button></form>';
+      '<button class="btn btn-primary" type="submit" data-act="send-offer" data-id="' + job.id + '">Send my offer</button></form>';
   }
   function offerSummary(job, o) {
     if (isEmergency(job)) {
@@ -3449,9 +3483,11 @@ const PHOTOS = {
     return true;
   }
 
+  let submitFromClick = false;
   function onClick(e) {
     const t = e.target.closest("[data-act]");
     if (!t) return;
+    if (t.type === "submit" && t.form) submitFromClick = true;
     if (t.getAttribute("aria-disabled") === "true" || t.disabled) return;
     const act = t.dataset.act;
     if (window.StrataWire && window.StrataWire.handle(act, t)) return;
@@ -4001,6 +4037,16 @@ const PHOTOS = {
     if (el.dataset.field === "owner.gstOnFee" && state.remote && window.StrataWire) window.StrataWire.saveGst(!!el.checked);
     if (el.dataset.field.indexOf("notify.") === 0 && state.remote && window.StrataWire) window.StrataWire.saveNotify();
     render({ keepScroll: true, keepFocus: true });
+  });
+  document.addEventListener("submit", e => {
+    const form = e.target;
+    if (!form || form.tagName !== "FORM") return;
+    e.preventDefault();
+    if (submitFromClick) { submitFromClick = false; return; }
+    const button = e.submitter && e.submitter.dataset && e.submitter.dataset.act
+      ? e.submitter
+      : form.querySelector("button[type='submit'][data-act], button[data-act]");
+    if (button) onClick({ target: button });
   });
   document.addEventListener("keydown", e => {
     if (e.key === "Enter" && e.target.dataset && e.target.dataset.field === "find.q") {

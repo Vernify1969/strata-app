@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Stripe from "stripe";
 import { alertDay, closeReader, fileIsSafe, readDocumentBytes } from "../src/documents.js";
-import { client, lastLink, startApp } from "./helpers.js";
+import { client, dayOffset, lastLink, startApp } from "./helpers.js";
 
 const WEBHOOK_SECRET = "whsec_test_secret";
 
@@ -116,11 +116,11 @@ test("an after-hours job shows the extra fee before approval", async () => {
 
 test("the apartment fee is stored and switched off", async () => {
   const server = await startApp({
-    owner: { email: "owner@taskspeck.example", password: "Ownerpass1", name: "Nick Owner" }
+    owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" }
   });
   const owner = client(server.base);
   try {
-    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "Ownerpass1" })).status, 200);
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
     const settings = await owner("GET", "/api/owner/settings");
     assert.equal(settings.json.apartmentFeeEnabled, false);
     assert.equal(settings.json.apartmentFeeCharged, false);
@@ -140,14 +140,18 @@ test("an expired document blocks new offers, alerts go out at 30, 7 and 0 days, 
   const read = await readDocumentBytes(Buffer.from("%PDF-1.4\n(Licence: CDB-99 Expiry: 2027-06-01)\n%%EOF"), "application/pdf");
   assert.equal(read.suggestedExpiry, "2027-06-01");
   assert.equal(read.suggestedNumber, "CDB-99");
-  assert.equal(alertDay("2026-12-01", "2026-11-01"), 30);
-  assert.equal(alertDay("2026-12-01", "2026-11-24"), 7);
-  assert.equal(alertDay("2026-12-01", "2026-12-01"), 0);
-  assert.equal(alertDay("2026-12-01", "2026-11-02"), null);
+  const expiry = dayOffset(40);
+  const day30 = dayOffset(10);
+  const day7 = dayOffset(33);
+  const dayNone = dayOffset(11);
+  assert.equal(alertDay(expiry, day30), 30);
+  assert.equal(alertDay(expiry, day7), 7);
+  assert.equal(alertDay(expiry, expiry), 0);
+  assert.equal(alertDay(expiry, dayNone), null);
 
   const server = await startApp({
     securityGate: true,
-    owner: { email: "owner@taskspeck.example", password: "Ownerpass1", name: "Nick Owner" }
+    owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" }
   });
   const manager = client(server.base);
   const plumber = client(server.base);
@@ -183,9 +187,9 @@ test("an expired document blocks new offers, alerts go out at 30, 7 and 0 days, 
     assert.match(blocked.json.error, /expired/);
     const current = await plumber("POST", "/api/documents", {
       kind: "licence", mime: "application/pdf", filename: "licence.pdf",
-      dataBase64: pdf("Licence: CDB-99 Expiry: 2026-12-01"), declaration: true
+      dataBase64: pdf("Licence: CDB-99 Expiry: " + expiry), declaration: true
     });
-    assert.equal(current.json.suggestions.suggestedExpiry, "2026-12-01");
+    assert.equal(current.json.suggestions.suggestedExpiry, expiry);
     const offer = await plumber("POST", "/api/jobs/" + job.json.job.id + "/quotes", {
       price: 400, scope: ["Replace the washer"], date: "2026-11-20", time: "09:00", depositType: "none"
     });
@@ -200,13 +204,13 @@ test("an expired document blocks new offers, alerts go out at 30, 7 and 0 days, 
     const rival = await otherTrade("GET", "/api/documents/" + current.json.document.id + "/file");
     assert.equal(rival.status, 403);
 
-    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "Ownerpass1" })).status, 200);
-    for (const day of ["2026-11-01", "2026-11-24", "2026-12-01"]) {
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
+    for (const day of [day30, day7, expiry]) {
       const run = await owner("POST", "/api/documents/alerts/run", { today: day });
       assert.equal(run.status, 200);
       assert.ok(run.json.sent >= 2);
     }
-    const again = await owner("POST", "/api/documents/alerts/run", { today: "2026-12-01" });
+    const again = await owner("POST", "/api/documents/alerts/run", { today: expiry });
     assert.equal(again.json.sent, 0);
     const notes = await plumber("GET", "/api/notifications");
     assert.ok(notes.json.notifications.length >= 3);

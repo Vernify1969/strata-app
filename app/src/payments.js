@@ -8,8 +8,8 @@ export function cleanDesignTheme(value, fallback = "grove") {
   return names[value] || fallback;
 }
 
-export function moneySettings(db, config = {}) {
-  const row = db.prepare("SELECT * FROM platform_settings WHERE id = 'main'").get();
+export async function moneySettings(db, config = {}) {
+  const row = await db.prepare("SELECT * FROM platform_settings WHERE id = 'main'").get();
   if (row) {
     return {
       commissionPercent: row.commission_percent,
@@ -28,6 +28,7 @@ export function moneySettings(db, config = {}) {
       designTheme: cleanDesignTheme(row.design_theme),
       gstOnFee: row.gst_on_fee === 1,
       reminderEveryDays: row.reminder_every_days == null ? 7 : Number(row.reminder_every_days),
+      maintenanceRanOn: row.maintenance_ran_on || "",
       maxPayDays: row.max_pay_days == null ? 14 : Number(row.max_pay_days),
       minCoverCents: row.min_cover_cents == null ? 2000000000 : Number(row.min_cover_cents)
     };
@@ -49,15 +50,16 @@ export function moneySettings(db, config = {}) {
     designTheme: cleanDesignTheme(config.designTheme),
     gstOnFee: !!config.gstOnFee,
     reminderEveryDays: Number(config.reminderEveryDays ?? 7),
+    maintenanceRanOn: "",
     maxPayDays: Number(config.maxPayDays ?? 14),
     minCoverCents: Number(config.minCoverCents ?? 2000000000)
   };
 }
 
-export function ensureMoneySettings(db, config = {}) {
-  if (db.prepare("SELECT id FROM platform_settings WHERE id = 'main'").get()) return;
-  const settings = moneySettings(db, config);
-  db.prepare(`INSERT INTO platform_settings (id, commission_percent, urgent_fee_cents, apartment_fee_cents, apartment_fee_enabled)
+export async function ensureMoneySettings(db, config = {}) {
+  if (await db.prepare("SELECT id FROM platform_settings WHERE id = 'main'").get()) return;
+  const settings = await moneySettings(db, config);
+  await db.prepare(`INSERT INTO platform_settings (id, commission_percent, urgent_fee_cents, apartment_fee_cents, apartment_fee_enabled)
     VALUES ('main', ?, ?, ?, ?)`).run(settings.commissionPercent, settings.urgentFeeCents, settings.apartmentFeeCents, settings.apartmentFeeEnabled ? 1 : 0);
 }
 
@@ -69,16 +71,16 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     const problem = liveKeyProblem(config.stripeSecretKey, config.stripePublishableKey);
     if (problem) return sendError(res, 400, problem);
     if (!config.demoMode && !securityGateOpen(config)) return sendError(res, 403, "Payments stay off until the security tests pass.");
-    const job = db.prepare(`SELECT jobs.* FROM jobs
+    const job = await db.prepare(`SELECT jobs.* FROM jobs
       JOIN building_assignments ON building_assignments.building_id = jobs.building_id
       WHERE jobs.id = ? AND jobs.organisation_id = ? AND building_assignments.user_id = ?`).get(req.params.id, req.user.organisation_id, req.user.id);
     if (!job || !job.approved_cents) return sendError(res, 404, "That job is not ready for a payment.");
     if (job.needs_prepay !== 1 && job.stage !== "accepted") {
       return sendError(res, 400, "Nothing is due before the work, unless the approved quote asked for a deposit.");
     }
-    const quote = db.prepare("SELECT * FROM quotes WHERE id = ?").get(job.awarded_quote_id);
-    const settings = moneySettings(db, config);
-    const paidSoFar = db.prepare("SELECT COALESCE(SUM(amount_cents - urgent_fee_cents), 0) AS n FROM payments WHERE job_id = ? AND status = 'succeeded'").get(job.id).n;
+    const quote = await db.prepare("SELECT * FROM quotes WHERE id = ?").get(job.awarded_quote_id);
+    const settings = await moneySettings(db, config);
+    const paidSoFar = (await db.prepare("SELECT COALESCE(SUM(amount_cents - urgent_fee_cents), 0) AS n FROM payments WHERE job_id = ? AND status = 'succeeded'").get(job.id)).n;
     const jobPart = job.needs_prepay && paidSoFar === 0 ? (quote?.deposit_cents || job.approved_cents) : Math.max(0, (job.approved_cents || 0) - paidSoFar);
     if (!jobPart) return sendError(res, 400, "Nothing more is due on this job.");
     const urgent = (job.urgency === "urgent" || job.urgency === "after_hours") && paidSoFar === 0 ? settings.urgentFeeCents : 0;
@@ -89,7 +91,7 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     const kind = job.needs_prepay && paidSoFar === 0 && jobPart < job.approved_cents ? "deposit" : (paidSoFar > 0 ? "final" : "full");
     const key = String(req.body?.idempotencyKey || "");
     if (key.length < 8) return sendError(res, 400, "Send an idempotency key so a repeated tap cannot charge twice.");
-    const existing = db.prepare("SELECT * FROM payments WHERE idempotency_key = ?").get(key);
+    const existing = await db.prepare("SELECT * FROM payments WHERE idempotency_key = ?").get(key);
     if (existing) return res.json(publicPayment(existing));
     const id = newId();
     const now = new Date().toISOString();
@@ -100,7 +102,7 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     } else if (config.stripeSecretKey) {
       const Stripe = (await import("stripe")).default;
       const stripe = new Stripe(config.stripeSecretKey);
-      const contractor = db.prepare("SELECT stripe_account_id FROM users WHERE id = ?").get(job.contractor_user_id);
+      const contractor = await db.prepare("SELECT stripe_account_id FROM users WHERE id = ?").get(job.contractor_user_id);
       if (!contractor?.stripe_account_id) return sendError(res, 400, "The contractor has not finished Stripe Connect in test mode.");
       // Separate charge. The contractor is not paid yet. The transfer happens when the manager marks the job complete.
       // The platform owner refunds or records a dispute from the owner payment routes.
@@ -115,15 +117,15 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     }
     const status = simulated ? "succeeded" : "requires_payment";
     const authorizeExpires = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
-    db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at, kind, urgent_fee_cents, authorize_expires_at)
+    await db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at, kind, urgent_fee_cents, authorize_expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, ?, ?)`).run(
       id, job.id, job.organisation_id, amount, fee, net, status, key, providerRef, now, kind, urgent, authorizeExpires
     );
     if (simulated && job.needs_prepay && job.stage === "approved") {
-      db.prepare("UPDATE jobs SET stage = 'paid' WHERE id = ?").run(job.id);
+      await db.prepare("UPDATE jobs SET stage = 'paid' WHERE id = ?").run(job.id);
     }
-    audit(db, { actorId: req.user.id, organisationId: job.organisation_id, action: simulated ? "payment.simulated" : "payment.created", subjectType: "payment", subjectId: id, detail: { holder: "stripe", amount, simulated } });
-    const body = publicPayment(db.prepare("SELECT * FROM payments WHERE id = ?").get(id));
+    await audit(db, { actorId: req.user.id, organisationId: job.organisation_id, action: simulated ? "payment.simulated" : "payment.created", subjectType: "payment", subjectId: id, detail: { holder: "stripe", amount, simulated } });
+    const body = publicPayment(await db.prepare("SELECT * FROM payments WHERE id = ?").get(id));
     body.simulated = simulated;
     res.status(201).json(body);
   });
@@ -132,19 +134,19 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     if (!["building_manager", "oc_manager", "property_manager"].includes(req.user.role)) {
       return sendError(res, 403, "Only the manager can release the contractor's share.");
     }
-    const job = db.prepare(`SELECT jobs.* FROM jobs
+    const job = await db.prepare(`SELECT jobs.* FROM jobs
       JOIN building_assignments ON building_assignments.building_id = jobs.building_id
       WHERE jobs.id = ? AND jobs.organisation_id = ? AND building_assignments.user_id = ?`).get(req.params.id, req.user.organisation_id, req.user.id);
     if (!job) return sendError(res, 404, "That job is not on your account.");
     if (job.stage !== "accepted") return sendError(res, 400, "The contractor is not paid until you mark the job complete.");
     const held = await releaseJobPayments(db, config, job);
     if (!held.length) {
-      const waiting = db.prepare("SELECT 1 AS ok FROM payments WHERE job_id = ? AND status IN ('requires_payment', 'requires_capture') AND released_at = ''").get(job.id);
+      const waiting = await db.prepare("SELECT 1 AS ok FROM payments WHERE job_id = ? AND status IN ('requires_payment', 'requires_capture') AND released_at = ''").get(job.id);
       return sendError(res, 400, waiting ? "Stripe has not confirmed the capture yet. The contractor is not paid." : "There is no held payment to release.");
     }
-    db.prepare("UPDATE jobs SET stage = 'released' WHERE id = ?").run(job.id);
-    audit(db, { actorId: req.user.id, organisationId: job.organisation_id, action: "payment.released", subjectType: "job", subjectId: job.id, detail: { count: held.length } });
-    res.json({ released: true, payments: held.map(row => publicPayment(db.prepare("SELECT * FROM payments WHERE id = ?").get(row.id))) });
+    await db.prepare("UPDATE jobs SET stage = 'released' WHERE id = ?").run(job.id);
+    await audit(db, { actorId: req.user.id, organisationId: job.organisation_id, action: "payment.released", subjectType: "job", subjectId: job.id, detail: { count: held.length } });
+    res.json({ released: true, payments: await Promise.all(held.map(async row => publicPayment(await db.prepare("SELECT * FROM payments WHERE id = ?").get(row.id)))) });
   });
 
   app.post("/api/me/connect", requireJson, requireUser, async (req, res) => {
@@ -153,13 +155,13 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     if (problem) return sendError(res, 400, problem);
     if (config.demoMode || !config.stripeSecretKey) {
       const accountId = "acct_test_" + req.user.id.slice(0, 12);
-      db.prepare("UPDATE users SET stripe_account_id = ? WHERE id = ?").run(accountId, req.user.id);
+      await db.prepare("UPDATE users SET stripe_account_id = ? WHERE id = ?").run(accountId, req.user.id);
       return res.json({ accountId, simulated: true, message: "Test mode. No live Stripe account was created." });
     }
     const Stripe = (await import("stripe")).default;
     const stripe = new Stripe(config.stripeSecretKey);
     const account = await stripe.accounts.create({ type: "express", country: "AU", capabilities: { card_payments: { requested: true }, transfers: { requested: true } } });
-    db.prepare("UPDATE users SET stripe_account_id = ? WHERE id = ?").run(account.id, req.user.id);
+    await db.prepare("UPDATE users SET stripe_account_id = ? WHERE id = ?").run(account.id, req.user.id);
     const link = await stripe.accountLinks.create({
       account: account.id,
       refresh_url: config.publicBaseUrl + "/profile",
@@ -183,7 +185,7 @@ export function holdAction(payment, nowMs = Date.now()) {
 
 export async function requestCapture(db, config, payment) {
   if (!payment || payment.status === "succeeded" || payment.status === "failed" || payment.capture_requested_at) return;
-  db.prepare("UPDATE payments SET capture_requested_at = ? WHERE id = ?").run(new Date().toISOString(), payment.id);
+  await db.prepare("UPDATE payments SET capture_requested_at = ? WHERE id = ?").run(new Date().toISOString(), payment.id);
   if (typeof config.capturePayment === "function") {
     await config.capturePayment(payment);
     return;
@@ -196,20 +198,20 @@ export async function requestCapture(db, config, payment) {
 
 export async function releasePrepaidOnArrival(db, config, job) {
   if (!job || job.arrival_confirmed !== 1) return [];
-  const held = db.prepare("SELECT * FROM payments WHERE job_id = ? AND status = 'succeeded' AND released_at = '' AND payout_paused = 0 AND release_on = 'arrival'").all(job.id);
-  return payOut(db, config, job, held);
+  const held = await db.prepare("SELECT * FROM payments WHERE job_id = ? AND status = 'succeeded' AND released_at = '' AND payout_paused = 0 AND release_on = 'arrival'").all(job.id);
+  return await payOut(db, config, job, held);
 }
 
 export async function releaseJobPayments(db, config, job) {
-  const waiting = db.prepare("SELECT * FROM payments WHERE job_id = ? AND status IN ('requires_payment', 'requires_capture') AND released_at = ''").all(job.id);
+  const waiting = await db.prepare("SELECT * FROM payments WHERE job_id = ? AND status IN ('requires_payment', 'requires_capture') AND released_at = ''").all(job.id);
   for (const payment of waiting) await requestCapture(db, config, payment);
-  const held = db.prepare("SELECT * FROM payments WHERE job_id = ? AND status = 'succeeded' AND released_at = '' AND payout_paused = 0 AND release_on != 'arrival'").all(job.id);
-  return payOut(db, config, job, held);
+  const held = await db.prepare("SELECT * FROM payments WHERE job_id = ? AND status = 'succeeded' AND released_at = '' AND payout_paused = 0 AND release_on != 'arrival'").all(job.id);
+  return await payOut(db, config, job, held);
 }
 
 async function payOut(db, config, job, held) {
   if (!held.length) return [];
-  const contractor = db.prepare("SELECT stripe_account_id FROM users WHERE id = ?").get(job.contractor_user_id);
+  const contractor = await db.prepare("SELECT stripe_account_id FROM users WHERE id = ?").get(job.contractor_user_id);
   const now = new Date().toISOString();
   for (const payment of held) {
     let transferRef = "tr_test_" + payment.id;
@@ -225,13 +227,13 @@ async function payOut(db, config, job, held) {
       });
       transferRef = transfer.id;
     }
-    db.prepare("UPDATE payments SET released_at = ?, transfer_ref = ? WHERE id = ?").run(now, transferRef, payment.id);
+    await db.prepare("UPDATE payments SET released_at = ?, transfer_ref = ? WHERE id = ?").run(now, transferRef, payment.id);
   }
   return held;
 }
 
 export async function captureExpiringHolds(db, config, now = new Date()) {
-  const rows = db.prepare(`SELECT * FROM payments
+  const rows = await db.prepare(`SELECT * FROM payments
     WHERE status IN ('requires_payment', 'requires_capture') AND released_at = '' AND authorize_expires_at != ''`).all();
   let count = 0;
   for (const payment of rows) {
@@ -264,30 +266,30 @@ export async function handleStripeWebhook(req, res, { db, config }) {
   }
   const intent = event.data?.object || {};
   const paymentId = intent.metadata?.paymentId || "";
-  const payment = db.prepare("SELECT * FROM payments WHERE id = ?").get(paymentId);
+  const payment = await db.prepare("SELECT * FROM payments WHERE id = ?").get(paymentId);
   if (!payment) {
     res.status(404).json({ error: "That payment is not known." });
     return;
   }
   if (event.type === "payment_intent.payment_failed") {
     const reason = String(intent.last_payment_error?.message || "The card was declined.");
-    db.prepare("UPDATE payments SET status = 'failed', failure_reason = ? WHERE id = ?").run(reason, payment.id);
-    db.prepare("UPDATE payment_requests SET status = 'failed', failure_reason = ? WHERE payment_id = ?").run(reason, payment.id);
+    await db.prepare("UPDATE payments SET status = 'failed', failure_reason = ? WHERE id = ?").run(reason, payment.id);
+    await db.prepare("UPDATE payment_requests SET status = 'failed', failure_reason = ? WHERE payment_id = ?").run(reason, payment.id);
   } else if (event.type === "payment_intent.amount_capturable_updated" && Number(intent.amount_capturable || 0) > 0) {
-    db.prepare("UPDATE payments SET status = 'requires_capture', provider_ref = ? WHERE id = ?").run(String(intent.id || payment.provider_ref), payment.id);
+    await db.prepare("UPDATE payments SET status = 'requires_capture', provider_ref = ? WHERE id = ?").run(String(intent.id || payment.provider_ref), payment.id);
   } else if (event.type === "payment_intent.succeeded") {
     const confirmedAt = new Date().toISOString();
-    db.prepare("UPDATE payments SET status = 'succeeded', captured_at = ?, funds_confirmed_at = ?, provider_ref = ? WHERE id = ?").run(
+    await db.prepare("UPDATE payments SET status = 'succeeded', captured_at = ?, funds_confirmed_at = ?, provider_ref = ? WHERE id = ?").run(
       confirmedAt, confirmedAt, String(intent.id || payment.provider_ref), payment.id
     );
-    const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(payment.job_id);
-    db.prepare("UPDATE payment_requests SET status = 'paid', paid_at = ?, failure_reason = '' WHERE payment_id = ?").run(confirmedAt, payment.id);
+    const job = await db.prepare("SELECT * FROM jobs WHERE id = ?").get(payment.job_id);
+    await db.prepare("UPDATE payment_requests SET status = 'paid', paid_at = ?, failure_reason = '' WHERE payment_id = ?").run(confirmedAt, payment.id);
     if (job && job.needs_prepay && job.stage === "approved") {
-      db.prepare("UPDATE jobs SET stage = 'paid' WHERE id = ?").run(job.id);
+      await db.prepare("UPDATE jobs SET stage = 'paid' WHERE id = ?").run(job.id);
     }
-    if (job && job.arrival_confirmed === 1) await releasePrepaidOnArrival(db, config, db.prepare("SELECT * FROM jobs WHERE id = ?").get(job.id));
+    if (job && job.arrival_confirmed === 1) await releasePrepaidOnArrival(db, config, await db.prepare("SELECT * FROM jobs WHERE id = ?").get(job.id));
     if (!payment.funds_confirmed_at && job?.contractor_user_id && config.mail) {
-      const contractor = db.prepare("SELECT email FROM users WHERE id = ?").get(job.contractor_user_id);
+      const contractor = await db.prepare("SELECT email FROM users WHERE id = ?").get(job.contractor_user_id);
       if (contractor?.email) {
         await config.mail.send({
           to: contractor.email,
@@ -300,8 +302,8 @@ export async function handleStripeWebhook(req, res, { db, config }) {
     res.json({ ok: true, ignored: true });
     return;
   }
-  audit(db, { actorId: null, organisationId: payment.organisation_id, action: "payment.event", subjectType: "payment", subjectId: payment.id, detail: { type: event.type } });
-  res.json({ ok: true, status: db.prepare("SELECT status FROM payments WHERE id = ?").get(payment.id).status });
+  await audit(db, { actorId: null, organisationId: payment.organisation_id, action: "payment.event", subjectType: "payment", subjectId: payment.id, detail: { type: event.type } });
+  res.json({ ok: true, status: (await db.prepare("SELECT status FROM payments WHERE id = ?").get(payment.id)).status });
 }
 
 function publicPayment(row) {

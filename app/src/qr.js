@@ -10,8 +10,8 @@ const KINDS = ["plumbing", "electrical", "lift", "doors", "cleaning", "rubbish",
 const recent = [];
 
 export function registerQrRoutes(app, { db, config, mail, sendError, requireUser, requireJson }) {
-  app.get("/r/:token", (req, res) => {
-    const place = placeByToken(db, req.params.token);
+  app.get("/r/:token", async (req, res) => {
+    const place = await placeByToken(db, req.params.token);
     if (!place || !place.active) {
       res.status(404).type("html").send(page("This QR code is not active", "<p>This code cannot take a report. If anyone is in danger, call 000.</p>"));
       return;
@@ -25,7 +25,7 @@ export function registerQrRoutes(app, { db, config, mail, sendError, requireUser
 
   app.post("/api/public/reports", requireJson, async (req, res) => {
     if (req.body?.website) return res.json({ ok: true, reference: "RP-0000" });
-    const place = placeByToken(db, String(req.body?.token || ""));
+    const place = await placeByToken(db, String(req.body?.token || ""));
     if (!place || !place.active || !place.reporting_on) return sendError(res, 404, "This QR code is not active.");
     const ip = req.ip || "local";
     if (tooMany(place.id + ":" + ip, 10 * 60 * 1000, 3) || tooMany(place.id, 60 * 60 * 1000, 20)) {
@@ -58,16 +58,16 @@ export function registerQrRoutes(app, { db, config, mail, sendError, requireUser
     }
     const key = String(req.body?.idempotencyKey || "");
     if (key) {
-      const prior = db.prepare("SELECT reference FROM reports WHERE idempotency_key = ?").get(key);
+      const prior = await db.prepare("SELECT reference FROM reports WHERE idempotency_key = ?").get(key);
       if (prior) return res.json({ ok: true, reference: prior.reference, duplicate: true });
     }
     const id = newId();
-    const count = db.prepare("SELECT COUNT(*) AS n FROM reports WHERE organisation_id = ?").get(place.organisation_id).n + 1;
+    const count = (await db.prepare("SELECT COUNT(*) AS n FROM reports WHERE organisation_id = ?").get(place.organisation_id)).n + 1;
     const reference = "RP-" + String(count).padStart(4, "0");
     const now = new Date().toISOString();
     const photoBytes = stored.reduce((sum, bytes) => sum + bytes.length, 0);
     if (photoBytes > 8 * 1024 * 1024) return sendError(res, 400, "The photographs together are larger than 8 MB.");
-    db.prepare(`INSERT INTO reports (id, building_id, organisation_id, place_id, reference, kind, description, emergency, status, reporter_name, reporter_contact, unit_number, idempotency_key, created_at)
+    await db.prepare(`INSERT INTO reports (id, building_id, organisation_id, place_id, reference, kind, description, emergency, status, reporter_name, reporter_contact, unit_number, idempotency_key, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?, ?, ?, ?)`).run(
       id, place.building_id, place.organisation_id, place.id, reference, kind, description.slice(0, 2000),
       emergency ? 1 : 0, String(req.body?.name || "").slice(0, 200), contact.slice(0, 200), unit, key || null, now
@@ -75,10 +75,10 @@ export function registerQrRoutes(app, { db, config, mail, sendError, requireUser
     for (let index = 0; index < stored.length; index += 1) {
       await saveObject(config, "photo", id + "-" + index + ".img", stored[index], "image/jpeg");
     }
-    addReportEvent(db, id, "Reporter", "Report received.");
+    await addReportEvent(db, id, "Reporter", "Report received.");
     if (confirmTo) await sendConfirmation(mail, confirmTo, place, reference);
     if (emergency) await sendUrgent(db, mail, place, id, reference);
-    audit(db, { organisationId: place.organisation_id, action: "report.received", subjectType: "report", subjectId: id, detail: { emergency, placeId: place.id } });
+    await audit(db, { organisationId: place.organisation_id, action: "report.received", subjectType: "report", subjectId: id, detail: { emergency, placeId: place.id } });
     res.status(201).json({ ok: true, reference, message: "The building manager will review this. This is not an emergency service. If anyone is in danger, call 000." });
   });
 
@@ -86,41 +86,41 @@ export function registerQrRoutes(app, { db, config, mail, sendError, requireUser
     sendError(res, 403, "Photographs are uploaded with the public report, not from a signed-in account on this address.");
   });
 
-  app.post("/api/buildings/:id/places", requireJson, requireUser, (req, res) => {
-    const building = ownBuilding(db, req.user, req.params.id);
+  app.post("/api/buildings/:id/places", requireJson, requireUser, async (req, res) => {
+    const building = await ownBuilding(db, req.user, req.params.id);
     if (!building) return sendError(res, 404, "That building is not on your account.");
     if (building.world !== "common") return sendError(res, 403, "QR reporting is for common property, not for a private rental.");
     const name = String(req.body?.name || "").trim() || "Whole building";
     if (name.length < 2 || name.length > 80) return sendError(res, 400, "Name the place in a few words.");
     const id = newId();
     const token = randomBytes(16).toString("hex");
-    db.prepare(`INSERT INTO places (id, building_id, organisation_id, kind, name, level, token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    await db.prepare(`INSERT INTO places (id, building_id, organisation_id, kind, name, level, token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(id, building.id, building.organisation_id, String(req.body?.kind || "other"), name, String(req.body?.level || ""), token, new Date().toISOString());
-    audit(db, { actorId: req.user.id, organisationId: building.organisation_id, action: "place.created", subjectType: "place", subjectId: id, detail: {} });
+    await audit(db, { actorId: req.user.id, organisationId: building.organisation_id, action: "place.created", subjectType: "place", subjectId: id, detail: {} });
     res.status(201).json({ place: { id, name, token, active: true } });
   });
 
-  app.post("/api/places/:id/active", requireJson, requireUser, (req, res) => {
-    const place = ownPlace(db, req.user, req.params.id);
+  app.post("/api/places/:id/active", requireJson, requireUser, async (req, res) => {
+    const place = await ownPlace(db, req.user, req.params.id);
     if (!place) return sendError(res, 404, "That place is not on your account.");
-    db.prepare("UPDATE places SET active = ? WHERE id = ?").run(req.body?.active ? 1 : 0, place.id);
+    await db.prepare("UPDATE places SET active = ? WHERE id = ?").run(req.body?.active ? 1 : 0, place.id);
     res.json({ active: !!req.body?.active });
   });
 
-  app.post("/api/places/:id/replace", requireJson, requireUser, (req, res) => {
-    const place = ownPlace(db, req.user, req.params.id);
+  app.post("/api/places/:id/replace", requireJson, requireUser, async (req, res) => {
+    const place = await ownPlace(db, req.user, req.params.id);
     if (!place) return sendError(res, 404, "That place is not on your account.");
-    db.prepare("UPDATE places SET active = 0 WHERE id = ?").run(place.id);
+    await db.prepare("UPDATE places SET active = 0 WHERE id = ?").run(place.id);
     const id = newId();
     const token = randomBytes(16).toString("hex");
-    db.prepare(`INSERT INTO places (id, building_id, organisation_id, kind, name, level, token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    await db.prepare(`INSERT INTO places (id, building_id, organisation_id, kind, name, level, token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(id, place.building_id, place.organisation_id, place.kind, place.name, place.level, token, new Date().toISOString());
     res.status(201).json({ place: { id, token, replaced: place.id } });
   });
 
-  app.get("/api/qr-codes", requireUser, (req, res) => {
+  app.get("/api/qr-codes", requireUser, async (req, res) => {
     if (!commonManager(req.user)) return sendError(res, 403, "Only a building manager can open QR codes.");
-    const rows = db.prepare(`SELECT places.id, places.building_id, buildings.name AS building_name, places.name, places.level, places.active
+    const rows = await db.prepare(`SELECT places.id, places.building_id, buildings.name AS building_name, places.name, places.level, places.active
       FROM places
       JOIN buildings ON buildings.id = places.building_id
       JOIN building_assignments ON building_assignments.building_id = places.building_id
@@ -147,17 +147,17 @@ export function registerQrRoutes(app, { db, config, mail, sendError, requireUser
     catch { if (!res.headersSent) sendError(res, 500, "The QR code could not be drawn."); }
   });
 
-  app.get("/api/reports", requireUser, (req, res) => {
+  app.get("/api/reports", requireUser, async (req, res) => {
     const buildingId = String(req.query.buildingId || "");
     if (buildingId) {
-      const building = ownBuilding(db, req.user, buildingId);
+      const building = await ownBuilding(db, req.user, buildingId);
       if (!building) return sendError(res, 404, "That building is not on your account.");
-      const rows = db.prepare("SELECT id, reference, kind, description, emergency, status, created_at, place_id FROM reports WHERE building_id = ? AND organisation_id = ? ORDER BY created_at DESC")
+      const rows = await db.prepare("SELECT id, reference, kind, description, emergency, status, created_at, place_id FROM reports WHERE building_id = ? AND organisation_id = ? ORDER BY created_at DESC")
         .all(building.id, req.user.organisation_id);
       return res.json({ reports: rows });
     }
     if (!commonManager(req.user)) return sendError(res, 403, "Only a building manager can open resident reports.");
-    const rows = db.prepare(`SELECT reports.id, reports.reference, reports.kind, reports.description, reports.emergency, reports.status, reports.created_at, reports.place_id, reports.building_id, places.name AS place_name, buildings.name AS building_name
+    const rows = await db.prepare(`SELECT reports.id, reports.reference, reports.kind, reports.description, reports.emergency, reports.status, reports.created_at, reports.place_id, reports.building_id, places.name AS place_name, buildings.name AS building_name
       FROM reports
       JOIN places ON places.id = reports.place_id
       JOIN buildings ON buildings.id = reports.building_id
@@ -181,8 +181,8 @@ export function registerQrRoutes(app, { db, config, mail, sendError, requireUser
     });
   });
 
-  app.get("/api/reports/:id", requireUser, (req, res) => {
-    const report = ownReport(db, req.user, req.params.id);
+  app.get("/api/reports/:id", requireUser, async (req, res) => {
+    const report = await ownReport(db, req.user, req.params.id);
     if (!report) return sendError(res, 404, "That report is not on your account.");
     res.json({
       report: {
@@ -195,45 +195,45 @@ export function registerQrRoutes(app, { db, config, mail, sendError, requireUser
         unit: report.unit_number || "",
         reporterName: report.reporter_name,
         reporterContact: report.reporter_contact,
-        history: db.prepare("SELECT at, actor, body FROM report_events WHERE report_id = ? ORDER BY id").all(report.id)
+        history: await db.prepare("SELECT at, actor, body FROM report_events WHERE report_id = ? ORDER BY id").all(report.id)
       }
     });
   });
 
-  app.post("/api/reports/:id/dismiss", requireJson, requireUser, (req, res) => {
-    const report = ownReport(db, req.user, req.params.id);
+  app.post("/api/reports/:id/dismiss", requireJson, requireUser, async (req, res) => {
+    const report = await ownReport(db, req.user, req.params.id);
     if (!report) return sendError(res, 404, "That report is not on your account.");
     if (report.job_id || report.status === "APPROVED") return sendError(res, 400, "This report is already a job.");
-    db.prepare("UPDATE reports SET status = 'DISMISSED' WHERE id = ?").run(report.id);
-    addReportEvent(db, report.id, req.user.name, "Dismissed. It was not turned into a job.");
-    audit(db, { actorId: req.user.id, organisationId: report.organisation_id, action: "report.dismissed", subjectType: "report", subjectId: report.id, detail: {} });
+    await db.prepare("UPDATE reports SET status = 'DISMISSED' WHERE id = ?").run(report.id);
+    await addReportEvent(db, report.id, req.user.name, "Dismissed. It was not turned into a job.");
+    await audit(db, { actorId: req.user.id, organisationId: report.organisation_id, action: "report.dismissed", subjectType: "report", subjectId: report.id, detail: {} });
     res.json({ status: "DISMISSED" });
   });
 
-  app.post("/api/reports/:id/convert", requireJson, requireUser, (req, res) => {
-    const report = ownReport(db, req.user, req.params.id);
+  app.post("/api/reports/:id/convert", requireJson, requireUser, async (req, res) => {
+    const report = await ownReport(db, req.user, req.params.id);
     if (!report) return sendError(res, 404, "That report is not on your account.");
     if (report.status === "DISMISSED") return sendError(res, 400, "This report was dismissed.");
     if (report.job_id) return sendError(res, 400, "This report is already a job.");
-    const place = db.prepare("SELECT * FROM places WHERE id = ?").get(report.place_id);
+    const place = await db.prepare("SELECT * FROM places WHERE id = ?").get(report.place_id);
     const jobId = newId();
     const payload = { safety: ["no", "no", "no", "no", "no", "no", "no"], photos: 0, reference: report.reference, date: "" };
     const area = place ? [place.name, place.level].filter(Boolean).join(", ") : "Whole building";
-    db.prepare(`INSERT INTO jobs (id, organisation_id, building_id, created_by, title, area, trade_id, instructions, urgency, payload, created_at)
+    await db.prepare(`INSERT INTO jobs (id, organisation_id, building_id, created_by, title, area, trade_id, instructions, urgency, payload, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       jobId, report.organisation_id, report.building_id, req.user.id,
       report.description.slice(0, 80), area, report.kind === "unsure" ? "other" : mapTrade(report.kind),
       report.description, report.emergency ? "emergency" : "standard", JSON.stringify(payload), new Date().toISOString()
     );
-    db.prepare("UPDATE reports SET status = 'APPROVED', job_id = ? WHERE id = ?").run(jobId, report.id);
-    addReportEvent(db, report.id, req.user.name, "Converted to a maintenance job. Reporter details were not copied.");
-    const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId);
+    await db.prepare("UPDATE reports SET status = 'APPROVED', job_id = ? WHERE id = ?").run(jobId, report.id);
+    await addReportEvent(db, report.id, req.user.name, "Converted to a maintenance job. Reporter details were not copied.");
+    const job = await db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId);
     const text = JSON.stringify(job);
     res.status(201).json({ jobId, leakedReporter: text.includes(report.reporter_name) && report.reporter_name !== "" });
   });
 
-  app.get("/api/places/:id/sheet", requireUser, (req, res) => {
-    const place = ownPlace(db, req.user, req.params.id);
+  app.get("/api/places/:id/sheet", requireUser, async (req, res) => {
+    const place = await ownPlace(db, req.user, req.params.id);
     if (!place) return sendError(res, 404, "That place is not on your account.");
     if (config.demoMode) return sendError(res, 403, "QR sheets stay off in this demo. Do not print codes from this address.");
     if (!securityGateOpen(config)) return sendError(res, 403, "QR sheets stay off until the security tests pass.");
@@ -254,32 +254,32 @@ export function saveReportPhoto(buffer) {
   return { ok: true, bytes: cleaned, kind };
 }
 
-function placeByToken(db, token) {
-  return db.prepare(`SELECT places.*, buildings.name AS building_name, buildings.street_number, buildings.street, buildings.suburb, buildings.emergency_emails,
+async function placeByToken(db, token) {
+  return await db.prepare(`SELECT places.*, buildings.name AS building_name, buildings.street_number, buildings.street, buildings.suburb, buildings.emergency_emails,
       buildings.world, 1 AS reporting_on, 0 AS contact_required
     FROM places JOIN buildings ON buildings.id = places.building_id WHERE places.token = ?`).get(token);
 }
 
-function ownBuilding(db, user, id) {
-  return db.prepare(`SELECT buildings.* FROM buildings
+async function ownBuilding(db, user, id) {
+  return await db.prepare(`SELECT buildings.* FROM buildings
     JOIN building_assignments ON building_assignments.building_id = buildings.id
     WHERE buildings.id = ? AND buildings.organisation_id = ? AND building_assignments.user_id = ?`).get(id, user.organisation_id, user.id);
 }
 
-function ownPlace(db, user, id) {
-  return db.prepare(`SELECT places.* FROM places
+async function ownPlace(db, user, id) {
+  return await db.prepare(`SELECT places.* FROM places
     JOIN building_assignments ON building_assignments.building_id = places.building_id
     WHERE places.id = ? AND places.organisation_id = ? AND building_assignments.user_id = ?`).get(id, user.organisation_id, user.id);
 }
 
-function ownReport(db, user, id) {
-  return db.prepare(`SELECT reports.* FROM reports
+async function ownReport(db, user, id) {
+  return await db.prepare(`SELECT reports.* FROM reports
     JOIN building_assignments ON building_assignments.building_id = reports.building_id
     WHERE reports.id = ? AND reports.organisation_id = ? AND building_assignments.user_id = ?`).get(id, user.organisation_id, user.id);
 }
 
-function addReportEvent(db, reportId, actor, body) {
-  db.prepare("INSERT INTO report_events (report_id, at, actor, body) VALUES (?, ?, ?, ?)").run(reportId, new Date().toISOString(), actor, body);
+async function addReportEvent(db, reportId, actor, body) {
+  await db.prepare("INSERT INTO report_events (report_id, at, actor, body) VALUES (?, ?, ?, ?)").run(reportId, new Date().toISOString(), actor, body);
 }
 
 function tooMany(key, windowMs, max) {
@@ -323,9 +323,9 @@ async function sendConfirmation(mail, email, place, reference) {
 }
 
 async function sendQrImage(req, res, db, config, sendError, ext) {
-  const place = ownPlace(db, req.user, req.params.id);
+  const place = await ownPlace(db, req.user, req.params.id);
   if (!place || !place.active) return sendError(res, 404, "That QR code is not on your account.");
-  const building = db.prepare("SELECT name FROM buildings WHERE id = ?").get(place.building_id);
+  const building = await db.prepare("SELECT name FROM buildings WHERE id = ?").get(place.building_id);
   const url = `${config.publicBaseUrl}/r/${place.token}`;
   const qr = await import("qrcode");
   const draw = qr.default || qr;
@@ -343,7 +343,7 @@ async function sendQrImage(req, res, db, config, sendError, ext) {
 async function sendUrgent(db, mail, place, reportId, reference) {
   const addresses = String(place.emergency_emails || "").split(",").map(item => item.trim()).filter(item => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item));
   if (!addresses.length) {
-    addReportEvent(db, reportId, "System", "Urgent email was not sent because no emergency email is set.");
+    await addReportEvent(db, reportId, "System", "Urgent email was not sent because no emergency email is set.");
     return;
   }
   await mail.send({
@@ -351,7 +351,7 @@ async function sendUrgent(db, mail, place, reportId, reference) {
     subject: `URGENT: emergency report at ${place.name} (${reference})`,
     text: `If anyone is in danger, call 000. This is not an emergency service.\n\nA report was received at ${place.building_name}, ${place.name}.\nReference ${reference}.`
   });
-  addReportEvent(db, reportId, "System", "Urgent email sent to " + addresses[0] + ".");
+  await addReportEvent(db, reportId, "System", "Urgent email sent to " + addresses[0] + ".");
 }
 
 function mapTrade(kind) {

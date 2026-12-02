@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { client, lastLink, startApp } from "./helpers.js";
+import { client, dayOffset, lastLink, startApp } from "./helpers.js";
 
 async function signIn(api, server, details) {
   assert.equal((await api("POST", "/api/register", details)).status, 201);
@@ -89,7 +89,7 @@ test("cancelling before arrival records a strike, unless the reason excuses it o
     await plumber("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
 
     async function book(title) {
-      const posted = await alex("POST", "/api/jobs", { buildingId: building.id, title, area: "Lobby", tradeId: "plumbing", deadline: "2026-12-20" });
+      const posted = await alex("POST", "/api/jobs", { buildingId: building.id, title, area: "Lobby", tradeId: "plumbing", deadline: dayOffset(30) });
       const quote = await plumber("POST", "/api/jobs/" + posted.json.job.id + "/quotes", offer);
       assert.equal((await alex("POST", "/api/jobs/" + posted.json.job.id + "/approve", { quoteId: quote.json.quoteId })).status, 200);
       return posted.json.job.id;

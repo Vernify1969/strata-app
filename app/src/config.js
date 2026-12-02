@@ -81,6 +81,7 @@ export function loadConfig(overrides = {}) {
     supportEmail: overrides.supportEmail || process.env.SUPPORT_EMAIL || "support@your-domain.example",
     vapidPublicKey: overrides.vapidPublicKey || process.env.VAPID_PUBLIC_KEY || "",
     vapidPrivateKey: overrides.vapidPrivateKey || process.env.VAPID_PRIVATE_KEY || "",
-    vapidSubject: overrides.vapidSubject || process.env.VAPID_SUBJECT || ""
+    vapidSubject: overrides.vapidSubject || process.env.VAPID_SUBJECT || "",
+    cronSecret: overrides.cronSecret ?? process.env.CRON_SECRET ?? ""
   };
 }

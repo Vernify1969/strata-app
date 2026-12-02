@@ -1,7 +1,9 @@
 import express from "express";
+import { createHash, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase, audit } from "./db.js";
+import { openPostgres } from "./pg-sync.js";
 import { applyTemplate, createMailer } from "./mail.js";
 import { hashPassword, verifyPassword, passwordProblem, dummyPasswordHash } from "./passwords.js";
 import {
@@ -22,7 +24,8 @@ import { registerQrRoutes } from "./qr.js";
 import { registerAssistantRoutes } from "./assistant.js";
 import { cleanAssistantName, registerChloeRoutes } from "./chloe.js";
 import { registerOwnerOffice } from "./owner-office.js";
-import { seedDemo } from "./demo-seed.js";
+import { DEMO_OWNER, ownerSetupProblem, seedDemo } from "./demo-seed.js";
+import { catchUpMaintenance } from "./maintenance.js";
 import { registerAdminRoutes } from "./admin.js";
 import { mapTiles } from "./config.js";
 
@@ -82,17 +85,20 @@ const ROLE_WORLD = {
 };
 
 export async function createApp(config) {
-  const db = openDatabase(config.databasePath);
+  const db = config.databaseUrl ? await openPostgres(config.databaseUrl) : await openDatabase(config.databasePath);
   const mail = createMailer(config);
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
-  app.post("/api/stripe/webhook", express.raw({ type: "*/*", limit: "1mb" }), (req, res) => {
-    handleStripeWebhook(req, res, { db, config: { ...config, mail }, mail });
+  app.post("/api/stripe/webhook", express.raw({ type: "*/*", limit: "1mb" }), async (req, res) => {
+    await handleStripeWebhook(req, res, { db, config: { ...config, mail }, mail });
   });
   app.use((req, res, next) => {
-    const photos = req.method === "POST" && (req.path === "/api/public/reports" || req.path.endsWith("/evidence") || req.path.endsWith("/invoice-file"));
-    return express.json({ limit: photos ? "12mb" : "1mb" })(req, res, next);
+    const upload = req.method === "POST" && (
+      req.path === "/api/public/reports" || req.path === "/api/documents" ||
+      req.path.endsWith("/evidence") || req.path.endsWith("/invoice-file")
+    );
+    return express.json({ limit: upload ? "20mb" : "1mb" })(req, res, next);
   });
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -107,39 +113,39 @@ export async function createApp(config) {
     res.status(status).json({ error });
   }
 
-  function userById(id) {
-    return db.prepare(`SELECT users.*, organisations.world AS world, organisations.name AS organisation_name
+  async function userById(id) {
+    return await db.prepare(`SELECT users.*, organisations.world AS world, organisations.name AS organisation_name
       FROM users JOIN organisations ON organisations.id = users.organisation_id
       WHERE users.id = ?`).get(id);
   }
 
-  function userByEmail(email) {
-    return db.prepare(`SELECT users.*, organisations.world AS world, organisations.name AS organisation_name
+  async function userByEmail(email) {
+    return await db.prepare(`SELECT users.*, organisations.world AS world, organisations.name AS organisation_name
       FROM users JOIN organisations ON organisations.id = users.organisation_id
       WHERE users.email = ?`).get(normalEmail(email));
   }
 
-  function sessionUser(req) {
+  async function sessionUser(req) {
     const token = readCookie(req, "strata_session");
     if (!token) return null;
-    const row = db.prepare(`SELECT sessions.user_id, sessions.expires_at FROM sessions WHERE token_hash = ?`).get(hashToken(token));
+    const row = await db.prepare(`SELECT sessions.user_id, sessions.expires_at FROM sessions WHERE token_hash = ?`).get(hashToken(token));
     if (!row) return null;
     if (row.expires_at < new Date().toISOString()) {
-      db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
+      await db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
       return null;
     }
-    db.prepare("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?").run(new Date().toISOString(), hashToken(token));
-    const user = userById(row.user_id);
+    await db.prepare("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?").run(new Date().toISOString(), hashToken(token));
+    const user = await userById(row.user_id);
     if (!user || !user.email_verified_at || user.suspended) return null;
     return user;
   }
 
-  function currentUser(req) {
-    const user = sessionUser(req);
+  async function currentUser(req) {
+    const user = await sessionUser(req);
     if (!user) return null;
     const viewId = readCookie(req, "strata_view");
     if (viewId && user.role === "platform_owner" && !String(req.path || "").startsWith("/api/admin")) {
-      const target = userById(viewId);
+      const target = await userById(viewId);
       if (target && !target.suspended && target.role !== "platform_owner") {
         return { ...target, viewOnly: true, actorId: user.id };
       }
@@ -147,8 +153,8 @@ export async function createApp(config) {
     return user;
   }
 
-  function requireUser(req, res, next) {
-    const user = currentUser(req);
+  async function requireUser(req, res, next) {
+    const user = await currentUser(req);
     if (!user) return sendError(res, 401, "Sign in to continue.");
     req.user = user;
     if (user.viewOnly && req.method !== "GET" && req.method !== "HEAD" && req.path !== "/api/logout") {
@@ -166,21 +172,21 @@ export async function createApp(config) {
     next();
   }
 
-  function issueSession(req, res, user, keep) {
+  async function issueSession(req, res, user, keep) {
     const token = newToken();
     const hours = keep ? 24 * 30 : 12;
     const expires = new Date(Date.now() + hours * 3600 * 1000).toISOString();
     const now = new Date().toISOString();
-    db.prepare(`INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, label, last_seen_at, keep_signed_in)
+    await db.prepare(`INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, label, last_seen_at, keep_signed_in)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(newId(), user.id, hashToken(token), expires, now, deviceLabel(req.get("user-agent")), now, keep ? 1 : 0);
     res.setHeader("Set-Cookie", sessionCookie(token, { keep, secure: config.cookieSecure }));
   }
 
-  function deviceList(req, user) {
+  async function deviceList(req, user) {
     const current = hashToken(readCookie(req, "strata_session"));
-    return db.prepare(`SELECT id, token_hash, label, created_at, last_seen_at, expires_at, keep_signed_in
-      FROM sessions WHERE user_id = ? ORDER BY created_at`).all(user.id).map(row => ({
+    return (await db.prepare(`SELECT id, token_hash, label, created_at, last_seen_at, expires_at, keep_signed_in
+      FROM sessions WHERE user_id = ? ORDER BY created_at`).all(user.id)).map(row => ({
       id: row.id,
       label: row.label || "This browser",
       createdAt: row.created_at,
@@ -195,7 +201,7 @@ export async function createApp(config) {
     const token = newToken();
     const hours = purpose === "verify" ? 24 : 1;
     const expires = new Date(Date.now() + hours * 3600 * 1000).toISOString();
-    db.prepare(`INSERT INTO email_tokens (id, user_id, purpose, token_hash, expires_at, used_at, created_at)
+    await db.prepare(`INSERT INTO email_tokens (id, user_id, purpose, token_hash, expires_at, used_at, created_at)
       VALUES (?, ?, ?, ?, ?, NULL, ?)`).run(newId(), user.id, purpose, hashToken(token), expires, new Date().toISOString());
     const link = purpose === "verify"
       ? `${config.publicBaseUrl}/api/verify-email?token=${encodeURIComponent(token)}`
@@ -204,13 +210,13 @@ export async function createApp(config) {
     const fallbackText = purpose === "verify"
       ? `Confirm your email for TaskSpeck Strata by opening this link within 24 hours:\n${link}\n\nIf you did not create an account, ignore this email.`
       : `Reset your TaskSpeck Strata password by opening this link within 1 hour:\n${link}\n\nIf you did not ask for this, ignore this email.`;
-    const note = applyTemplate(db, purpose === "verify" ? "verify" : "reset", fallbackSubject, fallbackText, { link, name: user.name });
+    const note = await applyTemplate(db, purpose === "verify" ? "verify" : "reset", fallbackSubject, fallbackText, { link, name: user.name });
     const delivery = await mail.send({ to: user.email, subject: note.subject, text: note.text });
     return { ...delivery, link };
   }
 
-  app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, service: "strata-app", demo: !!config.demoMode, designTheme: moneySettings(db, config).designTheme });
+  app.get("/api/health", async (_req, res) => {
+    res.json({ ok: true, service: "strata-app", demo: !!config.demoMode, designTheme: (await moneySettings(db, config)).designTheme });
   });
 
   app.get("/api/map-tiles", (_req, res) => {
@@ -235,24 +241,24 @@ export async function createApp(config) {
     const passwordError = passwordProblem(body.password, email);
     if (passwordError) return sendError(res, 400, passwordError);
     if (body.password !== body.confirm) return sendError(res, 400, "The two passwords do not match.");
-    if (userByEmail(email)) return sendError(res, 400, "An account with that email already exists.");
+    if (await userByEmail(email)) return sendError(res, 400, "An account with that email already exists.");
     const orgId = newId();
     const userId = newId();
     const now = new Date().toISOString();
     const orgName = business || name;
     const passwordHash = await hashPassword(body.password);
-    db.exec("BEGIN");
+    await db.exec("BEGIN");
     try {
-      db.prepare("INSERT INTO organisations (id, name, world, created_at) VALUES (?, ?, ?, ?)").run(orgId, orgName, ROLE_WORLD[role], now);
-      db.prepare(`INSERT INTO users (id, organisation_id, email, password_hash, role, name, mobile, business_name, abn, payment_method, consent, email_verified_at, created_at)
+      await db.prepare("INSERT INTO organisations (id, name, world, created_at) VALUES (?, ?, ?, ?)").run(orgId, orgName, ROLE_WORLD[role], now);
+      await db.prepare(`INSERT INTO users (id, organisation_id, email, password_hash, role, name, mobile, business_name, abn, payment_method, consent, email_verified_at, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '', 0, NULL, ?)`).run(userId, orgId, email, passwordHash, role, name, mobile, business, now);
-      audit(db, { actorId: userId, organisationId: orgId, action: "account.registered", subjectType: "user", subjectId: userId, detail: { role } });
-      db.exec("COMMIT");
+      await audit(db, { actorId: userId, organisationId: orgId, action: "account.registered", subjectType: "user", subjectId: userId, detail: { role } });
+      await db.exec("COMMIT");
     } catch (err) {
-      db.exec("ROLLBACK");
+      await db.exec("ROLLBACK");
       throw err;
     }
-    const delivery = await sendToken(userById(userId), "verify");
+    const delivery = await sendToken(await userById(userId), "verify");
     res.status(201).json({
       ok: true,
       email,
@@ -264,22 +270,22 @@ export async function createApp(config) {
     });
   });
 
-  app.get("/api/verify-email", (req, res) => {
+  app.get("/api/verify-email", async (req, res) => {
     const token = String(req.query.token || "");
-    const row = db.prepare("SELECT * FROM email_tokens WHERE token_hash = ? AND purpose = 'verify'").get(hashToken(token));
+    const row = await db.prepare("SELECT * FROM email_tokens WHERE token_hash = ? AND purpose = 'verify'").get(hashToken(token));
     const fail = () => res.redirect(302, "/?verify=invalid");
     if (!row || row.used_at || row.expires_at < new Date().toISOString()) return fail();
     const now = new Date().toISOString();
-    db.prepare("UPDATE email_tokens SET used_at = ? WHERE id = ?").run(now, row.id);
-    db.prepare("UPDATE users SET email_verified_at = ? WHERE id = ? AND email_verified_at IS NULL").run(now, row.user_id);
-    const user = userById(row.user_id);
-    audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.email_verified", subjectType: "user", subjectId: user.id, detail: {} });
+    await db.prepare("UPDATE email_tokens SET used_at = ? WHERE id = ?").run(now, row.id);
+    await db.prepare("UPDATE users SET email_verified_at = ? WHERE id = ? AND email_verified_at IS NULL").run(now, row.user_id);
+    const user = await userById(row.user_id);
+    await audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.email_verified", subjectType: "user", subjectId: user.id, detail: {} });
     res.redirect(302, "/?verified=1");
   });
 
   app.post("/api/resend-verification", requireJson, async (req, res) => {
     const email = normalEmail(req.body?.email);
-    const user = emailOk(email) ? userByEmail(email) : null;
+    const user = emailOk(email) ? await userByEmail(email) : null;
     let devLink = "";
     if (user && !user.email_verified_at) {
       const delivery = await sendToken(user, "verify");
@@ -299,64 +305,77 @@ export async function createApp(config) {
     const password = String(req.body?.password || "");
     const keep = req.body?.keep !== false;
     const same = "The email or password is not right.";
-    const attempt = db.prepare("SELECT * FROM login_attempts WHERE email = ?").get(email) || { email, failures: 0, locked_until: null };
-    if (attempt.locked_until && attempt.locked_until > new Date().toISOString()) {
+    const ip = clientIp(req);
+    const nowIso = new Date().toISOString();
+    const emailKey = email || "unknown";
+    const network = await db.prepare("SELECT * FROM login_attempts WHERE email = '*' AND ip = ?").get(ip);
+    if (network?.locked_until && network.locked_until > nowIso) {
+      return sendError(res, 429, "Too many sign-in attempts from this network. Wait a minute and try again.");
+    }
+    const attempt = await db.prepare("SELECT * FROM login_attempts WHERE email = ? AND ip = ?").get(emailKey, ip) || { failures: 0, locked_until: null };
+    if (attempt.locked_until && attempt.locked_until > nowIso) {
       return sendError(res, 429, "That sign-in is paused for a minute. Try again then.");
     }
-    const user = email ? userByEmail(email) : null;
+    const user = email ? await userByEmail(email) : null;
     const hash = user ? user.password_hash : await dummyPasswordHash();
     const match = await verifyPassword(password, hash);
     if (!user || !match) {
       const failures = Number(attempt.failures || 0) + 1;
       const locked = failures >= 5 ? new Date(Date.now() + 60 * 1000).toISOString() : null;
-      db.prepare(`INSERT INTO login_attempts (email, failures, locked_until) VALUES (?, ?, ?)
-        ON CONFLICT(email) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`)
-        .run(email || "unknown", failures, locked);
+      await db.prepare(`INSERT INTO login_attempts (email, ip, failures, locked_until) VALUES (?, ?, ?, ?)
+        ON CONFLICT(email, ip) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`)
+        .run(emailKey, ip, failures, locked);
+      const ipFailures = Number(network?.failures || 0) + 1;
+      const ipLocked = ipFailures >= 20 ? new Date(Date.now() + 60 * 1000).toISOString() : null;
+      await db.prepare(`INSERT INTO login_attempts (email, ip, failures, locked_until) VALUES ('*', ?, ?, ?)
+        ON CONFLICT(email, ip) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`)
+        .run(ip, ipFailures, ipLocked);
+      if (ipLocked) return sendError(res, 429, "Too many sign-in attempts from this network. Wait a minute and try again.");
       if (locked) return sendError(res, 429, "That sign-in is paused for a minute. Try again then.");
       return sendError(res, 401, same);
     }
     if (!user.email_verified_at) return sendError(res, 403, "Confirm your email first. You can ask for the link again.");
     if (user.suspended) return sendError(res, 403, "This account is suspended.");
-    db.prepare("DELETE FROM login_attempts WHERE email = ?").run(email);
-    issueSession(req, res, user, keep);
-    audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.signed_in", subjectType: "user", subjectId: user.id, detail: {} });
+    await db.prepare("DELETE FROM login_attempts WHERE email = ? AND ip = ?").run(emailKey, ip);
+    await issueSession(req, res, user, keep);
+    await audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.signed_in", subjectType: "user", subjectId: user.id, detail: {} });
     res.json({ user: publicUser(user) });
   });
 
-  app.post("/api/logout", requireJson, (req, res) => {
+  app.post("/api/logout", requireJson, async (req, res) => {
     const token = readCookie(req, "strata_session");
-    if (token) db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
+    if (token) await db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
     res.setHeader("Set-Cookie", clearSessionCookie(config.cookieSecure));
     res.json({ ok: true });
   });
 
   app.post("/api/forgot-password", requireJson, async (req, res) => {
     const email = normalEmail(req.body?.email);
-    const user = emailOk(email) ? userByEmail(email) : null;
+    const user = emailOk(email) ? await userByEmail(email) : null;
     if (user && user.email_verified_at) await sendToken(user, "reset");
     res.json({ ok: true, message: "If an account uses that email, a reset link is on its way." });
   });
 
   app.post("/api/reset-password", requireJson, async (req, res) => {
     const token = String(req.body?.token || "");
-    const row = db.prepare("SELECT * FROM email_tokens WHERE token_hash = ? AND purpose = 'reset'").get(hashToken(token));
+    const row = await db.prepare("SELECT * FROM email_tokens WHERE token_hash = ? AND purpose = 'reset'").get(hashToken(token));
     if (!row || row.used_at || row.expires_at < new Date().toISOString()) {
       return sendError(res, 400, "That reset link has expired. Ask for a new one.");
     }
-    const user = userById(row.user_id);
+    const user = await userById(row.user_id);
     const problem = passwordProblem(req.body?.password, user.email);
     if (problem) return sendError(res, 400, problem);
     if (req.body?.password !== req.body?.confirm) return sendError(res, 400, "The two passwords do not match.");
     const passwordHash = await hashPassword(req.body.password);
     const now = new Date().toISOString();
-    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(passwordHash, user.id);
-    db.prepare("UPDATE email_tokens SET used_at = ? WHERE id = ?").run(now, row.id);
-    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
-    audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.password_reset", subjectType: "user", subjectId: user.id, detail: {} });
+    await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(passwordHash, user.id);
+    await db.prepare("UPDATE email_tokens SET used_at = ? WHERE id = ?").run(now, row.id);
+    await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
+    await audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.password_reset", subjectType: "user", subjectId: user.id, detail: {} });
     res.json({ ok: true, message: "Password updated. Sign in with the new password. The old one no longer works." });
   });
 
-  app.get("/api/me", requireUser, (req, res) => {
+  app.get("/api/me", requireUser, async (req, res) => {
     const viewing = !!req.user.viewOnly;
     res.json({
       user: { ...publicUser(req.user), viewingAs: viewing },
@@ -364,23 +383,23 @@ export async function createApp(config) {
         ? `Viewing as ${req.user.name}. This view cannot change anything.`
         : bannerFor(req.user, config.demoMode),
       preferences: storedPreferences(req.user.preferences),
-      devices: deviceList(req, req.user),
-      designTheme: moneySettings(db, config).designTheme
+      devices: await deviceList(req, req.user),
+      designTheme: (await moneySettings(db, config)).designTheme
     });
   });
 
-  app.get("/api/me/sessions", requireUser, (req, res) => {
-    res.json({ devices: deviceList(req, req.user) });
+  app.get("/api/me/sessions", requireUser, async (req, res) => {
+    res.json({ devices: await deviceList(req, req.user) });
   });
 
-  app.post("/api/me/sessions/sign-out-all", requireJson, requireUser, (req, res) => {
-    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(req.user.id);
+  app.post("/api/me/sessions/sign-out-all", requireJson, requireUser, async (req, res) => {
+    await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(req.user.id);
     res.setHeader("Set-Cookie", clearSessionCookie(config.cookieSecure));
-    audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "account.signed_out_all", subjectType: "user", subjectId: req.user.id, detail: {} });
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "account.signed_out_all", subjectType: "user", subjectId: req.user.id, detail: {} });
     res.json({ ok: true, message: "Signed out of every device." });
   });
 
-  app.patch("/api/me/preferences", requireJson, requireUser, (req, res) => {
+  app.patch("/api/me/preferences", requireJson, requireUser, async (req, res) => {
     const body = req.body || {};
     const calYear = Number(body.calYear);
     const calMonth = Number(body.calMonth);
@@ -394,7 +413,7 @@ export async function createApp(config) {
     if (body.noteDay && !noteDay) return sendError(res, 400, "Choose a real day.");
     const buildingId = String(body.buildingId || "").trim();
     if (buildingId) {
-      const owned = db.prepare(`SELECT buildings.id FROM buildings
+      const owned = await db.prepare(`SELECT buildings.id FROM buildings
         JOIN building_assignments ON building_assignments.building_id = buildings.id
         WHERE buildings.id = ? AND buildings.organisation_id = ? AND building_assignments.user_id = ?`)
         .get(buildingId, req.user.organisation_id, req.user.id);
@@ -407,7 +426,7 @@ export async function createApp(config) {
       assistantName: kept.assistantName || "",
       assistantTone: kept.assistantTone || ""
     };
-    db.prepare("UPDATE users SET preferences = ? WHERE id = ?").run(JSON.stringify(preferences), req.user.id);
+    await db.prepare("UPDATE users SET preferences = ? WHERE id = ?").run(JSON.stringify(preferences), req.user.id);
     res.json({ preferences });
   });
 
@@ -431,11 +450,11 @@ export async function createApp(config) {
     if (abn && !abnOk(abn)) return sendError(res, 400, "That ABN does not pass the check digits. The register check is still to be connected.");
     if (payment && !["bank", "card"].includes(payment)) return sendError(res, 400, "Choose bank transfer or card.");
     const role = body.role && body.role !== user.role ? body.role : user.role;
-    db.prepare(`UPDATE users SET name = ?, mobile = ?, business_name = ?, abn = ?, payment_method = ?, consent = ?, role = ? WHERE id = ?`)
+    await db.prepare(`UPDATE users SET name = ?, mobile = ?, business_name = ?, abn = ?, payment_method = ?, consent = ?, role = ? WHERE id = ?`)
       .run(name, mobile, business, abn, payment, consent, role, user.id);
-    if (business) db.prepare("UPDATE organisations SET name = ? WHERE id = ?").run(business, user.organisation_id);
-    audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.profile_updated", subjectType: "user", subjectId: user.id, detail: { roleChanged: role !== user.role } });
-    res.json({ user: publicUser(userById(user.id)), banner: bannerFor(userById(user.id), config.demoMode) });
+    if (business) await db.prepare("UPDATE organisations SET name = ? WHERE id = ?").run(business, user.organisation_id);
+    await audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.profile_updated", subjectType: "user", subjectId: user.id, detail: { roleChanged: role !== user.role } });
+    res.json({ user: publicUser(await userById(user.id)), banner: bannerFor(await userById(user.id), config.demoMode) });
   });
 
   app.post("/api/change-password", requireJson, requireUser, async (req, res) => {
@@ -445,14 +464,14 @@ export async function createApp(config) {
     const problem = passwordProblem(req.body?.password, user.email);
     if (problem) return sendError(res, 400, problem);
     if (req.body?.password !== req.body?.confirm) return sendError(res, 400, "The two passwords do not match.");
-    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(await hashPassword(req.body.password), user.id);
-    audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.password_changed", subjectType: "user", subjectId: user.id, detail: {} });
+    await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(await hashPassword(req.body.password), user.id);
+    await audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.password_changed", subjectType: "user", subjectId: user.id, detail: {} });
     res.json({ ok: true, message: "Password changed. The old password no longer works for a new sign-in. Other devices stay signed in until they sign out." });
   });
 
-  app.get("/api/me/export", requireUser, (req, res) => {
-    const notes = db.prepare("SELECT id, body, author_name, notice_on, created_at FROM notes WHERE organisation_id = ? ORDER BY created_at").all(req.user.organisation_id);
-    const privacy = db.prepare("SELECT id, kind, detail, status, created_at FROM privacy_requests WHERE user_id = ?").all(req.user.id);
+  app.get("/api/me/export", requireUser, async (req, res) => {
+    const notes = await db.prepare("SELECT id, body, author_name, notice_on, created_at FROM notes WHERE organisation_id = ? ORDER BY created_at").all(req.user.organisation_id);
+    const privacy = await db.prepare("SELECT id, kind, detail, status, created_at FROM privacy_requests WHERE user_id = ?").all(req.user.id);
     res.json({
       exportedAt: new Date().toISOString(),
       profile: publicUser(req.user),
@@ -462,14 +481,14 @@ export async function createApp(config) {
     });
   });
 
-  app.post("/api/privacy-requests", requireJson, requireUser, (req, res) => {
+  app.post("/api/privacy-requests", requireJson, requireUser, async (req, res) => {
     const kind = String(req.body?.kind || "");
     if (!["copy", "correct", "delete", "other"].includes(kind)) return sendError(res, 400, "Choose what the request is for.");
     const id = newId();
     const now = new Date().toISOString();
-    db.prepare("INSERT INTO privacy_requests (id, user_id, kind, detail, status, created_at) VALUES (?, ?, ?, ?, 'Received', ?)")
+    await db.prepare("INSERT INTO privacy_requests (id, user_id, kind, detail, status, created_at) VALUES (?, ?, ?, ?, 'Received', ?)")
       .run(id, req.user.id, kind, String(req.body?.detail || "").slice(0, 2000), now);
-    audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "privacy.requested", subjectType: "privacy_request", subjectId: id, detail: { kind } });
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "privacy.requested", subjectType: "privacy_request", subjectId: id, detail: { kind } });
     res.status(201).json({
       id,
       status: "Received",
@@ -477,13 +496,13 @@ export async function createApp(config) {
     });
   });
 
-  app.get("/api/notes", requireUser, (req, res) => {
+  app.get("/api/notes", requireUser, async (req, res) => {
     if (req.user.role === "contractor") return res.json({ notes: [] });
-    const rows = db.prepare("SELECT id, author_name, body, notice_on, created_at FROM notes WHERE organisation_id = ? ORDER BY created_at DESC").all(req.user.organisation_id);
+    const rows = await db.prepare("SELECT id, author_name, body, notice_on, created_at FROM notes WHERE organisation_id = ? ORDER BY created_at DESC").all(req.user.organisation_id);
     res.json({ notes: rows });
   });
 
-  app.post("/api/notes", requireJson, requireUser, (req, res) => {
+  app.post("/api/notes", requireJson, requireUser, async (req, res) => {
     if (req.user.role === "contractor") return sendError(res, 403, "Notices and comments are for the manager account.");
     const body = String(req.body?.text || "").trim();
     if (!body) return sendError(res, 400, "Write a short note first.");
@@ -493,14 +512,14 @@ export async function createApp(config) {
     const id = newId();
     const now = new Date().toISOString();
     const author = req.user.name;
-    db.prepare("INSERT INTO notes (id, organisation_id, author_id, author_name, body, notice_on, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    await db.prepare("INSERT INTO notes (id, organisation_id, author_id, author_name, body, notice_on, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(id, req.user.organisation_id, req.user.id, author, body, noticeOn, now);
-    audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "note.added", subjectType: "note", subjectId: id, detail: { noticeOn } });
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "note.added", subjectType: "note", subjectId: id, detail: { noticeOn } });
     res.status(201).json({ note: { id, author_name: author, body, notice_on: noticeOn, created_at: now } });
   });
 
   registerBuildingRoutes(app, { db, config, sendError, requireUser, requireJson });
-  ensureMoneySettings(db, config);
+  await ensureMoneySettings(db, config);
   registerJobRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMapPinRoutes(app, { db, requireUser });
@@ -511,19 +530,19 @@ export async function createApp(config) {
   registerPaymentRequestRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerDocumentRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerQrRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
-  registerChloeRoutes(app, { db, config, sendError, requireUser, requireJson });
+  await registerChloeRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerAssistantRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerOwnerOffice(app, { db, mail, sendError, requireUser, requireJson, sendToken });
   registerAdminRoutes(app, { db, mail, config, sendError, requireJson, sendToken, sessionUser });
-  mail.setRecorder((message) => {
-    db.prepare(`INSERT INTO mail_log (id, to_email, subject, body, status, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+  mail.setRecorder(async (message) => {
+    await db.prepare(`INSERT INTO mail_log (id, to_email, subject, body, status, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .run(newId(), message.to || "", message.subject || "", message.text || "", message.sent ? "sent" : "stored", message.error || "", message.at);
   });
 
-  app.get("/api/owner/settings", requireUser, (req, res) => {
+  app.get("/api/owner/settings", requireUser, async (req, res) => {
     if (req.user.role !== "platform_owner") return sendError(res, 403, "Only the platform owner can open these settings.");
-    audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.settings_viewed", subjectType: "owner", subjectId: req.user.id, detail: {} });
-    const settings = moneySettings(db, config);
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.settings_viewed", subjectType: "owner", subjectId: req.user.id, detail: {} });
+    const settings = await moneySettings(db, config);
     res.json({
       feePercent: settings.commissionPercent,
       gstOnFee: settings.gstOnFee,
@@ -547,9 +566,9 @@ export async function createApp(config) {
     });
   });
 
-  app.patch("/api/owner/settings", requireJson, requireUser, (req, res) => {
+  app.patch("/api/owner/settings", requireJson, requireUser, async (req, res) => {
     if (req.user.role !== "platform_owner") return sendError(res, 403, "Only the platform owner can change these settings.");
-    const current = moneySettings(db, config);
+    const current = await moneySettings(db, config);
     const commission = req.body?.commissionPercent == null ? current.commissionPercent : Number(req.body.commissionPercent);
     const urgent = req.body?.urgentFeeCents == null ? current.urgentFeeCents : Number(req.body.urgentFeeCents);
     const apartment = req.body?.apartmentFeeCents == null ? current.apartmentFeeCents : Number(req.body.apartmentFeeCents);
@@ -577,9 +596,16 @@ export async function createApp(config) {
     if (!Number.isInteger(minCoverCents) || minCoverCents < 0) return sendError(res, 400, "The cover minimum is a whole number of cents.");
     if (!Number.isInteger(maxPayDays) || maxPayDays < 1 || maxPayDays > 90) return sendError(res, 400, "The longest payment terms are a whole number of days from 1 to 90.");
     if (!Number.isInteger(reminderEveryDays) || reminderEveryDays < 1 || reminderEveryDays > 60) return sendError(res, 400, "The reminder gap is a whole number of days from 1 to 60.");
-    db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ? WHERE id = 'main'`)
+    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ? WHERE id = 'main'`)
       .run(commission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays);
-    res.json({ ...moneySettings(db, config), apartmentFeeCharged: false });
+    res.json({ ...await moneySettings(db, config), apartmentFeeCharged: false });
+  });
+
+  app.post("/api/cron/run", async (req, res) => {
+    const provided = cronToken(req);
+    if (!secretMatches(provided, config.cronSecret)) return sendError(res, 401, "The cron request was not accepted.");
+    const result = await catchUpMaintenance(db, mail, config);
+    res.json({ ok: true, days: result.days, runs: result.results.length });
   });
 
   app.use("/api", (req, res) => {
@@ -591,9 +617,20 @@ export async function createApp(config) {
     res.sendFile(path.join(publicDir, "admin", "index.html"));
   });
   app.use(express.static(publicDir, { index: "index.html", etag: false }));
-  app.get("*", (req, res, next) => {
-    if (req.path.startsWith("/api/")) return next();
+  app.get("*", (req, res) => {
+    if (req.path === "/api" || req.path.startsWith("/api/")) return sendError(res, 404, "That page is not available.");
+    if (path.extname(req.path)) {
+      res.status(404).type("text/plain").send("Not found");
+      return;
+    }
     res.sendFile(path.join(publicDir, "index.html"));
+  });
+  app.use((err, req, res, next) => {
+    if (err && (err.type === "entity.too.large" || err.status === 413)) {
+      res.status(413).json({ error: "That upload is too large." });
+      return;
+    }
+    next(err);
   });
 
   await ensureOwner(db, config);
@@ -644,15 +681,36 @@ function bannerFor(user, demoMode) {
   return demo + `Signed in as ${user.name}, ${publicUser(user).roleLabel}. ${place} and jobs are stored for your organisation only.` + pay;
 }
 
+function clientIp(req) {
+  const ip = String(req.ip || "").trim();
+  return (ip || "local").slice(0, 64);
+}
+
+function cronToken(req) {
+  const header = String(req.get("authorization") || "");
+  if (header.toLowerCase().startsWith("bearer ")) return header.slice(7).trim();
+  return String(req.get("x-cron-secret") || "");
+}
+
+function secretMatches(given, expected) {
+  if (!given || !expected) return false;
+  const left = createHash("sha256").update(String(given)).digest();
+  const right = createHash("sha256").update(String(expected)).digest();
+  return timingSafeEqual(left, right);
+}
+
 async function ensureOwner(db, config) {
+  if (!config.demoMode && config.owner?.password === DEMO_OWNER.password) {
+    throw new Error(ownerSetupProblem(config));
+  }
   if (!config.owner.email || !config.owner.password) return;
-  if (db.prepare("SELECT id FROM users WHERE email = ?").get(config.owner.email)) return;
+  if (await db.prepare("SELECT id FROM users WHERE email = ?").get(config.owner.email)) return;
   const now = new Date().toISOString();
   const orgId = newId();
   const userId = newId();
   const passwordHash = await hashPassword(config.owner.password);
-  db.prepare("INSERT INTO organisations (id, name, world, created_at) VALUES (?, ?, 'platform', ?)").run(orgId, "Platform", now);
-  db.prepare(`INSERT INTO users (id, organisation_id, email, password_hash, role, name, mobile, business_name, abn, payment_method, consent, email_verified_at, created_at)
+  await db.prepare("INSERT INTO organisations (id, name, world, created_at) VALUES (?, ?, 'platform', ?)").run(orgId, "Platform", now);
+  await db.prepare(`INSERT INTO users (id, organisation_id, email, password_hash, role, name, mobile, business_name, abn, payment_method, consent, email_verified_at, created_at)
     VALUES (?, ?, ?, ?, 'platform_owner', ?, '', 'Platform', '', '', 0, ?, ?)`).run(userId, orgId, config.owner.email, passwordHash, config.owner.name, now, now);
-  audit(db, { actorId: userId, organisationId: orgId, action: "account.owner_created", subjectType: "user", subjectId: userId, detail: {} });
+  await audit(db, { actorId: userId, organisationId: orgId, action: "account.owner_created", subjectType: "user", subjectId: userId, detail: {} });
 }

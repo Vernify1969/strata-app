@@ -9,11 +9,11 @@ import path from "node:path";
 
 test("a postcode is looked up once and then read from the cache", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "geo-"));
-  const db = openDatabase(path.join(dir, "geo.db"));
-  const first = locatePostcode(db, "3000");
+  const db = await openDatabase(path.join(dir, "geo.db"));
+  const first = await locatePostcode(db, "3000");
   assert.equal(first.cached, false);
   assert.ok(Math.abs(first.lat + 37.8136) < 0.02);
-  const second = locatePostcode(db, "3000");
+  const second = await locatePostcode(db, "3000");
   assert.equal(second.cached, true);
   assert.equal(second.lat, first.lat);
   const address = await locateAddress(db, {
