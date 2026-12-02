@@ -10,7 +10,10 @@ test("the server serves the existing front end and the account script", async ()
     assert.equal(page.status, 200);
     assert.match(html, /Plus Jakarta Sans/);
     assert.match(html, /New request/);
-    assert.match(html, /Notices and comments/);
+    assert.match(html, /Notices and updates/);
+    assert.match(html, /Finish your profile/);
+    assert.match(html, /diary-pinned/);
+    assert.doesNotMatch(html, /<div class="dash">/);
     assert.match(html, /src="\/wire\.js"/);
     assert.match(html, /class="tab sign-out-tab" type="button" data-act="sign-out"/);
     assert.match(html, /tab-label">Sign out</);

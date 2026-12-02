@@ -337,6 +337,15 @@ button.notice {
 .diary-item { border-top: 1px solid var(--line); padding-top: 10px; }
 .diary-item p { margin: 4px 0 0; }
 .diary-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+.diary-pinned { display: flex; flex-direction: column; gap: 10px; margin-bottom: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.notice.diary-pin {
+  display: flex; flex-direction: row; align-items: center; gap: 14px;
+  width: 100%; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--brand) 8%, transparent);
+}
+.diary-pin strong, .diary-pin .small { display: block; }
+.diary-pin .pill { margin-left: auto; flex: none; }
 @media (min-width: 1280px) {
   .home-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
   .diary { scroll-margin-top: 88px; }
@@ -1730,10 +1739,15 @@ const PHOTOS = {
     const headerSignOut = state.account ? '<button class="btn btn-secondary header-sign-out" type="button" data-act="sign-out">Sign out</button>' : "";
     const rail = onAuth ? "" : '<aside class="rail">' + brandMark() + tabsHtml("rail") + menuSignOut + "</aside>";
     const nav = onAuth ? "" : '<nav class="tabbar" aria-label="Sections">' + tabsHtml("bar") + askTab + "</nav>";
+    const stage = screenHtml();
+    const managerNotices = state.role === "manager" && !onAuth && !detail;
+    const mainStage = managerNotices
+      ? '<div class="home-layout"><div class="home-primary">' + stage + "</div>" + diaryPanel() + "</div>"
+      : stage;
     return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
       rail +
       '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + askBtn + themeBtn + headerSignOut + emergencyBtn + "</div></header>" + sample +
-      '<main class="main" id="main"><div class="stage"><div class="skel" aria-hidden="true"><span></span><span></span><span></span></div>' + screenHtml() + "</div></main></div>" +
+      '<main class="main" id="main"><div class="stage"><div class="skel" aria-hidden="true"><span></span><span></span><span></span></div>' + mainStage + "</div></main></div>" +
       drawer + "</div>" +
       nav;
   }
@@ -1886,12 +1900,15 @@ const PHOTOS = {
   function noticeProfile() {
     const missing = profileMissing();
     if (!missing.length) return "";
-    return '<button class="notice notice-warn dash-card" type="button" data-act="tab" data-screen="profile"><span class="dash-badge">' + icon("user") + '</span><span><strong>Set up your profile to create jobs</strong><span class="small">Still to do: ' + esc(missing.join(", ")) + ".</span></span></button>";
+    return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="profile"><span class="dash-badge">' + icon("user") + '</span><span><strong>Finish your profile</strong><span class="small">Still to do: ' + esc(missing.join(", ")) + ".</span></span><span class="pill pill-muted">Pinned</span></button>";
   }
   function noticeNeeds(count, screen) {
     if (!count) return "";
     const word = count === 1 ? "job needs" : "jobs need";
-    return '<button class="notice notice-warn dash-card" type="button" data-act="tab" data-screen="' + screen + '"><span class="dash-badge">' + icon("clipboard") + "</span><span><strong>" + count + " " + word + ' you</strong><span class="small">Tap to open them.</span></span></button>';
+    return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="' + screen + '"><span class="dash-badge">' + icon("clipboard") + "</span><span><strong>" + count + " " + word + ' you</strong><span class="small">Tap to open them.</span></span></button>';
+  }
+  function diaryPinnedNotices() {
+    return noticeProfile() + noticeReports() + noticeNeeds(needsManagerCount(), "jobs");
   }
 
   function ownJobs() { return state.jobs.filter(j => j.owned); }
@@ -1933,17 +1950,16 @@ const PHOTOS = {
       (state.manager.role === "property" ? "" : '<button class="btn btn-secondary" type="button" data-act="open-reports">Resident reports</button>') +
       '<button class="btn btn-secondary" type="button" data-act="open-pack">Maintenance reports</button>' +
       stats +
-      '<div class="dash">' + noticeProfile() + noticeReports() + "</div>" +
       '<div class="trade-grid">' + tiles + "</div>" +
       '<h2>More services</h2><div class="more-row">' + more + "</div></div>";
-    return '<div class="home-layout">' + primary + diaryPanel() + "</div>";
+    return primary;
   }
   function noticeReports() {
     const due = state.reportDue || {};
     const count = (due.committee || []).length + (due.statements || []).length;
     if (!count) return "";
     const word = count === 1 ? "report is" : "reports are";
-    return '<button class="notice notice-warn dash-card" type="button" data-act="open-pack"><span class="dash-badge">' + icon("clipboard") + "</span><span><strong>" + count + " " + word + ' ready</strong><span class="small">Open maintenance reports for ' + esc(due.month || "last month") + ".</span></span></button>";
+    return '<button class="notice notice-warn diary-pin" type="button" data-act="open-pack"><span class="dash-badge">' + icon("clipboard") + "</span><span><strong>" + count + " " + word + ' ready</strong><span class="small">Open maintenance reports for ' + esc(due.month || "last month") + ".</span></span></button>";
   }
   function packScreen() {
     const kind = state.packKind || "monthly";
@@ -2024,7 +2040,9 @@ const PHOTOS = {
     const list = items.map(note =>
       '<article class="diary-item"><p class="small diary-meta"><strong>' + esc(note.author) + "</strong><span>" + esc(fmtStamp(note.at)) + "</span>" + (note.sample ? '<span class="pill pill-muted">Sample</span>' : "") + "</p><p>" + esc(note.text) + "</p></article>"
     ).join("") || '<p class="muted">Nothing on ' + esc(diaryDateLabel(selected)) + ".</p>";
-    return '<aside class="diary" aria-labelledby="diary-title"><div class="card diary-card"><div class="between"><h2 id="diary-title">Notices and comments</h2>' + (state.account ? "" : '<span class="pill pill-muted">Sample</span>') + "</div>" +
+    const pinned = diaryPinnedNotices();
+    return '<aside class="diary" aria-labelledby="diary-title"><div class="card diary-card"><div class="between"><h2 id="diary-title">Notices and updates</h2>' + (state.account ? "" : '<span class="pill pill-muted">Sample</span>') + "</div>" +
+      (pinned ? '<div class="diary-pinned" aria-label="Pinned notices">' + pinned + "</div>" : "") +
       '<p class="small muted">' + (state.account ? "The name is taken from the signed-in account. It is not typed, and another organisation cannot see these notes." : "Handover notes for managers who share this profile. Sample entries are fictional.") + "</p>" +
       '<div class="row"><button class="btn btn-secondary" type="button" data-act="note-today">Today</button><span class="small">' + esc(diaryDateLabel(selected)) + "</span></div>" +
       renderMonth({ year: state.noteCal.year, month: state.noteCal.month, selected: selected, dots: dots, pick: "note-day", nav: "note-nav", mark: "has a notice", disable: () => "" }) +
@@ -2301,7 +2319,7 @@ const PHOTOS = {
       ["done", "Done"]
     ];
     const query = String(state.jobQuery || "").trim().toLowerCase();
-    let body = '<div class="stack"><h1>Jobs</h1>' + noticeNeeds(needsManagerCount(), "jobs") +
+    let body = '<div class="stack"><h1>Jobs</h1>' +
       '<label class="field" for="job-q">Search your jobs<input id="job-q" type="search" data-field="jobQuery" value="' + esc(state.jobQuery || "") + '" placeholder="Title, building, trade or place"></label>';
     const owned = state.jobs.filter(job => {
       if (!query) return true;
