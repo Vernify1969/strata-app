@@ -27,7 +27,10 @@ test("the server serves the existing front end and the account script", async ()
     assert.match(html, /<h2>Contractor<\/h2>/);
     assert.match(html, /Owners Corporation manager/);
     assert.match(html, /Property manager/);
-    assert.match(html, /TaskSpeck Strata does not hold the money/);
+    assert.match(html, /src="\/branding\.js"/);
+    assert.match(html, /function appName\(\)/);
+    const pageRes = await fetch(server.base + "/branding.js");
+    assert.match(await pageRes.text(), /TaskSpeck Strata/);
     const wire = await fetch(server.base + "/wire.js");
     assert.equal(wire.status, 200);
     assert.match(await wire.text(), /\/api\/register/);

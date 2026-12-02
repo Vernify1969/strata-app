@@ -3,6 +3,7 @@ import { chaseOverdueRequests } from "./payment-requests.js";
 import { chaseMissingInvoices, sendScheduledReports } from "./reports-pack.js";
 import { applyTemplate } from "./mail.js";
 import { captureExpiringHolds, moneySettings, releaseJobPayments } from "./payments.js";
+import { APP_NAME } from "./branding.js";
 
 function todayIn(timeZone, now) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -16,7 +17,7 @@ export async function releaseExpiredReviews(db, config, now = new Date()) {
     await releaseJobPayments(db, config, job);
     await db.prepare("UPDATE jobs SET stage = 'released' WHERE id = ?").run(job.id);
     await db.prepare("INSERT INTO job_events (job_id, at, actor_name, body) VALUES (?, ?, ?, ?)").run(
-      job.id, now.toISOString(), "TaskSpeck Strata",
+      job.id, now.toISOString(), APP_NAME,
       "The review window ended with no manager action, so the held payment was released."
     );
     released += 1;
@@ -54,7 +55,7 @@ export async function watchDeposits(db, mail, config, now = new Date()) {
       await db.prepare(`UPDATE jobs SET stage = 'open', approved_cents = NULL, awarded_quote_id = NULL, contractor_user_id = NULL,
         needs_prepay = 0, pay_after = 1, deposit_due_at = '', deposit_reminded_at = '' WHERE id = ?`).run(job.id);
       await db.prepare("INSERT INTO job_events (job_id, at, actor_name, body) VALUES (?, ?, ?, ?)").run(
-        job.id, now.toISOString(), "TaskSpeck Strata", "The deposit was not paid in time. The approval has lapsed. No fee was charged."
+        job.id, now.toISOString(), APP_NAME, "The deposit was not paid in time. The approval has lapsed. No fee was charged."
       );
       if (contractor?.email) {
         const note = await applyTemplate(db, "deposit-lapsed", "The approval has lapsed", `The manager did not pay the deposit for "${job.title}" in time. You are free. No fee was charged and no money moved.`, { title: job.title });

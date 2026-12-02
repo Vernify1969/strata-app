@@ -14,7 +14,7 @@ export async function startApp(overrides = {}) {
     outboxPath: path.join(dir, "outbox.jsonl"),
     devMailbox: true,
     cookieSecure: false,
-    smtp: { host: "", port: 587, user: "", password: "", from: "TaskSpeck Strata <notices@example.com>" },
+    smtp: { host: "", port: 587, user: "", password: "", from: (await import("../src/branding.js")).defaultSmtpFrom() },
     owner: { email: "", password: "", name: "" },
     stripeSecretKey: "",
     stripePublishableKey: "",

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>TaskSpeck Strata</title>
+<title></title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E5A4B'/%3E%3Cpath d='M7 25V14.2L16 7l9 7.2V25' fill='none' stroke='%23F6E7C1' stroke-width='1.7' stroke-linejoin='round'/%3E%3Cpath d='M13 25v-6h6v6' fill='none' stroke='%23F6E7C1' stroke-width='1.7'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
@@ -783,6 +783,7 @@ button.stat { cursor: pointer; }
 <div id="app"></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="/branding.js"></script>
 <script src="/wire.js"></script>
 <script>
 (function () {
@@ -950,6 +951,23 @@ const PHOTOS = {
     noticeJobFocus: "",
     inAppNotifications: []
   };
+
+  function appName() {
+    const b = window.__STRATA_BRANDING || state.branding || {};
+    return b.appName || "";
+  }
+  function appSubtitle() {
+    const b = window.__STRATA_BRANDING || state.branding || {};
+    return b.appSubtitle || "";
+  }
+  function browserPageTitle() {
+    const detail = state.title && String(state.title).trim();
+    const section = (tabDefs().find(t => t[0] === state.screen) || ["", ""])[1];
+    const auth = ["welcome", "signin", "register", "checkmail", "forgot", "reset", "terms"].indexOf(state.screen) !== -1;
+    const part = detail || (auth ? "" : section);
+    if (!part) return appName();
+    return part + " · " + appName();
+  }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1450,6 +1468,7 @@ const PHOTOS = {
       if (a && a.dataset && a.dataset.field) lastFocus = { field: a.dataset.field, start: a.selectionStart, end: a.selectionEnd };
     } else lastFocus = null;
     applyTheme();
+    document.title = browserPageTitle();
     document.getElementById("app").innerHTML = shell();
     if (opts.keepScroll) window.scrollTo(0, y);
     else window.scrollTo(0, 0);
@@ -1693,7 +1712,7 @@ const PHOTOS = {
     return '<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M6.5 26V14.2L16 6.5l9.5 7.7V26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13 26v-6.2h6V26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M11.5 16.2h2.2M18.3 16.2H20.5M11.5 19.4h2.2M18.3 19.4H20.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
   }
   function brandMark() {
-    return '<div class="brand"><span class="mark" aria-hidden="true">' + logoSvg() + "</span><span>TaskSpeck Strata</span></div>";
+    return '<div class="brand"><span class="mark" aria-hidden="true">' + logoSvg() + "</span><span>" + esc(appName()) + "</span></div>";
   }
   function avatar(c) {
     const parts = String(c.name || "").split(" ").filter(Boolean);
@@ -1740,7 +1759,7 @@ const PHOTOS = {
     } else if (state.account) {
       bar = brandMark() + '<p class="signed-as"><span class="signed-label">Signed in as </span>' + esc(state.account.name) + '</p><span class="pill pill-muted role-pill">' + esc(state.account.roleLabel) + '</span><div class="spacer"></div>';
     } else {
-      bar = brandMark() + '<div class="section-label">' + esc(section || "TaskSpeck Strata") + '</div><div class="spacer"></div><div class="roles" role="group" aria-label="Choose who you are"><button type="button" data-act="role" data-role="manager" aria-pressed="' + (state.role === "manager" ? "true" : "false") + '">Manager</button><button type="button" data-act="role" data-role="contractor" aria-pressed="' + (state.role === "contractor" ? "true" : "false") + '">Contractor</button></div>';
+      bar = brandMark() + '<div class="section-label">' + esc(section || appName()) + '</div><div class="spacer"></div><div class="roles" role="group" aria-label="Choose who you are"><button type="button" data-act="role" data-role="manager" aria-pressed="' + (state.role === "manager" ? "true" : "false") + '">Manager</button><button type="button" data-act="role" data-role="contractor" aria-pressed="' + (state.role === "contractor" ? "true" : "false") + '">Contractor</button></div>';
     }
     const themeBtn = '<button class="icon-btn" type="button" data-act="theme" aria-label="Look ' + themeLabel + '. Activate to try the next look.">' + themeIcon + '<span class="theme-label">' + themeLabel + "</span></button>";
     const askBtn = onAuth ? "" : '<button class="btn btn-secondary ask-chloe" type="button" data-act="chloe-open">Ask ' + esc(askName) + "</button>";
@@ -1777,7 +1796,7 @@ const PHOTOS = {
     const kindBtn = (id, label) => '<button class="chip" type="button" data-act="auth-kind" data-kind="' + id + '" aria-pressed="' + (a.kind === id ? "true" : "false") + '">' + label + "</button>";
     const roleBtn = (id, label) => '<button class="chip" type="button" data-act="auth-role" data-role="' + id + '" aria-pressed="' + (a.role === id ? "true" : "false") + '">' + label + "</button>";
     if (state.screen === "welcome") {
-      return '<div class="welcome-layout"><section class="hero"><p class="eyebrow">TaskSpeck Strata</p><h1>Maintenance quotes for buildings and properties</h1><p>Managers post the work. Licensed contractors nearby make an offer. Stripe holds any money. TaskSpeck Strata does not.</p></section><div class="stack">' +
+      return '<div class="welcome-layout"><section class="hero"><p class="eyebrow">' + esc(appSubtitle()) + '</p><h1>Maintenance quotes for buildings and properties</h1><p>Managers post the work. Licensed contractors nearby make an offer. Stripe holds any money. ' + appName() + ' does not.</p></section><div class="stack">' +
         '<div class="card stack"><p><strong>Try a look</strong></p><p class="small">A temporary preview. The owner saves the look for everyone in settings.</p><div class="row">' +
         '<button class="chip" type="button" data-act="try-look" data-look="grove" aria-pressed="' + (lookId() === "grove" ? "true" : "false") + '">Grove</button>' +
         '<button class="chip" type="button" data-act="try-look" data-look="harbour" aria-pressed="' + (lookId() === "harbour" ? "true" : "false") + '">Harbour</button>' +
@@ -1789,8 +1808,8 @@ const PHOTOS = {
     }
     if (state.screen === "terms") {
       return '<div class="stack auth-panel"><div class="card stack"><h1>Terms and privacy summary</h1><p class="demo">Draft for a solicitor to review</p>' +
-        "<p>TaskSpeck Strata is a tool. It is not the contractor's employer. The contract is between the manager or owners corporation and the contractor.</p>" +
-        "<p>Stripe holds and moves money. TaskSpeck Strata does not hold it, does not judge the quality of the work, and does not decide disputes.</p>" +
+        "<p>" + appName() + " is a tool. It is not the contractor's employer. The contract is between the manager or owners corporation and the contractor.</p>" +
+        "<p>Stripe holds and moves money. " + appName() + " does not hold it, does not judge the quality of the work, and does not decide disputes.</p>" +
         "<p>You agree to pay approved payment requests through Stripe within the agreed terms. Managers pay no platform fee. The contractor fee is 15% of each payment, with GST on that fee switched off until the platform is registered.</p>" +
         "<p>We collect the account details you type, and, on a public maintenance report, the description, photographs and contact details you choose to give. Reporter details are not passed to a contractor.</p>" +
         '<button class="btn btn-secondary" type="button" data-act="auth-goto" data-screen="register">Back</button></div></div>';
@@ -2008,7 +2027,7 @@ const PHOTOS = {
         kind: "inApp",
         jobId: "",
         at: Date.parse(row.created_at) || Date.now(),
-        author: "TaskSpeck Strata",
+        author: appName(),
         text: row.body,
         urgent: /urgent|emergency|expir/i.test(String(row.body || "")),
         read: !!row.read_at
@@ -2264,8 +2283,8 @@ const PHOTOS = {
       field("Billing email", "email", "manager.email", m.email) +
       field("Phone for the site", "tel", "manager.phone", m.phone) +
       '<span class="field">How you pay</span><div class="row" role="group" aria-label="How you pay">' + payBtn("bank", "Bank transfer") + payBtn("card", "Card") + "</div>" +
-      '<label class="check"><input type="checkbox" data-field="manager.consent"' + (m.consent ? " checked" : "") + '> <span>I consent to pay approved payment requests through Stripe within the agreed terms. TaskSpeck Strata does not hold the money.</span></label>' +
-      '<p class="small muted">Chargebacks are charged to the OC or manager under the terms, and the manager pays no TaskSpeck Strata fee.</p></div>' +
+      '<label class="check"><input type="checkbox" data-field="manager.consent"' + (m.consent ? " checked" : "") + '> <span>I consent to pay approved payment requests through Stripe within the agreed terms. ' + appName() + ' does not hold the money.</span></label>' +
+      '<p class="small muted">Chargebacks are charged to the OC or manager under the terms, and the manager pays no ' + appName() + ' fee.</p></div>' +
       '<p class="small muted">You have ' + state.buildings.length + (state.buildings.length === 1 ? " building" : " buildings") + " saved.</p>" +
       '<div class="card stack"><h2>My account</h2><p class="small">' + esc(state.account ? state.account.email : m.email) + " · " + esc(state.account ? state.account.roleLabel : "Not signed in") + "</p>" +
       '<button class="btn btn-secondary" type="button" data-act="open-password">Change password</button>' +
@@ -2306,7 +2325,7 @@ const PHOTOS = {
       '<label class="check"><input type="checkbox" data-field="owner.gstOnFee"' + (o.gstOnFee ? " checked" : "") + "> <span>Add GST on the fee</span></label>" +
       '<p class="small">The fee stays at ' + esc(String(o.feePercent)) + "% until this is on. When it is on, the fee is that percentage plus 10% of the fee" + (o.gstOnFee ? " (now " + feePhrase() + ")" : " (15% would become 16.5%)") + ".</p>" +
       '<p class="small">On a ' + moneyShort(example) + " job the fee is " + money(fee) + ", the contractor receives " + money(receives(example)) + ", and the manager pays " + moneyShort(example) + ".</p>" +
-      "<p class=\"small muted\">Stripe holds and moves the money. TaskSpeck Strata does not hold it. The fee is taken from the contractor only. Managers pay no fee.</p></div>" +
+      '<p class="small muted">Stripe holds and moves the money. ' + appName() + ' does not hold it. The fee is taken from the contractor only. Managers pay no fee.</p></div>' +
       '<div class="card stack"><h2>Look</h2><p>Save one look for everyone. The welcome page can preview a look without saving it.</p><div class="row">' +
       LOOKS.map(item => '<button class="chip" type="button" data-act="save-look" data-look="' + item[0] + '" aria-pressed="' + (lookId() === item[0] ? "true" : "false") + '">' + esc(item[1]) + "</button>").join("") +
       "</div></div></div>";
@@ -2968,7 +2987,7 @@ const PHOTOS = {
       "<p>Approval limit: " + money(q.price) + " of " + moneyShort(p.limit) + (q.price > p.limit ? " · Needs committee approval" : " · Inside the limit") + "</p>" +
       "<p>Included:</p><ul class=\"clean\">" + q.scope.map(s => "<li>" + esc(s) + "</li>").join("") + "</ul>" +
       '<p class="summary-card">You pay the approved quote. No hidden fees. Your money is held until the job is done.</p>' +
-      '<label class="check"><input type="checkbox" data-field="approve.consent"' + (state.approveConsent ? " checked" : "") + "> <span>I agree to pay this through Stripe. Stripe holds the money. TaskSpeck Strata does not.</span></label>" +
+      '<label class="check"><input type="checkbox" data-field="approve.consent"' + (state.approveConsent ? " checked" : "") + '> <span>I agree to pay this through Stripe. Stripe holds the money. ' + appName() + ' does not.</span></label>' +
       (over ? '<p role="alert">Needs committee approval before you can continue.</p>' : "") +
       '<button class="btn btn-primary" type="button" data-act="approve-continue" data-id="' + q.id + '"' + ((!state.approveConsent || over) ? " disabled" : "") + ">Approve and continue to payment</button></div>";
   }
@@ -3006,7 +3025,7 @@ const PHOTOS = {
   }
   function releasedManager(job) {
     const q = quoteById(job.awardedQuoteId);
-    return '<div class="card stack"><h2>Money released</h2><p>' + money(q ? q.price : 0) + ' has been released.</p><p>If you are still not happy, take it up with the contractor directly. TaskSpeck Strata does not decide disputes.</p>' +
+    return '<div class="card stack"><h2>Money released</h2><p>' + money(q ? q.price : 0) + ' has been released.</p><p>If you are still not happy, take it up with the contractor directly. ' + appName() + ' does not decide disputes.</p>' +
       '<button class="btn btn-secondary" type="button" data-act="export" data-id="' + job.id + '">Export evidence record <span class="demo">Demo</span></button>' +
       '<button class="btn btn-primary" type="button" data-act="open-evidence" data-id="' + job.id + '">View evidence record</button></div>';
   }
@@ -3216,7 +3235,7 @@ const PHOTOS = {
     const ask = who === "contractor" ? '<h3>Ask for extra work</h3><label class="field">Amount<input type="number" data-field="variationAmount" value="' + esc(state.variationAmount || "") + '"></label><label class="field">What is the extra work<input data-field="variationReason" value="' + esc(state.variationReason || "") + '"></label><button class="btn btn-secondary" type="button" data-act="request-variation" data-id="' + job.id + '">Request extra work</button>' +
       '<h3>Upload the invoice</h3><label class="field">Invoice number<input data-field="invoiceNumber" value="' + esc(state.invoiceNumber || "") + '"></label><label class="field">Amount<input type="number" data-field="invoiceAmount" value="' + esc(state.invoiceAmount || "") + '"></label><label class="btn btn-secondary">Choose the invoice file<input class="sr" type="file" accept="image/*,application/pdf" data-invoice="' + job.id + '"></label>' : "";
     const ret = who === "manager" && job.invoice && (job.invoice.status === "received" || job.invoice.status === "held") ? '<label class="field">Why it needs correcting<input data-field="invoiceNote" value="' + esc(state.invoiceNote || "") + '"></label><button class="btn btn-secondary" type="button" data-act="return-invoice" data-id="' + job.invoice.id + '" data-job="' + job.id + '">Send the invoice back</button>' : "";
-    const fee = who === "contractor" ? '<a class="btn btn-secondary" href="' + base + 'fee">View the TaskSpeck fee invoice</a>' : "";
+    const fee = who === "contractor" ? '<a class="btn btn-secondary" href="' + base + 'fee">View the ' + esc(appName()) + ' fee invoice</a>' : "";
     return '<div class="card stack"><h2>Job documents</h2><p>Work order ' + esc(job.workOrder) + '</p><a class="btn btn-secondary" href="' + base + 'work-order">View work order</a><a class="btn btn-secondary" href="' + base + 'quote">View quote</a>' + variations + invoice + ret + ask + fee + '<p class="small">Print or save as PDF from the document page. The fee invoice goes to the contractor only, and GST is not added until the platform is registered.</p></div>';
   }
   function paymentsCard(job) {
@@ -3240,15 +3259,15 @@ const PHOTOS = {
   function helpScreen() {
     const questions = [
       ["How do I send a request?", "On Home, tap a service, say where the problem is, add photos, choose when, then send. Contractors in the area can see it straight away."],
-      ["What does it cost?", "Managers pay nothing. Contractors pay a 15% fee on each job, taken from their payment. Stripe holds the money. TaskSpeck Strata never holds it."],
-      ["What if the work is not right?", "You have 72 hours to accept the work or challenge it with photos. If the 72 hours end on a weekend or public holiday, the review stays open until 5 pm on the next working day. TaskSpeck Strata keeps the evidence but does not decide who is right."],
+      ["What does it cost?", "Managers pay nothing. Contractors pay a 15% fee on each job, taken from their payment. Stripe holds the money. " + appName() + " never holds it."],
+      ["What if the work is not right?", "You have 72 hours to accept the work or challenge it with photos. If the 72 hours end on a weekend or public holiday, the review stays open until 5 pm on the next working day. " + appName() + " keeps the evidence but does not decide who is right."],
       ["Can I change a request?", "Yes, until the first quote arrives. After that, cancel it and send a new one, or ask the contractors a question in the messages."],
       ["What if no one quotes?", "The request shows the date quotes are wanted by. You can extend it by two days."],
       ["How do I stop being notified?", "Open Profile, then Notification settings. Urgent and emergency alerts always stay on, and always come by email."],
       ["How do I get or delete my data?", "Open Profile, then My data and privacy. You can download what the app holds about you, or send a privacy request to get a copy, correct it or delete it. Some records must be kept, such as tax records and the other person’s side of a job."]
     ];
     const email = (state.help && state.help.supportEmail) || "support@your-domain.example";
-    return '<div class="stack"><h1>Help and support</h1><div class="notice notice-bad"><strong>In an emergency call 000.</strong><p>TaskSpeck Strata is not an emergency service.</p></div>' +
+    return '<div class="stack"><h1>Help and support</h1><div class="notice notice-bad"><strong>In an emergency call 000.</strong><p>' + appName() + ' is not an emergency service.</p></div>' +
       '<div class="card stack"><h2>Contact us</h2><p>Email <strong>' + esc(email) + '</strong>. This address is a placeholder until the real support address exists. Please say which building or job you mean and what you were doing.</p></div><h2>Common questions</h2>' +
       questions.map(item => '<details class="card"><summary>' + esc(item[0]) + '</summary><p>' + esc(item[1]) + "</p></details>").join("") + "</div>";
   }
@@ -3439,7 +3458,7 @@ const PHOTOS = {
     const price = q ? q.price : 0;
     return '<div class="card stack"><h2>Paid</h2><p>Your payout is on its way to your bank account ending ' + esc(me().bankLast4) + ", less the " + feePhrase() + ' platform fee.</p>' +
       "<p>Quote " + money(price) + "<br>Platform fee (" + feePhrase() + ") " + money(feeFor(price)) + "<br><strong>You receive " + money(receives(price)) + " (" + keepPct() + "%)</strong></p>" +
-      '<p><span class="demo">Demo</span> The payout is simulated. TaskSpeck Strata never sees or stores the account number.</p></div>';
+      '<p><span class="demo">Demo</span> The payout is simulated. ' + appName() + ' never sees or stores the account number.</p></div>';
   }
 
   function myOffers() {
@@ -3483,7 +3502,7 @@ const PHOTOS = {
       field("Postcode you work from", "text", "me.postcode", c.basePostcode || "") +
       '<h2>Trades I offer</h2><div class="row">' + trades + "</div>" +
       '<button class="btn btn-ghost" type="button" data-act="sign-out">Sign out</button>' +
-      '<div class="card stack"><h2>Get paid</h2><span class="demo">Demo</span><p>Bank account ending ' + esc(c.bankLast4) + ".</p><p>TaskSpeck Strata never sees or stores the account number. A payment provider holds it.</p></div>" +
+      '<div class="card stack"><h2>Get paid</h2><span class="demo">Demo</span><p>Bank account ending ' + esc(c.bankLast4) + ".</p><p>" + appName() + " never sees or stores the account number. A payment provider holds it.</p></div>" +
       '<div class="card stack"><h2>Safety guide</h2><p>' + (c.guideDone ? "Done." : "Not done yet.") + '</p><button class="btn btn-secondary" type="button" data-act="open-guide">' + (c.guideDone ? "Read it again" : "Open the safety guide") + "</button></div>" +
       helpLinks() + "</div>";
   }
@@ -3522,7 +3541,7 @@ const PHOTOS = {
     const e = state.emergency || (state.emergency = { buildingId: state.buildings[0] ? state.buildings[0].id : "", kind: "", trade: "", where: "", danger: "", description: "", phone: state.manager.phone, photos: [] });
     const kinds = EMERGENCY_KINDS.map(k => '<button class="chip" type="button" data-act="em-kind" data-v="' + k.id + '" aria-pressed="' + (e.kind === k.id ? "true" : "false") + '">' + esc(k.label) + "</button>").join("");
     const trades = ALL_TRADES.map(t => '<button class="chip" type="button" data-act="em-trade" data-trade="' + t.id + '" aria-pressed="' + (e.trade === t.id ? "true" : "false") + '">' + esc(t.name) + "</button>").join("");
-    return '<div class="stack"><div class="notice notice-bad"><strong>If someone is in danger, call 000.</strong><p>TaskSpeck Strata is not an emergency service. Gas and lifts are not covered yet.</p><a class="btn btn-emergency" href="tel:000">Call 000</a></div>' +
+    return '<div class="stack"><div class="notice notice-bad"><strong>If someone is in danger, call 000.</strong><p>' + appName() + ' is not an emergency service. Gas and lifts are not covered yet.</p><a class="btn btn-emergency" href="tel:000">Call 000</a></div>' +
       '<div class="card stack"><label class="field">Building<select data-field="em.buildingId">' + state.buildings.map(b => '<option value="' + b.id + '"' + (b.id === e.buildingId ? " selected" : "") + ">" + esc(b.name) + "</option>").join("") + "</select></label>" +
       '<span class="field">What is wrong</span><div class="row">' + kinds + "</div>" +
       (e.kind === "other" ? '<span class="field">Trade</span><div class="row">' + trades + "</div>" : "") +
@@ -3537,8 +3556,8 @@ const PHOTOS = {
   function contractorEmergency() {
     const job = state.ctx.fromJob ? jobById(state.ctx.fromJob) : null;
     const onJob = job && job.awardedTo === state.meId;
-    return '<div class="stack"><div class="notice notice-bad"><strong>If someone is in danger, call 000.</strong><p>TaskSpeck Strata is not an emergency service.</p><a class="btn btn-emergency" href="tel:000">Call 000</a></div>' +
-      (onJob ? '<div class="card stack"><p>You are on ' + esc(job.title) + '.</p><button class="btn btn-emergency" type="button" data-act="alert-support" data-id="' + job.id + '">Alert the site contact and TaskSpeck Strata support</button><button class="btn btn-secondary" type="button" data-act="stop-unsafe" data-id="' + job.id + '">Stop work: this job is unsafe</button></div>' : '<p class="card">Open one of your active jobs first if you need to alert the site contact.</p>') +
+    return '<div class="stack"><div class="notice notice-bad"><strong>If someone is in danger, call 000.</strong><p>' + appName() + ' is not an emergency service.</p><a class="btn btn-emergency" href="tel:000">Call 000</a></div>' +
+      (onJob ? '<div class="card stack"><p>You are on ' + esc(job.title) + '.</p><button class="btn btn-emergency" type="button" data-act="alert-support" data-id="' + job.id + '">Alert the site contact and ' + appName() + ' support</button><button class="btn btn-secondary" type="button" data-act="stop-unsafe" data-id="' + job.id + '">Stop work: this job is unsafe</button></div>' : '<p class="card">Open one of your active jobs first if you need to alert the site contact.</p>') +
       "</div>";
   }
 
@@ -4005,8 +4024,8 @@ const PHOTOS = {
     if (act === "alert-support") return mutateJob(t.dataset.id, job => {
       job.contractorAlert = true;
       job.alertSeen = false;
-      log(job, "Contractor alerted the site contact and TaskSpeck Strata support.");
-      toast("The manager and TaskSpeck Strata support have been alerted (demo).");
+      log(job, "Contractor alerted the site contact and " + appName() + " support.");
+      toast("The manager and " + appName() + " support have been alerted (demo).");
     });
   }
 

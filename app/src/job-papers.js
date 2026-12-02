@@ -3,6 +3,7 @@ import { newId } from "./ids.js";
 import { moneySettings } from "./payments.js";
 import { feeOfCents } from "./rules.js";
 import { saveObject, readObject } from "./storage.js";
+import { APP_NAME } from "./branding.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 
@@ -202,7 +203,7 @@ async function workOrderPage(db, job) {
 <h2>To</h2><p>${esc(contractor?.name || "")}</p><h2>Site</h2><p>${esc(building.name)}<br>${esc(building.street_number)} ${esc(building.street)}, ${esc(building.suburb)}</p><p>${esc(job.area)}</p>
 <h2>The job</h2><p><strong>${esc(job.title)}</strong></p><p>${esc(job.instructions)}</p><ul>${scope}</ul>${extraLines}
 <p>Agreed price ${money(job.approved_cents)}</p><p>Quote ${esc(quote?.quote_number || "")}</p>
-<p class="muted">Send your tax invoice for this work order through TaskSpeck Strata. The amount should match the agreed price.</p>`);
+<p class="muted">Send your tax invoice for this work order through ${APP_NAME}. The amount should match the agreed price.</p>`);
 }
 
 async function quotePage(db, job) {
@@ -236,7 +237,7 @@ async function feePage(db, config, job) {
   const gstLine = settings.gstOnFee
     ? `<p>GST on the fee ${money(fee.gst)}. This is a tax invoice.</p>`
     : "<p>GST on the fee: not charged. The platform is not registered for GST, so this is not a tax invoice yet.</p>";
-  return page(number, `<p class="muted">TaskSpeck Strata</p><h1>${settings.gstOnFee ? "Tax invoice" : "Invoice"} ${esc(number)}</h1>
+  return page(number, `<p class="muted">${APP_NAME}</p><h1>${settings.gstOnFee ? "Tax invoice" : "Invoice"} ${esc(number)}</h1>
 <p>Platform fee on ${esc(job.work_order)}</p><p>${esc(job.title)}</p>
 <p>Agreed price ${money(job.approved_cents)}</p><p>Platform fee (${settings.commissionPercent}%) ${money(fee.fee)}</p>
 ${gstLine}

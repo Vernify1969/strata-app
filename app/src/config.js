@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { defaultSmtpFrom } from "./branding.js";
 
 function loadEnvFile(file) {
   if (!fs.existsSync(file)) return;
@@ -52,7 +53,7 @@ export function loadConfig(overrides = {}) {
       port: Number(process.env.SMTP_PORT || 587),
       user: process.env.SMTP_USER || "",
       password: process.env.SMTP_PASSWORD || "",
-      from: process.env.SMTP_FROM || "TaskSpeck Strata <notices@example.com>"
+      from: process.env.SMTP_FROM || defaultSmtpFrom()
     },
     owner: {
       email: (process.env.OWNER_EMAIL || "").trim().toLowerCase(),

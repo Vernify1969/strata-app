@@ -3,6 +3,7 @@ import { newId } from "./ids.js";
 import { moneySettings, releaseJobPayments, releasePrepaidOnArrival } from "./payments.js";
 import { feeOfCents } from "./rules.js";
 import { liveKeyProblem } from "./security-gate.js";
+import { APP_NAME } from "./branding.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 
@@ -41,7 +42,7 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
     await mail.send({
       to,
       subject: (again ? "Payment request sent again: " : "Payment request ") + row.number,
-      text: `Please pay ${money(row.amount_cents)} for ${job.title}. Payment request ${row.number}. Due ${row.due_on}. Pay only through the app. TaskSpeck Strata does not send bank details.`
+      text: `Please pay ${money(row.amount_cents)} for ${job.title}. Payment request ${row.number}. Due ${row.due_on}. Pay only through the app. ${APP_NAME} does not send bank details.`
     });
     await db.prepare("UPDATE payment_requests SET status = 'sent', payer_email = ?, sent_at = ?, failure_reason = '' WHERE id = ?").run(to, new Date().toISOString(), row.id);
     await addEvent(db, job.id, req.user.name, (again ? "Sent payment request again: " : "Sent payment request ") + row.number + ".");
@@ -145,7 +146,7 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
     const status = ["open", "won", "lost"].includes(req.body?.status) ? req.body.status : "";
     if (!status) return sendError(res, 400, "A dispute is open, won, or lost.");
     const reason = String(req.body?.reason || "").trim();
-    if (reason.length < 3) return sendError(res, 400, "Add a short reason. TaskSpeck does not decide who is right.");
+    if (reason.length < 3) return sendError(res, 400, `Add a short reason. ${APP_NAME} does not decide who is right.`);
     const pause = status !== "won";
     await db.prepare("UPDATE payments SET dispute_status = ?, payout_paused = ?, payout_pause_reason = ? WHERE id = ?").run(
       status, pause ? 1 : 0, pause ? reason : "", payment.id
@@ -189,7 +190,7 @@ export async function chaseOverdueRequests(db, mail, config, now = new Date()) {
     const first = Number(row.reminders || 0) === 0;
     const since = row.last_reminded_at ? wholeDays(row.last_reminded_at.slice(0, 10), today) : every;
     if (!first && since < every) continue;
-    const text = `Hello,\n\nThis is a polite reminder about payment request ${row.number} for "${job.title}". It was due on ${row.due_on}. The amount is ${money(row.amount_cents)}.\n\nPlease pay it in the app when you can. New jobs for the building can still be posted.\n\nTaskSpeck Strata`;
+    const text = `Hello,\n\nThis is a polite reminder about payment request ${row.number} for "${job.title}". It was due on ${row.due_on}. The amount is ${money(row.amount_cents)}.\n\nPlease pay it in the app when you can. New jobs for the building can still be posted.\n\n${APP_NAME}`;
     if (row.payer_email) {
       await mail.send({
         to: row.payer_email,

@@ -258,6 +258,7 @@
         const health = await fetch("/api/health");
         const info = await health.json();
         api.state.demo = !!info.demo;
+        api.state.branding = { appName: info.appName || "", appSubtitle: info.appSubtitle || "" };
       } catch (err) {
         api.state.demo = false;
       }
@@ -276,7 +277,10 @@
         api.state.notes = [];
         api.state.devices = [];
         const health = await call("GET", "/api/health");
-        if (health.ok && health.json.designTheme) api.state.look = health.json.designTheme;
+        if (health.ok) {
+          if (health.json.designTheme) api.state.look = health.json.designTheme;
+          api.state.branding = { appName: health.json.appName || "", appSubtitle: health.json.appSubtitle || "" };
+        }
         api.state.screen = location.pathname === "/reset" ? "reset" : (api.state.screen === "checkmail" ? "checkmail" : "welcome");
         api.render();
         return;

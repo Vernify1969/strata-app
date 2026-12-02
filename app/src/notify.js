@@ -1,5 +1,6 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
+import { APP_NAME } from "./branding.js";
 
 const MANAGER_EVENTS = [
   ["quote", "A quote arrives"],
@@ -22,8 +23,8 @@ const CONTRACTOR_EVENTS = [
 
 export const HELP_QUESTIONS = [
   ["How do I send a request?", "On Home, tap a service, say where the problem is, add photos, choose when, then send. Contractors in the area can see it straight away."],
-  ["What does it cost?", "Managers pay nothing. Contractors pay a 15% fee on each job, taken from their payment. Stripe holds the money. TaskSpeck Strata never holds it."],
-  ["What if the work is not right?", "You have 72 hours to accept the work or challenge it with photos. If the 72 hours end on a weekend or public holiday, the review stays open until 5 pm on the next working day. TaskSpeck Strata keeps the evidence but does not decide who is right."],
+  ["What does it cost?", `Managers pay nothing. Contractors pay a 15% fee on each job, taken from their payment. Stripe holds the money. ${APP_NAME} never holds it.`],
+  ["What if the work is not right?", `You have 72 hours to accept the work or challenge it with photos. If the 72 hours end on a weekend or public holiday, the review stays open until 5 pm on the next working day. ${APP_NAME} keeps the evidence but does not decide who is right.`],
   ["Can I change a request?", "Yes, until the first quote arrives. After that, cancel it and send a new one, or ask the contractors a question in the messages."],
   ["What if no one quotes?", "The request shows the date quotes are wanted by. You can extend it by two days."],
   ["How do I stop being notified?", "Open Profile, then Notification settings. Urgent and emergency alerts always stay on, and always come by email."],
@@ -43,7 +44,7 @@ export function pushKeys(config = {}) {
 
 export function helpContent(config = {}) {
   return {
-    emergency: "In an emergency call 000. TaskSpeck Strata is not an emergency service.",
+    emergency: `In an emergency call 000. ${APP_NAME} is not an emergency service.`,
     supportEmail: supportEmail(config),
     supportNote: "This address is a placeholder until the real support address exists.",
     questions: HELP_QUESTIONS.map(([question, answer]) => ({ question, answer }))

@@ -1,4 +1,5 @@
 import express from "express";
+import fs from "node:fs";
 import { createHash, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +29,13 @@ import { DEMO_OWNER, ownerSetupProblem, seedDemo } from "./demo-seed.js";
 import { catchUpMaintenance } from "./maintenance.js";
 import { registerAdminRoutes } from "./admin.js";
 import { mapTiles } from "./config.js";
+import {
+  appBranding,
+  resetPasswordSubject,
+  resetPasswordText,
+  verifyEmailSubject,
+  verifyEmailText
+} from "./branding.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -206,17 +214,21 @@ export async function createApp(config) {
     const link = purpose === "verify"
       ? `${config.publicBaseUrl}/api/verify-email?token=${encodeURIComponent(token)}`
       : `${config.publicBaseUrl}/reset?token=${encodeURIComponent(token)}`;
-    const fallbackSubject = purpose === "verify" ? "Confirm your TaskSpeck Strata email" : "Reset your TaskSpeck Strata password";
-    const fallbackText = purpose === "verify"
-      ? `Confirm your email for TaskSpeck Strata by opening this link within 24 hours:\n${link}\n\nIf you did not create an account, ignore this email.`
-      : `Reset your TaskSpeck Strata password by opening this link within 1 hour:\n${link}\n\nIf you did not ask for this, ignore this email.`;
+    const fallbackSubject = purpose === "verify" ? verifyEmailSubject() : resetPasswordSubject();
+    const fallbackText = purpose === "verify" ? verifyEmailText(link) : resetPasswordText(link);
     const note = await applyTemplate(db, purpose === "verify" ? "verify" : "reset", fallbackSubject, fallbackText, { link, name: user.name });
     const delivery = await mail.send({ to: user.email, subject: note.subject, text: note.text });
     return { ...delivery, link };
   }
 
   app.get("/api/health", async (_req, res) => {
-    res.json({ ok: true, service: "strata-app", demo: !!config.demoMode, designTheme: (await moneySettings(db, config)).designTheme });
+    res.json({
+      ok: true,
+      service: "strata-app",
+      demo: !!config.demoMode,
+      designTheme: (await moneySettings(db, config)).designTheme,
+      ...appBranding()
+    });
   });
 
   app.get("/api/map-tiles", (_req, res) => {
@@ -611,6 +623,15 @@ export async function createApp(config) {
   });
 
   const publicDir = path.join(here, "..", "public");
+  app.get("/branding.js", (_req, res) => {
+    res.type("application/javascript");
+    res.send(`window.__STRATA_BRANDING=${JSON.stringify(appBranding())};`);
+  });
+  app.get("/sw.js", (_req, res) => {
+    const raw = fs.readFileSync(path.join(publicDir, "sw.js"), "utf8");
+    const name = JSON.stringify(appBranding().appName).slice(1, -1);
+    res.type("application/javascript").send(raw.replaceAll("__APP_NAME__", name));
+  });
   app.get(["/admin", "/admin/"], (_req, res) => {
     res.sendFile(path.join(publicDir, "admin", "index.html"));
   });

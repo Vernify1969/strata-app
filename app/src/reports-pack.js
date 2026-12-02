@@ -1,6 +1,7 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { moneySettings } from "./payments.js";
+import { APP_NAME } from "./branding.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const KINDS = ["weekly", "fortnightly", "monthly", "quarterly"];
@@ -83,7 +84,7 @@ export function registerReportPackRoutes(app, { db, config, mail, sendError, req
       await mail.send({
         to,
         subject: "Monthly Maintenance Report " + month + " — " + building.name,
-        text: "The Monthly Maintenance Report for " + building.name + " (" + month + ") is ready. Print or save it as a PDF from TaskSpeck Strata. The submitted copy does not change.\n\n" + built.text
+        text: "The Monthly Maintenance Report for " + building.name + " (" + month + ") is ready. Print or save it as a PDF from " + APP_NAME + ". The submitted copy does not change.\n\n" + built.text
       });
     }
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "report.committee_submitted", subjectType: "building", subjectId: building.id, detail: { month } });
@@ -171,7 +172,7 @@ export async function chaseMissingInvoices(db, mail, now = new Date()) {
     await mail.send({
       to: job.contractor_email,
       subject: "A reminder to send the invoice for " + (job.work_order || job.title),
-      text: `Hello,\n\nThis is a polite reminder to upload the invoice for "${job.title}". The work is finished and the invoice is not in yet.\n\nThe building can still post new jobs. You can still be paid once the invoice is received.\n\nTaskSpeck Strata`
+      text: `Hello,\n\nThis is a polite reminder to upload the invoice for "${job.title}". The work is finished and the invoice is not in yet.\n\nThe building can still post new jobs. You can still be paid once the invoice is received.\n\n${APP_NAME}`
     });
     if (chase) await db.prepare("UPDATE invoice_chases SET last_at = ?, count = count + 1 WHERE job_id = ?").run(now.toISOString(), job.id);
     else await db.prepare("INSERT INTO invoice_chases (job_id, last_at, count) VALUES (?, ?, 1)").run(job.id, now.toISOString());

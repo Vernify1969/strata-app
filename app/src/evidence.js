@@ -2,6 +2,7 @@ import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { releasePrepaidOnArrival } from "./payments.js";
 import { saveObject, readObject } from "./storage.js";
+import { APP_NAME } from "./branding.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const ARRIVAL = new Set(["on_way", "late", "arrived", "cannot_get_in"]);
@@ -177,7 +178,7 @@ function metresBetween(lat1, lng1, lat2, lng2) {
 }
 
 async function writeEvidence(config, id, kind, data) {
-  let bytes = Buffer.from("TaskSpeck Strata evidence " + kind + " " + id);
+  let bytes = Buffer.from(`${APP_NAME} evidence ${kind} ${id}`);
   let type = "text/plain";
   let name = id + ".txt";
   if (typeof data === "string" && data.startsWith("data:")) {
