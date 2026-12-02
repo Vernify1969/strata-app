@@ -176,7 +176,13 @@
   --chrome-muted: #9DAEA6;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; width: 100%; max-width: 100%; min-width: 0; }
+#app {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+}
 body {
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 16px;
@@ -209,10 +215,34 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
 }
-.shell { min-height: 100vh; }
+.shell {
+  min-height: 100vh;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.workspace {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.stage,
+.home-layout,
+.home-primary,
+.welcome-layout {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
 .topbar {
   position: sticky; top: 0; z-index: 25;
   display: flex; align-items: center; gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   min-height: 64px;
   padding: 10px 16px;
   background: var(--chrome);
@@ -275,7 +305,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   border: 1px solid var(--line); background: var(--surface);
   display: inline-flex; align-items: center; gap: 6px;
 }
-.main { padding: 28px 20px 148px; max-width: none; width: 100%; }
+.main { padding: 28px 20px 148px; max-width: 100%; width: 100%; min-width: 0; box-sizing: border-box; }
 .stack { display: flex; flex-direction: column; gap: 20px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .between { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
@@ -593,8 +623,20 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .hero h1, .hero p, .hero .lead { color: #fff; }
 .hero h1 { font-size: 2.45rem; text-shadow: 0 8px 24px rgba(0,0,0,.18); overflow-wrap: break-word; }
 .hero p { overflow-wrap: break-word; }
-.auth-panel { width: 100%; margin: 0; }
-.auth-panel .card { max-width: 720px; }
+.auth-panel { width: 100%; max-width: 100%; margin: 0; min-width: 0; align-self: stretch; }
+.auth-panel .card,
+.auth-panel > form,
+.auth-panel form.card { width: 100%; max-width: 100%; box-sizing: border-box; }
+.shell.auth-shell .main {
+  padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 900px) {
+  .shell.auth-shell .main { padding: 32px clamp(24px, 4vw, 48px) 48px; }
+}
+@media (max-width: 899px) {
+  .shell.auth-shell .main { padding-left: clamp(16px, 4vw, 24px); padding-right: clamp(16px, 4vw, 24px); }
+}
+.hero { width: 100%; max-width: 100%; box-sizing: border-box; }
 .signed-as { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .role-pill { flex: none; }
 .demo-pair { display: grid; gap: 12px; }
@@ -1783,7 +1825,7 @@ const PHOTOS = {
     const mainStage = sideNotices
       ? '<div class="home-layout"><div class="home-primary">' + stage + "</div>" + diaryPanel() + "</div>"
       : stage;
-    return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
+    return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + (onAuth ? " auth-shell" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
       rail +
       '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + askBtn + themeBtn + headerSignOut + emergencyBtn + "</div></header>" + sample +
       '<main class="main" id="main"><div class="stage"><div class="skel" aria-hidden="true"><span></span><span></span><span></span></div>' + mainStage + "</div></main></div>" +
@@ -1821,7 +1863,7 @@ const PHOTOS = {
         '<button class="btn btn-primary" type="button" data-act="auth-goto" data-screen="signin">Sign in</button></div>';
     }
     if (state.screen === "signin") {
-      return '<div class="stack auth-panel"><h1>Sign in</h1><form class="card stack" data-form="signin">' +
+      return '<div class="stack auth-panel"><form class="card stack" data-form="signin"><h1>Sign in</h1>' +
         '<label class="field" for="f-auth-email">Email<input id="f-auth-email" type="email" name="username" autocomplete="username" data-field="auth.email" value="' + esc(a.email) + '"></label>' +
         '<label class="field" for="f-auth-password">Password<input id="f-auth-password" type="password" name="password" autocomplete="current-password" data-field="auth.password" value="' + esc(a.password) + '"></label>' +
         '<label class="check"><input type="checkbox" data-field="auth.keep"' + (a.keep !== false ? " checked" : "") + "> <span>Keep me signed in on this device</span></label>" +
@@ -1830,13 +1872,13 @@ const PHOTOS = {
         '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="forgot">Forgot your password?</button></form></div>';
     }
     if (state.screen === "forgot") {
-      return '<div class="stack auth-panel"><h1>Forgot your password?</h1><form class="card stack" data-form="forgot">' +
+      return '<div class="stack auth-panel"><form class="card stack" data-form="forgot"><h1>Forgot your password?</h1>' +
         field("Email", "email", "auth.email", a.email) +
         '<button class="btn btn-primary" type="submit" data-act="auth-forgot">Send a reset link</button>' +
         '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="signin">Back to sign in</button></form></div>';
     }
     if (state.screen === "reset") {
-      return '<div class="stack auth-panel"><h1>Choose a new password</h1><form class="card stack" data-form="reset">' +
+      return '<div class="stack auth-panel"><form class="card stack" data-form="reset"><h1>Choose a new password</h1>' +
         field("New password", "password", "auth.password", a.password) +
         field("Confirm password", "password", "auth.confirm", a.confirm) +
         '<p class="small muted">At least 8 characters, with letters and a number, and not containing the email.</p>' +
