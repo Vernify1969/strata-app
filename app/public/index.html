@@ -637,6 +637,95 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   .shell.auth-shell .main { padding-left: clamp(16px, 4vw, 24px); padding-right: clamp(16px, 4vw, 24px); }
 }
 .hero { width: 100%; max-width: 100%; box-sizing: border-box; }
+.stage > .stack,
+.stage > form {
+  max-width: 1100px;
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+}
+.home-layout {
+  max-width: 1280px;
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+}
+.list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.list-head h1 { margin: 0; }
+.list-head p { margin: 4px 0 0; }
+.list-filter { min-width: 200px; max-width: 280px; margin: 0; flex: 1 1 200px; }
+.list-search { margin: 0; }
+.list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.list-toolbar .chip { width: auto; min-height: 40px; }
+.card-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.person-card { gap: 8px; }
+.person-card h2 { font-size: 1.15rem; margin: 0; }
+.person-card p { margin: 0; }
+.person-card .btn { margin-top: auto; width: auto; align-self: flex-start; }
+.person-card .cred { font-size: 0.92rem; color: var(--muted); }
+.topbar .roles { display: none; }
+.topbar-signed {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--chrome-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(240px, 40vw);
+}
+@media (max-width: 699px) { .topbar-signed { display: none; } }
+.emergency-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  z-index: 28;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px 8px;
+  pointer-events: none;
+}
+.shell.auth-shell .emergency-bar { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 900px) {
+  .emergency-bar { bottom: 16px; left: auto; right: 20px; width: auto; justify-content: flex-end; }
+}
+.emergency-bar .btn-emergency {
+  pointer-events: auto;
+  width: auto;
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 0.92rem;
+  box-shadow: var(--shadow-md);
+}
+.shell:not(.auth-shell) .main { padding-bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 900px) {
+  .shell:not(.auth-shell) .main { padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+}
+.topbar {
+  background: color-mix(in srgb, var(--chrome) 84%, transparent);
+  backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+.icon-btn.mode-btn { min-width: 40px; width: 40px; padding: 0; }
+@media (max-width: 560px) {
+  .header-actions .theme-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
 .signed-as { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .role-pill { flex: none; }
 .demo-pair { display: grid; gap: 12px; }
@@ -645,8 +734,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .demo-account h2, .demo-account p { overflow-wrap: anywhere; }
 .demo-account h2 { font-size: 1.05rem; }
 .rail .sign-out-tab { color: var(--ink); font-weight: 700; margin-top: 8px; }
-.header-sign-out { width: auto; flex: none; min-height: 36px; padding: 0 10px; font-size: 0.85rem; }
-@media (min-width: 900px) { .header-sign-out { display: none; } }
+.header-sign-out { width: auto; flex: none; min-height: 36px; padding: 0 12px; font-size: 0.88rem; }
 @media (max-width: 899px) { .topbar:has(.signed-as) .brand > span:last-child { display: none; } .signed-label { display: none; } .topbar .roles { display: none; } .topbar { flex-wrap: wrap; row-gap: 6px; } .role-pill { flex: 1 0 100%; justify-content: flex-start; } }
 .eyebrow { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, #fff 82%, var(--brand)); }
 .btn.request-bar {
@@ -950,9 +1038,15 @@ const PHOTOS = {
     history: [],
     step: 1,
     themeChoice: "auto",
+    mode: "light",
     look: "grove",
     lookTry: "",
     jobQuery: "",
+    jobsFilter: "all",
+    peopleQuery: "",
+    peopleTrade: "all",
+    buildingQuery: "",
+    buildingFilter: "all",
     editingJobId: "",
     declineReason: {},
     cancelReason: "",
@@ -1354,7 +1448,8 @@ const PHOTOS = {
       building: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
       users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
       user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
-      alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'
+      alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+      logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'
     };
     const d = p[name] || p.other;
     return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round">' + d + "</svg>";
@@ -1483,13 +1578,23 @@ const PHOTOS = {
       if (t === "grove" || t === "harbour" || t === "daylight" || t === "clear" || t === "warm" || t === "modern") state.lookTry = t;
     } catch (e) { /* storage unavailable */ }
   }
+  function loadColorMode() {
+    try {
+      const m = localStorage.getItem("strata-color-mode");
+      if (m === "dark" || m === "light") state.mode = m;
+    } catch (e) { /* storage unavailable */ }
+  }
   function rememberLook(id) {
     state.lookTry = id;
     try { sessionStorage.setItem("strata-look-try", id); } catch (e) { /* storage unavailable */ }
   }
+  function rememberColorMode(mode) {
+    state.mode = mode === "dark" ? "dark" : "light";
+    try { localStorage.setItem("strata-color-mode", state.mode); } catch (e) { /* storage unavailable */ }
+  }
   function applyTheme() {
     document.documentElement.dataset.look = lookId();
-    document.documentElement.dataset.theme = "light";
+    document.documentElement.dataset.theme = state.mode === "dark" ? "dark" : "light";
   }
 
   let toastTimer = 0;
@@ -1788,9 +1893,8 @@ const PHOTOS = {
 
   function shell() {
     const detail = isDetail();
-    const themeLabel = lookLabel();
-    const themeIcon = icon("sun");
     const askName = (state.chloePersona && state.chloePersona.name) || "Chloe";
+    const mode = state.mode === "dark" ? "dark" : "light";
     let bar;
     const section = (tabDefs().find(t => t[0] === state.screen) || ["", ""])[1];
     const onAuth = ["welcome", "signin", "register", "checkmail", "forgot", "reset", "terms"].indexOf(state.screen) !== -1;
@@ -1799,13 +1903,12 @@ const PHOTOS = {
     } else if (detail) {
       bar = '<button class="back-btn" type="button" data-act="back" aria-label="Back">' + icon("back") + " Back</button><h1 class=\"top-title\">" + esc(state.title || "Back") + "</h1>";
     } else if (state.account) {
-      bar = brandMark() + '<p class="signed-as"><span class="signed-label">Signed in as </span>' + esc(state.account.name) + '</p><span class="pill pill-muted role-pill">' + esc(state.account.roleLabel) + '</span><div class="spacer"></div>';
+      bar = brandMark() + '<p class="topbar-signed"><span class="signed-label">Signed in as </span>' + esc(state.account.name) + '</p><span class="pill pill-muted role-pill">' + esc(state.account.roleLabel) + '</span><div class="spacer"></div>';
     } else {
       bar = brandMark() + '<div class="section-label">' + esc(section || appName()) + '</div><div class="spacer"></div><div class="roles" role="group" aria-label="Choose who you are"><button type="button" data-act="role" data-role="manager" aria-pressed="' + (state.role === "manager" ? "true" : "false") + '">Manager</button><button type="button" data-act="role" data-role="contractor" aria-pressed="' + (state.role === "contractor" ? "true" : "false") + '">Contractor</button></div>';
     }
-    const themeBtn = '<button class="icon-btn" type="button" data-act="theme" aria-label="Look ' + themeLabel + '. Activate to try the next look.">' + themeIcon + '<span class="theme-label">' + themeLabel + "</span></button>";
+    const modeBtn = onAuth ? "" : '<button class="icon-btn mode-btn" type="button" data-act="mode" aria-label="' + (mode === "dark" ? "Switch to light mode" : "Switch to dark mode") + '">' + icon(mode === "dark" ? "sun" : "moon") + '<span class="theme-label">' + (mode === "dark" ? "Light" : "Dark") + "</span></button>";
     const askBtn = onAuth ? "" : '<button class="btn btn-secondary ask-chloe" type="button" data-act="chloe-open">Ask ' + esc(askName) + "</button>";
-    const emergencyBtn = onAuth || state.screen === "emergency" ? "" : '<button class="header-emergency" type="button" data-act="emergency" aria-label="Emergency">' + icon("alert") + '<span class="em-label">Emergency</span></button>';
     const askTab = onAuth ? "" : '<button class="tab ask-tab" type="button" data-act="chloe-open" aria-pressed="' + (state.chloeOpen ? "true" : "false") + '">' + icon("spark") + '<span class="tab-label">Ask ' + esc(askName) + "</span></button>";
     const drawer = !onAuth && state.chloeOpen ? '<aside class="chloe-drawer">' + chloeDock() + "</aside>" : "";
     const signedLine = state.account ? (state.account.banner || "Signed in.") : "";
@@ -1817,7 +1920,8 @@ const PHOTOS = {
     const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Payments are simulated and QR sheets cannot be printed.") : "";
     const sample = demoBanner + (onAuth ? "" : bannerDetails(signedLine || "Sample data. The people, buildings and jobs are fictional."));
     const menuSignOut = state.account ? '<button class="tab sign-out-tab" type="button" data-act="sign-out" aria-label="Sign out of this device"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="tab-label">Sign out</span></button>' : "";
-    const headerSignOut = state.account ? '<button class="btn btn-secondary header-sign-out" type="button" data-act="sign-out">Sign out</button>' : "";
+    const headerSignOut = state.account && !onAuth ? '<button class="btn btn-secondary header-sign-out" type="button" data-act="sign-out" aria-label="Sign out">' + icon("logout") + " Sign out</button>" : "";
+    const emergencyBar = onAuth || state.screen === "emergency" ? "" : '<div class="emergency-bar" role="region" aria-label="Emergency"><button class="btn btn-emergency" type="button" data-act="emergency" aria-label="Emergency">' + icon("alert") + " Emergency</button></div>";
     const rail = onAuth ? "" : '<aside class="rail">' + brandMark() + tabsHtml("rail") + menuSignOut + "</aside>";
     const nav = onAuth ? "" : '<nav class="tabbar" aria-label="Sections">' + tabsHtml("bar") + askTab + "</nav>";
     const stage = screenHtml();
@@ -1827,9 +1931,9 @@ const PHOTOS = {
       : stage;
     return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + (onAuth ? " auth-shell" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
       rail +
-      '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + askBtn + themeBtn + headerSignOut + emergencyBtn + "</div></header>" + sample +
+      '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + askBtn + modeBtn + headerSignOut + "</div></header>" + sample +
       '<main class="main" id="main"><div class="stage"><div class="skel" aria-hidden="true"><span></span><span></span><span></span></div>' + mainStage + "</div></main></div>" +
-      drawer + "</div>" +
+      drawer + emergencyBar + "</div>" +
       nav;
   }
 
@@ -2203,7 +2307,6 @@ const PHOTOS = {
     const primary = '<div class="home-primary stack"><section class="hero' + heroPhoto + '><p class="eyebrow">For managers</p><h1>What do you need?</h1><p>Describe the job. A licensed contractor can make an offer.</p></section>' +
       '<p class="small">Ask Chloe from the top of the page, or the Ask tab on a phone. Drafts only.</p>' +
       '<button class="btn btn-primary request-bar" type="button" data-act="new-request">New request</button>' +
-      '<button class="btn btn-secondary" type="button" data-act="tab" data-screen="area">See the map</button>' +
       (state.account && state.account.role === "platform_owner" ? '<button class="btn btn-secondary" type="button" data-act="open-office">Back office</button><a class="btn btn-secondary" href="/admin">Admin console</a>' : "") +
       (state.manager.role === "property" ? "" : '<button class="btn btn-secondary" type="button" data-act="open-reports">Resident reports</button>') +
       '<button class="btn btn-secondary" type="button" data-act="open-pack">Maintenance reports</button>' +
@@ -2317,7 +2420,8 @@ const PHOTOS = {
       : '<div class="notice notice-ok"><strong>Your profile is complete</strong> <span class="small">You can create jobs.</span></div>';
     const roleBtn = (id, label) => '<button class="chip" type="button" data-act="set-manager-role" data-value="' + id + '" aria-pressed="' + (m.role === id ? "true" : "false") + '">' + label + "</button>";
     const payBtn = (id, label) => '<button class="chip" type="button" data-act="set-manager-pay" data-value="' + id + '" aria-pressed="' + (m.payment === id ? "true" : "false") + '">' + label + "</button>";
-    return '<div class="stack"><h1>Profile</h1>' + check +
+    const head = '<div class="list-head"><div><h1>Profile</h1><p class="muted">' + (missing.length ? "Finish the items below to post jobs." : "Your manager profile is complete.") + "</p></div></div>";
+    return '<div class="stack">' + head + check +
       '<div class="card stack"><span class="field">Your role</span><div class="row" role="group" aria-label="Your role">' + roleBtn("building", "Building manager") + roleBtn("oc", "Owners Corporation manager") + roleBtn("property", "Property manager") + "</div>" +
       field("Your name", "text", "manager.name", m.name) +
       field("OC or company", "text", "manager.company", m.company) +
@@ -2481,8 +2585,30 @@ const PHOTOS = {
       "<h2>Codes</h2>" + codes + "<h2>Inbox</h2>" + reports + "</div>";
   }
 
+  function buildingNeedsSetup(b) {
+    if (state.manager.role === "property") return false;
+    return !b.tiersConfirmed;
+  }
   function buildingsScreen() {
-    const cards = state.buildings.map(b => {
+    const title = state.manager.role === "property" ? "Properties" : "Buildings";
+    const query = String(state.buildingQuery || "").trim().toLowerCase();
+    const filter = state.buildingFilter || "all";
+    const filtered = state.buildings.filter(b => {
+      if (query) {
+        const hay = (b.name + " " + b.suburb + " " + b.street + " " + b.oc).toLowerCase();
+        if (hay.indexOf(query) === -1) return false;
+      }
+      if (filter === "setup" && !buildingNeedsSetup(b)) return false;
+      if (filter === "outside" && inRadius(b.lat, b.lng)) return false;
+      return true;
+    });
+    const toolbar = '<div class="list-toolbar" role="group" aria-label="Filter buildings">' +
+      '<button class="chip" type="button" data-act="building-filter" data-filter="all" aria-pressed="' + (filter === "all" ? "true" : "false") + '">All</button>' +
+      (state.manager.role === "property" ? "" : '<button class="chip" type="button" data-act="building-filter" data-filter="setup" aria-pressed="' + (filter === "setup" ? "true" : "false") + '">Needs budgets</button>') +
+      '<button class="chip" type="button" data-act="building-filter" data-filter="outside" aria-pressed="' + (filter === "outside" ? "true" : "false") + '">Outside area</button></div>';
+    const head = '<div class="list-head"><div><h1>' + title + '</h1><p class="muted">' + filtered.length + (filtered.length === 1 ? " result" : " results") + ".</p></div></div>";
+    const search = '<label class="field list-search" for="bld-q">Search<input id="bld-q" type="search" data-field="buildingQuery" value="' + esc(state.buildingQuery || "") + '" placeholder="Name, suburb or street"></label>';
+    const cards = filtered.map(b => {
       const km = kmFromCbd(b.lat, b.lng);
       const outside = !inRadius(b.lat, b.lng);
       return '<article class="card building-card">' + buildingBanner(b) + '<div class="stack building-body"><div class="between"><h2>' + esc(b.name) + "</h2>" + (b.sample ? '<span class="pill pill-muted">Sample</span>' : "") + "</div>" +
@@ -2502,9 +2628,12 @@ const PHOTOS = {
         "</div></article>";
     }).join("");
     const wait = state.waiting.map(b => '<article class="card stack"><h2>' + esc(b.name) + '</h2><p class="small">Waiting list · ' + esc(b.suburb) + " · " + kmText(kmFromCbd(b.lat, b.lng)) + " from Flinders Street Station</p><p>We do not cover this area yet. The details are saved.</p></article>").join("");
-    return '<div class="stack"><div class="between"><h1>' + (state.manager.role === "property" ? "Properties" : "Buildings") + '</h1></div>' +
+    const grid = filtered.length
+      ? '<div class="card-grid">' + cards + "</div>"
+      : '<div class="card stack"><p><strong>No buildings match.</strong></p><p class="muted">Try another filter or clear the search.</p></div>';
+    return '<div class="stack">' + head + search + toolbar +
       '<button class="btn btn-primary" type="button" data-act="add-building">Add a building</button>' +
-      cards + (wait ? "<h2>Waiting list</h2>" + wait : "") + "</div>";
+      grid + (wait ? "<h2>Waiting list</h2>" + wait : "") + "</div>";
   }
 
   function buildingNewScreen() {
@@ -2526,18 +2655,40 @@ const PHOTOS = {
   }
 
   function contractorsScreen() {
-    const chips = '<button class="chip" type="button" data-act="people-trade" data-trade="all" aria-pressed="' + (state.peopleTrade === "all" || !state.peopleTrade ? "true" : "false") + '">All</button>' +
-      ALL_TRADES.map(t => '<button class="chip" type="button" data-act="people-trade" data-trade="' + t.id + '" aria-pressed="' + (state.peopleTrade === t.id ? "true" : "false") + '">' + esc(t.name) + "</button>").join("");
-    const list = state.contractors.filter(c => !state.peopleTrade || state.peopleTrade === "all" || offersTrade(c, state.peopleTrade)).sort((a, b) => a.name.localeCompare(b.name));
+    const trade = state.peopleTrade || "all";
+    const query = String(state.peopleQuery || "").trim().toLowerCase();
+    const list = state.contractors.filter(c => {
+      if (trade !== "all" && !offersTrade(c, trade)) return false;
+      if (!query) return true;
+      const names = c.trades.map(id => tradeById(id).name).join(" ");
+      const hay = (c.name + " " + names + " " + (c.description || "") + " " + (c.licence || "")).toLowerCase();
+      return hay.indexOf(query) !== -1;
+    }).sort((a, b) => a.name.localeCompare(b.name));
     const cards = list.map(c => {
       const names = c.trades.map(id => tradeById(id).name).join(", ");
       const show = c.consentPublic;
-      return '<article class="card stack"><div class="between"><h2>' + esc(c.name) + "</h2>" + (insuranceExpired(c) ? "" : '<span class="pill pill-verified">Verified</span>') + "</div>" +
+      const ins = insuranceExpired(c)
+        ? "Public liability insurance expired"
+        : "Insurance to " + fmtDateShort(c.insuranceUntil) + ", $" + c.cover + "m cover";
+      return '<article class="card stack person-card"><div class="between"><h2>' + esc(c.name) + "</h2>" + (insuranceExpired(c) ? '<span class="pill pill-warn">Check insurance</span>' : '<span class="pill pill-verified">Verified</span>') + "</div>" +
         '<p><span class="pill pill-trade" style="--hue:' + tradeById(c.trades[0]).hue + '">' + esc(names) + "</span></p>" +
+        '<p class="cred">' + esc(c.licence) + " · valid to " + fmtDateShort(c.licenceUntil) + "</p>" +
+        '<p class="cred">' + esc(ins) + "</p>" +
         (show ? "<p>" + esc(c.years) + " years in the trade</p><p>" + esc(c.description) + "</p>" : '<p class="muted">Profile hidden until the contractor agrees to share it.</p>') +
-        '<button class="btn btn-secondary" type="button" data-act="open-person" data-id="' + c.id + '">View profile</button></article>';
+        '<div class="row"><button class="btn btn-secondary" type="button" data-act="open-person" data-id="' + c.id + '">View profile</button>' +
+        (state.role === "manager" ? '<button class="btn btn-primary" type="button" data-act="invite-contractor" data-id="' + c.id + '">Invite</button>' : "") +
+        "</div></article>";
     }).join("");
-    return '<div class="stack"><h1>Contractors</h1><div class="row" role="group" aria-label="Filter by trade">' + chips + "</div>" + cards + "</div>";
+    const opts = '<option value="all"' + (trade === "all" ? " selected" : "") + ">All trades</option>" + ALL_TRADES.map(t => '<option value="' + t.id + '"' + (trade === t.id ? " selected" : "") + ">" + esc(t.name) + "</option>").join("");
+    const tradeLine = trade !== "all" ? " in " + tradeById(trade).name : "";
+    const demo = state.demo ? " Sample contractors are shown in demo mode." : "";
+    const head = '<div class="list-head"><div><h1>Contractors</h1><p class="muted">' + list.length + (list.length === 1 ? " contractor" : " contractors") + tradeLine + "." + demo + "</p></div>" +
+      '<label class="field list-filter" for="ppl-trade">Trade<select id="ppl-trade" data-field="people.trade">' + opts + "</select></label></div>";
+    const search = '<label class="field list-search" for="ppl-q">Search contractors<input id="ppl-q" type="search" data-field="peopleQuery" value="' + esc(state.peopleQuery || "") + '" placeholder="Name, trade or licence"></label>';
+    const body = list.length
+      ? '<div class="card-grid">' + cards + "</div>"
+      : '<div class="card stack"><p><strong>No contractors match.</strong></p><p class="muted">Try another trade or clear the search.</p></div>';
+    return '<div class="stack">' + head + search + body + "</div>";
   }
 
   function personScreen() {
@@ -2570,28 +2721,41 @@ const PHOTOS = {
 
   function managerJobs() {
     const groups = [
+      ["all", "All"],
       ["needs", "Needs you"],
       ["awaiting", "Awaiting quotes"],
       ["progress", "In progress"],
       ["done", "Done"]
     ];
+    const filter = state.jobsFilter || "all";
     const query = String(state.jobQuery || "").trim().toLowerCase();
-    let body = '<div class="stack"><h1>Jobs</h1>' +
-      '<label class="field" for="job-q">Search your jobs<input id="job-q" type="search" data-field="jobQuery" value="' + esc(state.jobQuery || "") + '" placeholder="Title, building, trade or place"></label>';
     const owned = state.jobs.filter(job => {
       if (!query) return true;
       const place = placeOf(job);
       const hay = [job.title, job.area, job.instructions, job.tradeId, statusLabel(job), place.buildingName, place.suburb].join(" ").toLowerCase();
       return hay.indexOf(query) !== -1;
     });
-    if (query && !owned.length) body += emptyState("No jobs match.", "Try a building, a trade, or words from the title.");
-    groups.forEach(g => {
-      const items = owned.filter(j => managerBucket(j) === g[0]);
-      if (query && !items.length) return;
-      body += "<h2>" + g[1] + "</h2>";
-      body += items.length ? items.map(jobCardManager).join("") : emptyState("Nothing in this group.", "Post a job from Home when you are ready.");
-    });
-    return body + "</div>";
+    const toolbar = '<div class="list-toolbar" role="group" aria-label="Filter by status">' + groups.map(g =>
+      '<button class="chip" type="button" data-act="jobs-filter" data-filter="' + g[0] + '" aria-pressed="' + (filter === g[0] ? "true" : "false") + '">' + esc(g[1]) + "</button>").join("") + "</div>";
+    const head = '<div class="list-head"><div><h1>Jobs</h1><p class="muted">' + owned.length + (owned.length === 1 ? " job" : " jobs") + " on your list.</p></div></div>";
+    const search = '<label class="field list-search" for="job-q">Search your jobs<input id="job-q" type="search" data-field="jobQuery" value="' + esc(state.jobQuery || "") + '" placeholder="Title, building, trade or place"></label>';
+    let body = "";
+    if (!owned.length) {
+      body = emptyState("No jobs match.", "Try a building, a trade, or words from the title.");
+    } else if (filter === "all") {
+      groups.slice(1).forEach(g => {
+        const items = owned.filter(j => managerBucket(j) === g[0]);
+        if (query && !items.length) return;
+        body += "<h2>" + g[1] + "</h2>";
+        body += items.length ? '<div class="card-grid">' + items.map(jobCardManager).join("") + "</div>" : emptyState("Nothing in this group.", "Post a job from Home when you are ready.");
+      });
+    } else {
+      const items = owned.filter(j => managerBucket(j) === filter);
+      body = items.length
+        ? '<div class="card-grid">' + items.map(jobCardManager).join("") + "</div>"
+        : emptyState("Nothing in this group.", "Post a job from Home when you are ready.");
+    }
+    return '<div class="stack">' + head + search + toolbar + body + "</div>";
   }
 
   function calendarDots(role) {
@@ -2646,6 +2810,7 @@ const PHOTOS = {
     const role = state.role;
     const dots = calendarDots(role);
     const selected = state.cal.selected;
+    let dayCount = 0;
     let panel = "";
     if (selected) {
       const items = state.jobs.filter(job => {
@@ -2654,6 +2819,7 @@ const PHOTOS = {
         if (role === "manager") return job.owned;
         return job.awardedTo === state.meId || quotesFor(job.id).some(q => q.contractorId === state.meId);
       });
+      dayCount = items.length;
       const rows = items.map(job => {
         const q = quoteById(job.awardedQuoteId);
         const p = placeOf(job);
@@ -2670,7 +2836,11 @@ const PHOTOS = {
       }
       panel = '<div class="card stack"><h2>' + esc(fmtDateLong(selected)) + "</h2>" + rows + book + "</div>";
     }
-    return '<div class="stack"><h1>Calendar</h1><p class="small muted">Filled dots are booked jobs. Outlined dots are dates still waiting for a quote.</p>' +
+    const countLine = selected
+      ? dayCount + (dayCount === 1 ? " job" : " jobs") + " on " + fmtDateLong(selected) + "."
+      : "Pick a day to see what is booked.";
+    const head = '<div class="list-head"><div><h1>Calendar</h1><p class="muted">' + esc(countLine) + '</p></div></div>';
+    return '<div class="stack">' + head + '<p class="small muted">Filled dots are booked jobs. Outlined dots are dates still waiting for a quote.</p>' +
       renderMonth({ year: state.cal.year, month: state.cal.month, selected: selected, dots: dots, pick: "cal-day", nav: "cal-nav", disable: () => "" }) + panel + "</div>";
   }
   function dayClosedForAll(iso) {
@@ -3084,7 +3254,6 @@ const PHOTOS = {
       (emergencies ? '<button class="notice notice-bad" type="button" data-act="tab" data-screen="find" style="text-align:left"><strong>An emergency job is open.</strong><span class="small">Contractors have been alerted. <span class="demo">Demo</span></span></button>' : "") +
       '<label class="field" for="home-q">Search jobs<input id="home-q" type="text" data-field="find.q" value="' + esc(state.find.q) + '" placeholder="Try leak, light, old sofa"></label>' +
       '<button class="btn btn-primary" type="button" data-act="search">Search jobs</button>' +
-      '<button class="btn btn-secondary" type="button" data-act="see-map">See jobs on the map</button>' +
       "<h2>Popular services</h2><div class=\"trade-grid\">" + tiles + "</div>" +
       "<h2>Available jobs</h2>" + list +
       '<div class="row"><button class="btn btn-secondary auto" type="button" data-act="tab" data-screen="find">See all jobs</button><button class="btn btn-ghost auto" type="button" data-act="tab" data-screen="offers">My offers</button></div></div>';
@@ -3135,18 +3304,23 @@ const PHOTOS = {
   }
   function findJobs() {
     const f = state.find;
+    f.view = "list";
     const tradeName = f.trade === "all" ? "All trades" : tradeById(f.trade).name;
-    const summary = "Within " + f.distance + " km · " + tradeName;
     const list = sortFound(foundJobs());
-    const body = f.view === "map" ? mapHtml(list) : list.map(contractorCard).join("") || emptyState("No jobs match.", "Widen the distance or clear the search.");
-    const filters = f.filtersOpen ? '<div class="card stack"><span class="field">Distance</span><div class="row">' + [3, 5, 8, 12].map(n => '<button class="chip" type="button" data-act="distance" data-v="' + n + '" aria-pressed="' + (f.distance === n ? "true" : "false") + '">' + n + " km</button>").join("") + "</div>" +
-      '<span class="field">Trade</span><div class="row"><button class="chip" type="button" data-act="find-trade" data-trade="all" aria-pressed="' + (f.trade === "all" ? "true" : "false") + '">All</button>' + ALL_TRADES.map(t => '<button class="chip" type="button" data-act="find-trade" data-trade="' + t.id + '" aria-pressed="' + (f.trade === t.id ? "true" : "false") + '">' + esc(t.name) + "</button>").join("") + "</div></div>" : "";
-    return '<div class="stack"><h1>Find jobs</h1><div class="row" role="group" aria-label="List or map"><button class="chip" type="button" data-act="find-view" data-v="list" aria-pressed="' + (f.view === "list" ? "true" : "false") + '">List</button><button class="chip" type="button" data-act="find-view" data-v="map" aria-pressed="' + (f.view === "map" ? "true" : "false") + '">Map</button></div>' +
-      '<label class="field" for="find-q">Search<input id="find-q" type="text" data-field="find.q" value="' + esc(f.q) + '" placeholder="tap, leak, old sofa"></label>' +
-      '<button class="btn btn-secondary" type="button" data-act="search">Search jobs</button>' +
-      '<button class="btn btn-secondary" type="button" data-act="toggle-filters" aria-expanded="' + (f.filtersOpen ? "true" : "false") + '">Filters · ' + esc(summary) + "</button>" + filters +
-      '<div class="row"><span class="field">Sort</span><button class="chip" type="button" data-act="sort" data-v="closest" aria-pressed="' + (f.sort === "closest" ? "true" : "false") + '">Closest</button><button class="chip" type="button" data-act="sort" data-v="newest" aria-pressed="' + (f.sort === "newest" ? "true" : "false") + '">Newest</button></div>' +
-      body + "</div>";
+    const body = list.length
+      ? '<div class="card-grid">' + list.map(contractorCard).join("") + "</div>"
+      : emptyState("No jobs match.", "Widen the distance or clear the search.");
+    const toolbar = '<div class="list-toolbar" role="group" aria-label="Find job filters">' +
+      [3, 5, 8, 12].map(n => '<button class="chip" type="button" data-act="distance" data-v="' + n + '" aria-pressed="' + (f.distance === n ? "true" : "false") + '">' + n + " km</button>").join("") +
+      '<button class="chip" type="button" data-act="find-trade" data-trade="all" aria-pressed="' + (f.trade === "all" ? "true" : "false") + '">All trades</button>' +
+      ALL_TRADES.slice(0, 6).map(t => '<button class="chip" type="button" data-act="find-trade" data-trade="' + t.id + '" aria-pressed="' + (f.trade === t.id ? "true" : "false") + '">' + esc(t.name) + "</button>").join("") +
+      '<button class="chip" type="button" data-act="toggle-filters" aria-expanded="' + (f.filtersOpen ? "true" : "false") + '">More trades</button>' +
+      '<button class="chip" type="button" data-act="sort" data-v="closest" aria-pressed="' + (f.sort === "closest" ? "true" : "false") + '">Closest</button>' +
+      '<button class="chip" type="button" data-act="sort" data-v="newest" aria-pressed="' + (f.sort === "newest" ? "true" : "false") + '">Newest</button></div>';
+    const moreTrades = f.filtersOpen ? '<div class="card stack"><span class="field">Trade</span><div class="list-toolbar">' + ALL_TRADES.map(t => '<button class="chip" type="button" data-act="find-trade" data-trade="' + t.id + '" aria-pressed="' + (f.trade === t.id ? "true" : "false") + '">' + esc(t.name) + "</button>").join("") + "</div></div>" : "";
+    const head = '<div class="list-head"><div><h1>Find jobs</h1><p class="muted">' + list.length + (list.length === 1 ? " open job" : " open jobs") + " within " + f.distance + " km · " + esc(tradeName) + ".</p></div></div>";
+    const search = '<label class="field list-search" for="find-q">Search<input id="find-q" type="text" data-field="find.q" value="' + esc(f.q) + '" placeholder="tap, leak, old sofa"></label>';
+    return '<div class="stack">' + head + search + toolbar + moreTrades + body + "</div>";
   }
 
   function project(lat, lng) {
@@ -3535,7 +3709,9 @@ const PHOTOS = {
     else if (days <= 30) ins = "Your public liability insurance expires in " + days + " days. Renew it before it runs out.";
     const trades = ALL_TRADES.map(t => '<button class="chip" type="button" data-act="toggle-trade" data-trade="' + t.id + '" aria-pressed="' + (offersTrade(c, t.id) ? "true" : "false") + '">' + esc(t.name) + "</button>").join("");
     const preview = '<div class="card"><h3>What managers see</h3><p><strong>' + esc(c.name) + "</strong> · " + esc(c.trades.map(id => tradeById(id).name).join(", ")) + "</p><p>" + c.years + ' years in the trade · <span class="pill pill-verified">Verified</span></p><p>' + esc(c.consentPublic ? c.description : "Hidden until you agree.") + "</p></div>";
-    return '<div class="stack"><h1>Profile</h1><p>Your profile is free. There is no subscription.</p>' +
+    const missing = contractorProfileMissing();
+    const head = '<div class="list-head"><div><h1>Profile</h1><p class="muted">' + (missing.length ? "Complete your profile to make offers." : "Your contractor profile is ready.") + "</p></div></div>";
+    return '<div class="stack">' + head + '<p>Your profile is free. There is no subscription.</p>' +
       '<div class="card stack"><div class="between"><h2>Verified</h2><span class="demo">Demo</span></div><p>Licence and insurance checks are simulated.</p><p>' + esc(c.licence) + ", valid to " + fmtDateShort(c.licenceUntil) + ".</p><p>" + esc(ins) + "</p><p>ABN " + esc(c.abn) + " verified.</p><p>" + (c.gst ? "GST registered, checked against the ABN register." : "Not registered for GST, checked against the ABN register.") + "</p>" +
       '<label class="check"><input type="checkbox" data-field="me.expired"' + (state.insExpiredDemo ? " checked" : "") + "> <span>Demo: treat my insurance as expired</span></label></div>" +
       areaField("Short description", "me.description", c.description) +
@@ -3646,6 +3822,9 @@ const PHOTOS = {
     }
     if (field === "find.q") { state.find.q = value; return false; }
     if (field === "jobQuery") { state.jobQuery = value; return true; }
+    if (field === "peopleQuery") { state.peopleQuery = value; return true; }
+    if (field === "people.trade") { state.peopleTrade = value || "all"; return true; }
+    if (field === "buildingQuery") { state.buildingQuery = value; return true; }
     if (field.indexOf("decline.") === 0) {
       state.declineReason[field.slice(8)] = value;
       return false;
@@ -3763,7 +3942,7 @@ const PHOTOS = {
     if (t.getAttribute("aria-disabled") === "true" || t.disabled) return;
     const act = t.dataset.act;
     if (window.StrataWire && window.StrataWire.handle(act, t)) return;
-    const keep = ["distance", "find-trade", "sort", "find-view", "toggle-filters", "show-booked", "people-trade", "pin"].indexOf(act) !== -1;
+    const keep = ["distance", "find-trade", "sort", "toggle-filters", "show-booked", "people-trade", "jobs-filter", "building-filter", "pin"].indexOf(act) !== -1;
     if (act === "tab") {
       if (t.dataset.screen === "find" && state.screen === "home" && state.role === "contractor") { /* keep */ }
       goTab(t.dataset.screen);
@@ -3779,9 +3958,9 @@ const PHOTOS = {
       render();
       return;
     }
-    if (act === "theme") {
-      const order = ["grove", "harbour", "daylight"];
-      rememberLook(order[(order.indexOf(lookId()) + 1) % order.length]);
+    if (act === "mode") {
+      rememberColorMode(state.mode === "dark" ? "light" : "dark");
+      applyTheme();
       render({ keepScroll: true });
       return;
     }
@@ -3873,6 +4052,13 @@ const PHOTOS = {
     if (act === "set-manager-role") { state.manager.role = t.dataset.value; render({ keepScroll: true }); return; }
     if (act === "set-manager-pay") { state.manager.payment = t.dataset.value; render({ keepScroll: true }); return; }
     if (act === "people-trade") { state.peopleTrade = t.dataset.trade; render({ keepScroll: true }); return; }
+    if (act === "jobs-filter") { state.jobsFilter = t.dataset.filter || "all"; render({ keepScroll: true }); return; }
+    if (act === "building-filter") { state.buildingFilter = t.dataset.filter || "all"; render({ keepScroll: true }); return; }
+    if (act === "invite-contractor") {
+      const person = state.contractors.find(c => c.id === t.dataset.id);
+      toast(person ? "Invite saved for " + person.name + " (demo). They will get an email when invites are live." : "Invite saved (demo).");
+      return;
+    }
     if (act === "open-person") { push("person", { id: t.dataset.id }, "Contractor"); return; }
     if (t.dataset && t.dataset.noticePin) markNoticeRead(t.dataset.noticePin);
     if (act === "notice-filter") { state.noticeFilter = t.dataset.filter || "all"; render({ keepScroll: true }); return; }
@@ -3953,7 +4139,6 @@ const PHOTOS = {
     if (act === "cal-day") { state.cal.selected = t.dataset.date; render({ keepScroll: true }); return; }
     if (act === "book-day") { startRequest({ date: t.dataset.date }); return; }
     if (act === "search") { state.screen = "find"; state.role = "contractor"; state.history = []; state.title = ""; render(); return; }
-    if (act === "see-map") { goTab("area"); return; }
     if (act === "find-trade") {
       const already = state.screen === "find";
       state.find.trade = t.dataset.trade;
@@ -3963,7 +4148,6 @@ const PHOTOS = {
     }
     if (act === "distance") { state.find.distance = Number(t.dataset.v); render({ keepScroll: true }); return; }
     if (act === "sort") { state.find.sort = t.dataset.v; render({ keepScroll: true }); return; }
-    if (act === "find-view") { state.find.view = t.dataset.v; render({ keepScroll: true }); return; }
     if (act === "toggle-filters") { state.find.filtersOpen = !state.find.filtersOpen; render({ keepScroll: true }); return; }
     if (act === "show-booked") { state.find.showBooked = !state.find.showBooked; render({ keepScroll: true }); return; }
     if (act === "map-full") {
@@ -4353,6 +4537,7 @@ const PHOTOS = {
   });
 
   loadTheme();
+  loadColorMode();
   applyTheme();
   if (window.StrataWire) {
     window.StrataWire.boot({ state: state, render: render, toast: toast, seed: seed, seedNotes: seedNotes });

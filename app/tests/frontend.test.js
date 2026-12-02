@@ -31,6 +31,11 @@ test("the server serves the existing front end and the account script", async ()
     assert.match(html, /function appName\(\)/);
     assert.match(html, /\.shell\.auth-shell/);
     assert.match(html, /data-form="signin"><h1>Sign in<\/h1>/);
+    assert.match(html, /list-head/);
+    assert.match(html, /data-act="mode"/);
+    assert.match(html, /emergency-bar/);
+    assert.doesNotMatch(html, /data-act="theme" aria-label="Look/);
+    assert.doesNotMatch(html, /See the map/);
     const pageRes = await fetch(server.base + "/branding.js");
     assert.match(await pageRes.text(), /TaskSpeck Strata/);
     const wire = await fetch(server.base + "/wire.js");
