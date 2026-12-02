@@ -191,6 +191,16 @@
     if (res.ok) hooks().state.owner.postcodes = res.json.postcodes || [];
   }
 
+  async function loadInAppNotifications() {
+    const state = hooks().state;
+    if (!state.account) {
+      state.inAppNotifications = [];
+      return;
+    }
+    const res = await call("GET", "/api/notifications");
+    state.inAppNotifications = res.ok ? (res.json.notifications || []) : [];
+  }
+
   async function loadNotes() {
     const state = hooks().state;
     if (!state.account) {
@@ -300,6 +310,7 @@
       }
       if (res.json.user.role === "contractor") await loadJobs();
       await loadNotes();
+      await loadInAppNotifications();
       if (["welcome", "signin", "register", "verify", "forgot", "reset", "checkmail", "terms"].indexOf(api.state.screen) !== -1) {
         api.state.screen = "home";
         api.state.history = [];
@@ -1276,6 +1287,21 @@
       await loadNotes();
       api.toast("Notice added.");
       api.render();
+    },
+    async markInAppRead(noticeId) {
+      const api = hooks();
+      const id = String(noticeId || "").replace(/^ntf:/, "");
+      if (!id) return;
+      const res = await call("POST", "/api/notifications/" + encodeURIComponent(id) + "/read", {});
+      const row = (api.state.inAppNotifications || []).find(item => item.id === id);
+      if (row && res.ok) row.read_at = res.json.readAt || new Date().toISOString();
+      try {
+        const key = "strata-notice-reads";
+        const map = JSON.parse(localStorage.getItem(key) || "{}");
+        map["ntf:" + id] = Date.now();
+        localStorage.setItem(key, JSON.stringify(map));
+      } catch (err) { /* storage unavailable */ }
+      api.render({ keepScroll: true });
     },
     async download() {
       const api = hooks();

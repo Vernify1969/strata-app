@@ -82,6 +82,14 @@ test("job messages, help and notification settings stay with the person", async 
     assert.equal((await plumber("PATCH", "/api/me/notifications", { channels: { email: false }, events: { msg: true } })).status, 200);
     await alex("POST", "/api/jobs/" + jobId + "/messages", { contractorId, text: "The washer is in the lobby." });
     assert.equal((await plumber("GET", "/api/notifications")).json.notifications.length, 2);
+    const inApp = await plumber("GET", "/api/notifications");
+    const latest = inApp.json.notifications[inApp.json.notifications.length - 1];
+    assert.ok(latest.id);
+    const read = await plumber("POST", "/api/notifications/" + latest.id + "/read", {});
+    assert.equal(read.status, 200);
+    const again = await plumber("GET", "/api/notifications");
+    const saved = again.json.notifications.find(row => row.id === latest.id);
+    assert.ok(saved.read_at);
     assert.equal(outbox(server).filter(message => message.subject === "New message on Lobby tap").length, 1);
 
     const helen = await alex("GET", "/api/me/notifications");

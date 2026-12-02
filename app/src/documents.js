@@ -145,8 +145,16 @@ export function registerDocumentRoutes(app, { db, config, mail, sendError, requi
   });
 
   app.get("/api/notifications", requireUser, async (req, res) => {
-    const rows = await db.prepare("SELECT id, body, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50").all(req.user.id);
+    const rows = await db.prepare("SELECT id, body, created_at, read_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50").all(req.user.id);
     res.json({ notifications: rows });
+  });
+
+  app.post("/api/notifications/:id/read", requireJson, requireUser, async (req, res) => {
+    const row = await db.prepare("SELECT id FROM notifications WHERE id = ? AND user_id = ?").get(req.params.id, req.user.id);
+    if (!row) return sendError(res, 404, "That notice is not on your account.");
+    const now = new Date().toISOString();
+    await db.prepare("UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ?").run(now, row.id);
+    res.json({ ok: true, readAt: now });
   });
 
   app.post("/api/documents/alerts/run", requireJson, requireUser, async (req, res) => {
