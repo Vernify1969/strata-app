@@ -632,6 +632,7 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map(), co
     insuranceMillions: await jobInsuranceRequirementMillions(db, config, job, building),
     quoteDeadline: job.quote_deadline || "",
     workOrder: job.work_order || "",
+    budgetCodeId: job.budget_code_id || "",
     variations: (await db.prepare("SELECT * FROM job_variations WHERE job_id = ? ORDER BY created_at").all(job.id)).map(row => ({
       id: row.id, number: row.number, amount: row.amount_cents / 100, reason: row.reason, status: row.status, declineReason: row.decline_reason
     })),

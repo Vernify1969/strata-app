@@ -2216,6 +2216,7 @@ const PHOTOS = {
       "building-new": buildingNewScreen,
       reports: reportsScreen,
       pack: packScreen,
+      "budget-codes": budgetCodesScreen,
       office: officeScreen,
       emergency: emergencyScreen,
       guide: guideScreen,
@@ -2515,9 +2516,9 @@ const PHOTOS = {
     const query = "kind=" + encodeURIComponent(kind);
     const buildings = (state.buildings || []).map(building => {
       if (building.world === "private") {
-        return '<article class="card stack"><h2>' + esc(building.name) + '</h2><label class="field">Owner name<input data-field="ownerName.' + building.id + '" value="' + esc(building.ownerName || "") + '"></label><label class="field">Owner email<input data-field="ownerEmail.' + building.id + '" value="' + esc(building.ownerEmail || "") + '"></label><button class="btn btn-secondary" type="button" data-act="save-owner" data-id="' + building.id + '">Save owner</button><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement" target="_blank">Open the statement</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement.pdf" target="_blank">Download PDF</a><button class="btn btn-primary" type="button" data-act="send-statement" data-id="' + building.id + '">Email the statement</button><p class="small">Payment terms stay within the 14 day limit.</p></article>';
+        return '<article class="card stack"><h2>' + esc(building.name) + '</h2><label class="field">Owner name<input data-field="ownerName.' + building.id + '" value="' + esc(building.ownerName || "") + '"></label><label class="field">Owner email<input data-field="ownerEmail.' + building.id + '" value="' + esc(building.ownerEmail || "") + '"></label><button class="btn btn-secondary" type="button" data-act="save-owner" data-id="' + building.id + '">Save owner</button><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement" target="_blank">Open the statement</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement.pdf" target="_blank">Download PDF</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement.csv" download>Download CSV</a><button class="btn btn-primary" type="button" data-act="send-statement" data-id="' + building.id + '">Email the statement</button><p class="small">Payment terms stay within the 14 day limit. Spend by budget code is included.</p></article>';
       }
-      return '<article class="card stack"><h2>' + esc(building.name) + '</h2><label class="field">Committee emails<input data-field="committee.' + building.id + '" value="' + esc(building.committeeEmails || "") + '" placeholder="one@example.com, two@example.com"></label><button class="btn btn-secondary" type="button" data-act="save-committee" data-id="' + building.id + '">Save committee</button><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/committee-report" target="_blank">Open the Monthly Maintenance Report</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/committee-report.pdf" target="_blank">Download PDF</a><button class="btn btn-primary" type="button" data-act="submit-committee" data-id="' + building.id + '">Submit last month</button><p class="small">You can submit it once the month has ended. The sent copy stays as it was.</p></article>';
+      return '<article class="card stack"><h2>' + esc(building.name) + '</h2><label class="field">Committee emails<input data-field="committee.' + building.id + '" value="' + esc(building.committeeEmails || "") + '" placeholder="one@example.com, two@example.com"></label><button class="btn btn-secondary" type="button" data-act="save-committee" data-id="' + building.id + '">Save committee</button><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/committee-report" target="_blank">Open the Monthly Maintenance Report</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/committee-report.pdf" target="_blank">Download PDF</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/committee-report.csv" download>Download CSV</a><button class="btn btn-primary" type="button" data-act="submit-committee" data-id="' + building.id + '">Submit last month</button><p class="small">You can submit it once the month has ended. The sent copy stays as it was. Spend by budget code is included.</p></article>';
     }).join("");
     const jobs = (state.manager && state.manager.role === "property" ? ownJobs().filter(job => job.stage === "accepted" || job.stage === "released") : []).map(job =>
       '<p><strong>' + esc(job.title) + '</strong> <a href="/api/jobs/' + job.id + '/job-report" target="_blank">View job report</a> <a class="btn btn-secondary" href="/api/jobs/' + job.id + '/job-report.pdf" target="_blank">Download PDF</a> <button class="btn btn-secondary" type="button" data-act="send-job-report" data-id="' + job.id + '">Email to the owner</button></p>').join("");
@@ -2792,6 +2793,36 @@ const PHOTOS = {
     if (state.manager.role === "property") return false;
     return !b.tiersConfirmed;
   }
+  function budgetCodesScreen() {
+    const buildingId = (state.ctx && state.ctx.buildingId) || (state.buildings[0] && state.buildings[0].id);
+    const b = building(buildingId) || { name: "Building" };
+    const codes = (state.budgetCodesByBuilding && state.budgetCodesByBuilding[buildingId]) || [];
+    const draft = state.budgetCodeDraft || { name: "", reference: "" };
+    const list = codes.length
+      ? codes.map(c => '<article class="card stack"><div class="between"><h2>' + esc(c.name) + "</h2>" + (c.archived ? '<span class="pill pill-muted">Archived</span>' : "") + "</div>" +
+        (c.reference ? '<p class="small">' + esc(c.reference) + "</p>" : "") +
+        (c.archived ? '<p class="small muted">Still appears on past reports.</p>' : '<button class="btn btn-ghost" type="button" data-act="archive-budget-code" data-id="' + c.id + '" data-building="' + buildingId + '">Archive</button>') +
+        "</article>").join("")
+      : '<div class="card stack"><p class="muted">No codes yet. Add a name and optional reference below.</p></div>';
+    return '<div class="stack"><h1>Budget codes</h1><p class="muted">' + esc(b.name) + ' · For committee reporting only. Does not change approval budgets.</p>' + list +
+      '<div class="card stack"><h2>Add a code</h2>' +
+      field("Name", "text", "budgetCodeDraft.name", draft.name) +
+      field("Reference (optional)", "text", "budgetCodeDraft.reference", draft.reference) +
+      '<button class="btn btn-primary" type="button" data-act="add-budget-code" data-building="' + buildingId + '">Save code</button></div></div>';
+  }
+  function budgetCodeCard(job) {
+    if (state.role !== "manager" || !job.buildingId) return "";
+    const codes = (state.budgetCodesByBuilding && state.budgetCodesByBuilding[job.buildingId]) || [];
+    const picked = job.budgetCodeId || "";
+    const active = codes.filter(c => !c.archived || c.id === picked);
+    if (!active.length) {
+      return '<div class="card stack"><h2>Budget code</h2><p class="small">For committee reporting only.</p><button class="btn btn-secondary" type="button" data-act="open-budget-codes" data-id="' + job.buildingId + '">Add budget codes for this building</button></div>';
+    }
+    const opts = '<option value="">No code</option>' + active.map(c => '<option value="' + c.id + '"' + (picked === c.id ? " selected" : "") + ">" + esc(c.name) + (c.reference ? " · " + esc(c.reference) : "") + (c.archived ? " (archived)" : "") + "</option>").join("");
+    return '<div class="card stack"><h2>Budget code</h2><p class="small">For committee reporting only. Does not change approval budgets.</p>' +
+      '<label class="field">Code<select data-field="jobBudgetCode.' + job.id + '">' + opts + "</select></label>" +
+      '<button class="btn btn-secondary" type="button" data-act="save-job-budget" data-id="' + job.id + '">Save code</button></div>';
+  }
   function buildingsScreen() {
     const title = state.manager.role === "property" ? "Properties" : "Buildings";
     const query = String(state.buildingQuery || "").trim().toLowerCase();
@@ -2825,6 +2856,7 @@ const PHOTOS = {
         areaField("Saved access details", "building." + b.id + ".access", b.access) +
         field("How close a contractor must be for evidence (metres)", "number", "building." + b.id + ".captureM", b.captureM) +
         (b.overdueCount ? '<p class="notice notice-warn"><strong>A payment is overdue.</strong> A reminder has been sent to the payer. You can still post new jobs for this building.</p>' : "") +
+        '<p><button class="btn btn-secondary" type="button" data-act="open-budget-codes" data-id="' + b.id + '">Budget codes for reporting</button></p>' +
         '<label class="field">Who pays<select data-field="building.' + b.id + '.payer"><option value="accounts"' + ((b.payer || "accounts") === "accounts" ? " selected" : "") + ">OC or agency accounts</option><option value=\"owner\"" + (b.payer === "owner" ? " selected" : "") + ">The lot owner</option><option value=\"manager\"" + (b.payer === "manager" ? " selected" : "") + ">The manager</option></select></label>" +
         field("Payment email", "email", "building." + b.id + ".paymentEmail", b.paymentEmail || "", "Leave blank to use your email") +
         field("Payment terms (days)", "number", "building." + b.id + ".paymentTermsDays", b.paymentTermsDays == null ? 14 : b.paymentTermsDays) +
@@ -3340,7 +3372,7 @@ const PHOTOS = {
     if (["paid", "onsite", "fix1", "fix2"].indexOf(job.stage) !== -1) stage += arrivalCard(job) + accessCard(job);
     if (job.stage === "review0" || job.stage === "review1") stage += reviewPanel(job);
     if (job.stage === "released") stage += releasedManager(job);
-    return '<div class="stack">' + head + stage +
+    return '<div class="stack">' + head + stage + budgetCodeCard(job) +
       '<button class="btn btn-secondary" type="button" data-act="open-evidence" data-id="' + job.id + '">View evidence record</button>' +
       documentsCard(job, "manager") +
       paymentsCard(job) +
@@ -4128,6 +4160,16 @@ const PHOTOS = {
     if (field === "note.day") { state.noteDay = value; return true; }
     if (field === "doc.coverMillions") { state.docCoverMillions = Number(value); return false; }
     if (field === "office.minCoverMillions") { state.officeMinCoverMillions = Number(value); return false; }
+    if (field.indexOf("jobBudgetCode.") === 0) {
+      state.jobBudgetCode = state.jobBudgetCode || {};
+      state.jobBudgetCode[field.slice(14)] = value;
+      return false;
+    }
+    if (field.indexOf("budgetCodeDraft.") === 0) {
+      state.budgetCodeDraft = state.budgetCodeDraft || { name: "", reference: "" };
+      state.budgetCodeDraft[field.split(".")[1]] = value;
+      return false;
+    }
     if (field === "doc.declared") { state.docDeclared = !!value; return false; }
     if (field.indexOf("auth.") === 0) {
       const key = field.split(".")[1];
@@ -4363,7 +4405,12 @@ const PHOTOS = {
       if (act === "card-action" && offerState(job) === "outside") return;
       state.noticeJobFocus = job.id;
       push("job", { id: job.id }, job.title);
+      if (state.remote && window.StrataWire && state.role === "manager" && job.buildingId) window.StrataWire.loadBudgetCodes(job.buildingId);
       if (act === "card-action" && offerState(job) === "offer") render({ scrollOffer: true });
+      return;
+    }
+    if (act === "open-budget-codes" && state.remote && window.StrataWire) {
+      window.StrataWire.openBudgetCodes(t.dataset.id);
       return;
     }
     if (act === "open-evidence") { push("evidence", { id: t.dataset.id }, "Evidence"); return; }

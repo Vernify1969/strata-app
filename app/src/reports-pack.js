@@ -4,6 +4,7 @@ import { newId } from "./ids.js";
 import { moneySettings } from "./payments.js";
 import { APP_NAME } from "./branding.js";
 import { fixRequestReportLines, invoiceGstSummary, jobDocumentLinks, maintenanceBudgetLines, money, platformFeeGstNote } from "./report-tax.js";
+import { budgetSpendCsvRows, budgetSpendForBuilding, budgetSpendLines } from "./budget-code-spend.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const KINDS = ["weekly", "fortnightly", "monthly", "quarterly"];
@@ -70,6 +71,12 @@ export function registerReportPackRoutes(app, { db, config, mail, sendError, req
     sendPack(res, built, true);
   });
 
+  app.get("/api/buildings/:id/committee-report.csv", requireUser, async (req, res) => {
+    const built = await committeePack(db, config, req.user, req.params.id, req.query.month);
+    if (built.error) return sendError(res, built.status, built.error);
+    res.type("text/csv").send(csv(built.csvRows || []));
+  });
+
   app.post("/api/buildings/:id/committee-report/submit", requireJson, requireUser, async (req, res) => {
     const building = await managedBuilding(db, req.user, req.params.id);
     if (!building) return sendError(res, 404, "That building is not on your account.");
@@ -103,6 +110,12 @@ export function registerReportPackRoutes(app, { db, config, mail, sendError, req
     const built = await statementPack(db, config, req.user, req.params.id, req.query.month);
     if (built.error) return sendError(res, built.status, built.error);
     sendPack(res, built, true);
+  });
+
+  app.get("/api/buildings/:id/owner-statement.csv", requireUser, async (req, res) => {
+    const built = await statementPack(db, config, req.user, req.params.id, req.query.month);
+    if (built.error) return sendError(res, built.status, built.error);
+    res.type("text/csv").send(csv(built.csvRows || []));
   });
 
   app.post("/api/buildings/:id/owner-statement/send", requireJson, requireUser, async (req, res) => {
@@ -245,6 +258,11 @@ async function summaryFor(db, user, query, config = {}) {
   ];
   if (!completed.length) lines.push("No jobs were completed in this period.");
   for (const job of completed) lines.push(job.title + " · " + job.building_name + " · " + money(job.approved_cents) + (await hasInvoice(db, job.id) ? " · Invoice in" : " · No invoice yet"));
+  lines.push("", "Spend by budget code");
+  for (const building of buildings) {
+    const spendPack = await budgetSpendForBuilding(db, building, range, await jobsTouching(db, building, range));
+    lines.push(...budgetSpendLines(building.name, range.start + " to " + range.end, spendPack));
+  }
   lines.push("", "Print or save as PDF. Amounts are the agreed prices. A late invoice never stops a building from posting a job.");
   const rows = [["Completed date", "Building", "Job", "Work order", "Agreed price", "Invoice", "GST"]];
   for (const job of completed) {
@@ -259,7 +277,20 @@ async function summaryFor(db, user, query, config = {}) {
       invoice?.gst ? "yes" : "no"
     ]);
   }
+  for (const building of buildings) {
+    const spendPack = await budgetSpendForBuilding(db, building, range, await jobsTouching(db, building, range));
+    rows.push([]);
+    rows.push([building.name]);
+    rows.push(...budgetSpendCsvRows(spendPack));
+  }
   return { html: page(title, lines), lines, rows, title, text: lines.join("\n"), range };
+}
+
+async function budgetCodeLabel(db, codeId) {
+  if (!codeId) return "";
+  const row = await db.prepare("SELECT name, reference FROM budget_codes WHERE id = ?").get(codeId);
+  if (!row) return "Archived code";
+  return row.reference ? row.name + " · " + row.reference : row.name;
 }
 
 async function committeePack(db, config, user, buildingId, monthValue) {
@@ -287,13 +318,21 @@ async function committeePack(db, config, user, buildingId, monthValue) {
   ];
   if (!completed.length) lines.push("No jobs were completed in this month.");
   for (const job of completed) {
+    const codeBit = job.budget_code_id ? await budgetCodeLabel(db, job.budget_code_id) : "";
     const links = jobDocumentLinks(job.id);
-    lines.push(job.title + " · " + (job.work_order || "no work order") + " · " + money(job.approved_cents)
+    lines.push(job.title + " · " + (job.work_order || "no work order") + (codeBit ? " · " + codeBit : "") + " · " + money(job.approved_cents)
       + " · Quote, work order and invoice: same job documents in the app");
   }
+  const spendPack = await budgetSpendForBuilding(db, building, range, jobs);
+  lines.push(...budgetSpendLines(building.name, month, spendPack));
   lines.push("Download or email this report from Maintenance reports. The submitted copy stays as it was sent.");
   lines.push("Print or save as PDF from the report page.");
-  return { html: page("Monthly Maintenance Report", lines), lines, text: lines.join("\n"), title: "Monthly Maintenance Report" };
+  const csvRows = [["Job", "Work order", "Budget code", "Agreed price"]];
+  for (const job of completed) {
+    csvRows.push([job.title, job.work_order || "", await budgetCodeLabel(db, job.budget_code_id || ""), (Number(job.approved_cents || 0) / 100).toFixed(2)]);
+  }
+  csvRows.push(...budgetSpendCsvRows(spendPack));
+  return { html: page("Monthly Maintenance Report", lines), lines, csvRows, text: lines.join("\n"), title: "Monthly Maintenance Report" };
 }
 
 async function statementPack(db, config, user, buildingId, monthValue) {
@@ -315,10 +354,20 @@ async function statementPack(db, config, user, buildingId, monthValue) {
     "Work completed"
   ];
   if (!completed.length) lines.push("No work was completed this month.");
-  for (const job of completed) lines.push(job.title + " · " + money(job.approved_cents));
+  for (const job of completed) {
+    const codeBit = job.budget_code_id ? await budgetCodeLabel(db, job.budget_code_id) : "";
+    lines.push(job.title + (codeBit ? " · " + codeBit : "") + " · " + money(job.approved_cents));
+  }
+  const spendPack = await budgetSpendForBuilding(db, building, range, jobs);
+  lines.push(...budgetSpendLines(building.name, month, spendPack));
   lines.push("Payment terms are limited to " + limit + " days after the final invoice so the contractor is paid on time.");
   lines.push("This statement is for information. Payments are made in the app.");
-  return { html: page("Owner statement", lines), lines, text: lines.join("\n"), title: "Owner statement" };
+  const csvRows = [["Job", "Budget code", "Agreed price"]];
+  for (const job of completed) {
+    csvRows.push([job.title, await budgetCodeLabel(db, job.budget_code_id || ""), (Number(job.approved_cents || 0) / 100).toFixed(2)]);
+  }
+  csvRows.push(...budgetSpendCsvRows(spendPack));
+  return { html: page("Owner statement", lines), lines, csvRows, text: lines.join("\n"), title: "Owner statement" };
 }
 
 async function jobReportPack(db, config, user, jobId) {

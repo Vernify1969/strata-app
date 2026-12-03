@@ -512,6 +512,10 @@
       if (act === "convert-report" && state.remote) { this.convertReport(t.dataset.id); return true; }
       if (act === "dismiss-report" && state.remote) { this.dismissReport(t.dataset.id); return true; }
       if (act === "pack-schedule" && state.remote) { this.saveReportSchedule(t.dataset.schedule); return true; }
+      if (act === "open-budget-codes" && state.remote) { this.openBudgetCodes(t.dataset.id); return true; }
+      if (act === "add-budget-code" && state.remote) { this.addBudgetCode(t.dataset.building); return true; }
+      if (act === "archive-budget-code" && state.remote) { this.archiveBudgetCode(t.dataset.id, t.dataset.building); return true; }
+      if (act === "save-job-budget" && state.remote) { this.saveJobBudgetCode(t.dataset.id); return true; }
       if (act === "save-committee" && state.remote) { this.saveCommittee(t.dataset.id); return true; }
       if (act === "submit-committee" && state.remote) { this.submitCommittee(t.dataset.id); return true; }
       if (act === "save-owner" && state.remote) { this.saveOwner(t.dataset.id); return true; }
@@ -1498,6 +1502,50 @@
       const res = await call("POST", "/api/buildings/" + id + "/owner-statement/send", {});
       api.toast(res.ok ? "The owner statement was emailed." : (res.json.error || "The statement was not sent."));
       if (res.ok) await this.loadReports();
+    },
+    async loadBudgetCodes(buildingId) {
+      const state = hooks().state;
+      if (!buildingId) return;
+      state.budgetCodesByBuilding = state.budgetCodesByBuilding || {};
+      const res = await call("GET", "/api/buildings/" + buildingId + "/budget-codes");
+      if (res.ok) state.budgetCodesByBuilding[buildingId] = res.json.codes || [];
+    },
+    async openBudgetCodes(buildingId) {
+      const api = hooks();
+      const state = api.state;
+      await this.loadBudgetCodes(buildingId);
+      state.history.push({ screen: state.screen, ctx: Object.assign({}, state.ctx || {}), step: state.step, title: state.title });
+      state.ctx = { buildingId: buildingId };
+      state.screen = "budget-codes";
+      state.title = "Budget codes";
+      api.render();
+    },
+    async addBudgetCode(buildingId) {
+      const api = hooks();
+      const draft = api.state.budgetCodeDraft || {};
+      const res = await call("POST", "/api/buildings/" + buildingId + "/budget-codes", { name: draft.name || "", reference: draft.reference || "" });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The code was not saved."); return; }
+      api.state.budgetCodeDraft = { name: "", reference: "" };
+      await this.loadBudgetCodes(buildingId);
+      api.toast("Budget code saved.");
+      api.render();
+    },
+    async archiveBudgetCode(codeId, buildingId) {
+      const api = hooks();
+      const res = await call("PATCH", "/api/buildings/" + buildingId + "/budget-codes/" + codeId, { archived: true });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The code was not archived."); return; }
+      await this.loadBudgetCodes(buildingId);
+      api.toast("Code archived. History stays on reports.");
+      api.render();
+    },
+    async saveJobBudgetCode(jobId) {
+      const api = hooks();
+      const pick = (api.state.jobBudgetCode && api.state.jobBudgetCode[jobId]) || "";
+      const res = await call("PATCH", "/api/jobs/" + jobId + "/budget-code", { budgetCodeId: pick });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The code was not saved."); return; }
+      await loadJobs();
+      api.toast("Budget code saved on the job.");
+      api.render();
     },
     async sendJobReport(id) {
       const api = hooks();

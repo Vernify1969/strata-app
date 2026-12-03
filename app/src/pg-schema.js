@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS jobs (
         approvals TEXT NOT NULL DEFAULT '{}',
         payload TEXT NOT NULL DEFAULT '{}',
         created_at TEXT NOT NULL
-      , deposit_due_at TEXT NOT NULL DEFAULT '', deposit_reminded_at TEXT NOT NULL DEFAULT '', arrival_status TEXT NOT NULL DEFAULT '', arrival_eta INTEGER NOT NULL DEFAULT 0, arrival_at TEXT NOT NULL DEFAULT '', arrival_distance_m INTEGER, arrival_confirmed INTEGER NOT NULL DEFAULT 0, arrival_release_due_at TEXT NOT NULL DEFAULT '', arrival_dispute_at TEXT NOT NULL DEFAULT '', arrival_dispute_reason TEXT NOT NULL DEFAULT '', safety_answers TEXT NOT NULL DEFAULT '[]', stopped_unsafe INTEGER NOT NULL DEFAULT 0, review_reminded_at TEXT NOT NULL DEFAULT '', challenges TEXT NOT NULL DEFAULT '[]', work_order TEXT NOT NULL DEFAULT '', closed_at TEXT NOT NULL DEFAULT '');
+      , deposit_due_at TEXT NOT NULL DEFAULT '', deposit_reminded_at TEXT NOT NULL DEFAULT '', arrival_status TEXT NOT NULL DEFAULT '', arrival_eta INTEGER NOT NULL DEFAULT 0, arrival_at TEXT NOT NULL DEFAULT '', arrival_distance_m INTEGER, arrival_confirmed INTEGER NOT NULL DEFAULT 0, arrival_release_due_at TEXT NOT NULL DEFAULT '', arrival_dispute_at TEXT NOT NULL DEFAULT '', arrival_dispute_reason TEXT NOT NULL DEFAULT '', safety_answers TEXT NOT NULL DEFAULT '[]', stopped_unsafe INTEGER NOT NULL DEFAULT 0, review_reminded_at TEXT NOT NULL DEFAULT '', challenges TEXT NOT NULL DEFAULT '[]', work_order TEXT NOT NULL DEFAULT '', closed_at TEXT NOT NULL DEFAULT '', budget_code_id TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS jobs_org ON jobs(organisation_id);
 CREATE INDEX IF NOT EXISTS jobs_building ON jobs(building_id);
 CREATE TABLE IF NOT EXISTS quotes (
@@ -448,6 +448,16 @@ CREATE TABLE IF NOT EXISTS invoice_chases (
           last_at TEXT NOT NULL,
           count INTEGER NOT NULL DEFAULT 0
         );
+CREATE TABLE IF NOT EXISTS budget_codes (
+        id TEXT PRIMARY KEY,
+        building_id TEXT NOT NULL,
+        organisation_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        reference TEXT NOT NULL DEFAULT '',
+        archived_at TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+CREATE INDEX IF NOT EXISTS budget_codes_building ON budget_codes(building_id);
 CREATE TABLE IF NOT EXISTS login_attempts (
         email TEXT NOT NULL,
         ip TEXT NOT NULL DEFAULT '',

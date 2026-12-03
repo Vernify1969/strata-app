@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 35;
+export const SAFETY_SCHEMA_VERSION = 36;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -192,6 +192,31 @@ const MIGRATIONS = [
       /* SQLite cannot drop columns safely on all deployments; restore from backup if needed. */
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(35);
       await db.exec("PRAGMA user_version = 34");
+    }
+  },
+  {
+    version: 36,
+    name: "budget_codes_18c",
+    async up(db) {
+      await db.exec(`CREATE TABLE IF NOT EXISTS budget_codes (
+        id TEXT PRIMARY KEY,
+        building_id TEXT NOT NULL,
+        organisation_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        reference TEXT NOT NULL DEFAULT '',
+        archived_at TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`);
+      await db.exec("CREATE INDEX IF NOT EXISTS budget_codes_building ON budget_codes(building_id)");
+      const jobCols = (await db.prepare("PRAGMA table_info(jobs)").all()).map(row => row.name);
+      if (!jobCols.includes("budget_code_id")) {
+        await db.exec("ALTER TABLE jobs ADD COLUMN budget_code_id TEXT NOT NULL DEFAULT ''");
+      }
+    },
+    async down(db) {
+      await db.exec("DROP TABLE IF EXISTS budget_codes");
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(36);
+      await db.exec("PRAGMA user_version = 35");
     }
   }
 ];
