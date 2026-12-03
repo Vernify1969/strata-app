@@ -56,7 +56,7 @@ test("job messages, help and notification settings stay with the person", async 
     const contractorId = server.app.locals.db.prepare("SELECT contractor_user_id FROM quotes WHERE job_id = ?").get(jobId).contractor_user_id;
     assert.equal((await alex("POST", "/api/jobs/" + jobId + "/messages", { contractorId, text: "Email me at helen@riverside.example" })).status, 400);
 
-    const sent = await alex("POST", "/api/jobs/" + jobId + "/messages", { contractorId, text: "Is the tap in the lobby or the hall?" });
+    const sent = await alex("POST", "/api/jobs/" + jobId + "/messages", { text: "Is the tap in the lobby or the hall?" });
     assert.equal(sent.status, 201);
     const job = await plumber("GET", "/api/jobs/" + jobId);
     assert.equal(job.json.job.messages.length, 1);
@@ -72,15 +72,14 @@ test("job messages, help and notification settings stay with the person", async 
     assert.equal(quiet.json.events.msg, false);
     assert.equal(quiet.json.events.job, true);
     assert.equal(quiet.json.urgentAlwaysEmail, true);
-    assert.equal(quiet.json.smsSends, false);
     assert.equal((await plumber("PATCH", "/api/me/notifications", { events: { urgent: false } })).status, 400);
     assert.equal((await plumber("PATCH", "/api/me/notifications", { events: { quote: false } })).status, 400);
-    await alex("POST", "/api/jobs/" + jobId + "/messages", { contractorId, text: "One more question about the washer." });
+    await alex("POST", "/api/jobs/" + jobId + "/messages", { text: "One more question about the washer." });
     assert.equal((await plumber("GET", "/api/notifications")).json.notifications.length, 1);
     assert.equal(outbox(server).filter(message => message.subject === "New message on Lobby tap").length, 1);
 
     assert.equal((await plumber("PATCH", "/api/me/notifications", { channels: { email: false }, events: { msg: true } })).status, 200);
-    await alex("POST", "/api/jobs/" + jobId + "/messages", { contractorId, text: "The washer is in the lobby." });
+    await alex("POST", "/api/jobs/" + jobId + "/messages", { text: "The washer is in the lobby." });
     assert.equal((await plumber("GET", "/api/notifications")).json.notifications.length, 2);
     const inApp = await plumber("GET", "/api/notifications");
     const latest = inApp.json.notifications[inApp.json.notifications.length - 1];
@@ -95,15 +94,13 @@ test("job messages, help and notification settings stay with the person", async 
     const helen = await alex("GET", "/api/me/notifications");
     assert.equal(helen.json.events.quote, true);
     assert.equal(helen.json.events.job, undefined);
-    assert.equal((await alex("PATCH", "/api/me/notifications", { channels: { sms: true } })).json.channels.sms, true);
-    assert.equal((await plumber("GET", "/api/me/notifications")).json.channels.sms, false);
+    assert.equal((await alex("GET", "/api/me/notifications")).json.channels.sms, undefined);
 
-    const urgent = planNotice({ channels: { email: false, sms: true, push: false }, events: {} }, "pay", true);
+    const urgent = planNotice({ channels: { email: false, push: false }, events: {} }, "pay", true);
     assert.equal(urgent.email, true);
-    assert.equal(urgent.sms, false);
-    const off = planNotice({ channels: { email: true, sms: true, push: true }, events: { msg: false } }, "msg", false);
+    assert.equal(urgent.sms, undefined);
+    const off = planNotice({ channels: { email: true, push: true }, events: { msg: false } }, "msg", false);
     assert.equal(off.email, false);
-    assert.equal(off.sms, false);
     assert.equal(off.inApp, false);
 
     const push = await plumber("POST", "/api/me/push", { demo: true });

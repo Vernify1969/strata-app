@@ -3520,18 +3520,19 @@ const PHOTOS = {
       questions.map(item => '<details class="card"><summary>' + esc(item[0]) + '</summary><p>' + esc(item[1]) + "</p></details>").join("") + "</div>";
   }
   function notifyScreen() {
-    const prefs = state.notify || { channels: { email: true, sms: false, push: true }, events: {} };
+    const prefs = state.notify || { channels: { email: true, push: true }, events: {} };
     const events = state.role === "contractor"
       ? [["job", "A new job near me"], ["offer", "My offer is accepted or declined"], ["pay", "A payment is released"], ["review", "The manager accepts or challenges my work"], ["msg", "A message arrives"], ["expiry", "My licence or insurance is about to expire"]]
       : [["quote", "A quote arrives"], ["work", "The contractor hands in work to review"], ["pay", "A payment is due or overdue"], ["report", "A new QR report arrives"], ["late", "An invoice is late"], ["msg", "A message arrives"], ["expiry", "A contractor’s licence or insurance is about to end"]];
     const box = (field, on, label) => '<label class="check"><input type="checkbox" data-field="' + field + '"' + (on ? " checked" : "") + "> <span>" + label + "</span></label>";
-    return '<div class="stack"><h1>Notification settings</h1><p class="small">Choose what you are told about and how. Urgent and emergency alerts always come by email. They cannot be switched off, and they are never sent by text message.</p>' +
-      '<h2>How</h2><div class="card stack">' + box("notify.ch.email", prefs.channels.email !== false, "Email") + box("notify.ch.sms", !!prefs.channels.sms, "Text message (never used for urgent alerts)") + box("notify.ch.push", prefs.channels.push !== false, "Push notification on this phone") +
-      '<button class="btn btn-secondary" type="button" data-act="enable-push">Turn on push on this phone</button><p class="small">Text messages are saved as a choice only. No text service is connected yet.</p></div>' +
+    return '<div class="stack"><h1>Notification settings</h1><p class="small">Choose what you are told about and how. Urgent and emergency alerts always come by email and as in-app notices. They cannot be switched off. This app does not send text messages.</p>' +
+      '<h2>How</h2><div class="card stack">' + box("notify.ch.email", prefs.channels.email !== false, "Email") + box("notify.ch.push", prefs.channels.push !== false, "Push notification on this phone") +
+      '<button class="btn btn-secondary" type="button" data-act="enable-push">Turn on push on this phone</button></div>' +
       '<h2>What</h2><div class="card stack">' + events.map(item => box("notify.ev." + item[0], prefs.events[item[0]] !== false, item[1])).join("") +
       '<label class="check"><input type="checkbox" checked disabled> <span>Urgent and emergency alerts (always by email)</span></label></div></div>';
   }
   function messagesCard(job) {
+    const shared = job.messagesShared || (job.stage === "open" && !job.awardedQuoteId);
     const people = [];
     const seen = {};
     (state.quotes || []).filter(quote => quote.jobId === job.id).forEach(quote => {
@@ -3541,15 +3542,18 @@ const PHOTOS = {
       people.push({ id: quote.contractorId, name: person ? person.name : "Contractor" });
     });
     const forId = state.messageFor || (people[0] && people[0].id) || "";
-    const rows = (job.messages || []).filter(item => state.role === "contractor" || !forId || item.contractorId === forId);
+    const rows = shared ? (job.messages || []) : (job.messages || []).filter(item => state.role === "contractor" || !forId || item.contractorId === forId);
     const list = rows.map(item => "<p><strong>" + esc(item.author) + "</strong> " + esc(item.text) + "</p>").join("") || "<p>No messages yet.</p>";
-    const choose = state.role !== "contractor" && people.length > 1
+    const choose = !shared && state.role !== "contractor" && people.length > 1
       ? '<label class="field">Contractor<select data-field="messageFor">' + people.map(person => '<option value="' + esc(person.id) + '"' + (person.id === forId ? " selected" : "") + ">" + esc(person.name) + "</option>").join("") + "</select></label>"
       : "";
-    return '<div class="card stack"><h2>Notices and updates on this job</h2><p class="small muted">Managers and contractors can both add an update here.</p>' + choose + list +
+    const intro = shared
+      ? '<p class="small muted">Before a quote is approved, every contractor on this job can read these questions and replies. Use email and in-app notices only — no text messages.</p>'
+      : '<p class="small muted">Managers and the booked contractor can add an update here.</p>';
+    return '<div class="card stack"><h2>Notices and updates on this job</h2>' + intro + choose + list +
       '<label class="field">Add an update<textarea data-field="messageDraft" maxlength="500" placeholder="What should the other side know about this job?">' + esc(state.messageDraft || "") + "</textarea></label>" +
-      '<button class="btn btn-secondary" type="button" data-act="send-message" data-id="' + job.id + '" data-contractor="' + esc(forId) + '">Add notice</button>' +
-      '<p class="small">Phone numbers and emails cannot be shared before the job is booked.</p></div>';
+      '<button class="btn btn-secondary" type="button" data-act="send-message" data-id="' + job.id + '" data-contractor="' + esc(shared ? "" : forId) + '">Add notice</button>' +
+      (shared ? '<p class="small">Phone numbers and emails stay hidden until a quote is approved.</p>' : "") + '</div>';
   }
   function requirementLines(job) {
     const p = placeOf(job);

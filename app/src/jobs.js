@@ -12,6 +12,8 @@ import { approvalFor, depositAllowed, depositCents, hasContact, invoiceDecision,
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const NO_STRIKE = new Set(["The site was unsafe", "The manager changed the job or the access"]);
+/** Shared job Q&A before a quote is approved (stored in job_messages.contractor_user_id). */
+export const JOB_MESSAGE_BROADCAST = "";
 
 export function registerJobRoutes(app, { db, config = {}, mail, sendError, requireUser, requireJson }) {
   app.patch("/api/me/work", requireJson, requireUser, async (req, res) => {
@@ -276,21 +278,41 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     if (!text || text.length > 500) return sendError(res, 400, "Write a message of up to 500 characters.");
     const booked = !!job.awarded_quote_id;
     if (!booked && hasContact(text)) return sendError(res, 400, "Phone numbers and emails cannot be shared before the job is booked.");
-    const contractorId = req.user.role === "contractor" ? req.user.id : String(req.body?.contractorId || "");
-    if (req.user.role === "contractor" && contractorId !== req.user.id) return sendError(res, 403, "You can only write in your own thread.");
-    if (!contractorId) return sendError(res, 400, "Choose the contractor this message is for.");
-    const onJob = await db.prepare("SELECT 1 AS ok FROM quotes WHERE job_id = ? AND contractor_user_id = ?").get(job.id, contractorId) || job.contractor_user_id === contractorId;
-    if (!onJob) return sendError(res, 400, "That contractor is not on this job.");
+    let contractorId;
+    if (!booked) {
+      if (req.user.role === "contractor") {
+        const quoted = await db.prepare("SELECT 1 AS ok FROM quotes WHERE job_id = ? AND contractor_user_id = ? AND status != 'withdrawn'").get(job.id, req.user.id);
+        if (!quoted) return sendError(res, 403, "Only contractors who have quoted can ask a question here.");
+      }
+      contractorId = JOB_MESSAGE_BROADCAST;
+    } else {
+      contractorId = req.user.role === "contractor" ? req.user.id : String(req.body?.contractorId || "");
+      if (req.user.role === "contractor" && contractorId !== req.user.id) return sendError(res, 403, "You can only write in your own thread.");
+      if (!contractorId) return sendError(res, 400, "Choose the contractor this message is for.");
+      const onJob = await db.prepare("SELECT 1 AS ok FROM quotes WHERE job_id = ? AND contractor_user_id = ?").get(job.id, contractorId) || job.contractor_user_id === contractorId;
+      if (!onJob) return sendError(res, 400, "That contractor is not on this job.");
+    }
     const id = newId();
     const now = new Date().toISOString();
     await db.prepare(`INSERT INTO job_messages (id, job_id, contractor_user_id, author_user_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
       .run(id, job.id, contractorId, req.user.id, text, now);
     await addEvent(db, job.id, req.user.name, "Message sent.");
-    const recipients = req.user.role === "contractor"
-      ? await db.prepare(`SELECT DISTINCT users.id, users.email FROM users
-          JOIN building_assignments ON building_assignments.user_id = users.id
-          WHERE building_assignments.building_id = ? AND users.id != ?`).all(job.building_id, req.user.id)
-      : [await db.prepare("SELECT id, email FROM users WHERE id = ?").get(contractorId)].filter(Boolean);
+    let recipients;
+    if (!booked) {
+      const managers = await db.prepare(`SELECT DISTINCT users.id, users.email FROM users
+        JOIN building_assignments ON building_assignments.user_id = users.id
+        WHERE building_assignments.building_id = ?`).all(job.building_id);
+      const contractors = await db.prepare(`SELECT DISTINCT users.id, users.email FROM users
+        JOIN quotes ON quotes.contractor_user_id = users.id
+        WHERE quotes.job_id = ? AND quotes.status != 'withdrawn'`).all(job.id);
+      recipients = [...managers, ...contractors];
+    } else if (req.user.role === "contractor") {
+      recipients = await db.prepare(`SELECT DISTINCT users.id, users.email FROM users
+        JOIN building_assignments ON building_assignments.user_id = users.id
+        WHERE building_assignments.building_id = ? AND users.id != ?`).all(job.building_id, req.user.id);
+    } else {
+      recipients = [await db.prepare("SELECT id, email FROM users WHERE id = ?").get(contractorId)].filter(Boolean);
+    }
     for (const person of recipients) {
       if (!person || person.id === req.user.id) continue;
       await deliverNotice(db, mail, config, {
@@ -486,6 +508,8 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
   const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
   const booked = job.contractor_user_id && (user.role !== "contractor" || job.contractor_user_id === user.id);
   const showAddress = user.role !== "contractor" || (job.contractor_user_id === user.id && job.stage !== "open");
+  const approximate = user.role === "contractor" && !showAddress;
+  const areaCentre = approximate ? centreOf(building.postcode || "") : null;
   const payload = JSON.parse(job.payload || "{}");
   const rows = (await db.prepare("SELECT * FROM quotes WHERE job_id = ? AND status != 'withdrawn'").all(job.id))
     .filter(quote => user.role !== "contractor" || quote.contractor_user_id === user.id);
@@ -557,8 +581,13 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
     messages: (await db.prepare(`SELECT job_messages.id, job_messages.body, job_messages.created_at, job_messages.contractor_user_id, users.name AS author
       FROM job_messages JOIN users ON users.id = job_messages.author_user_id
       WHERE job_messages.job_id = ? ORDER BY job_messages.created_at`).all(job.id))
-      .filter(row => user.role !== "contractor" || row.contractor_user_id === user.id)
+      .filter(row => {
+        if (!job.awarded_quote_id) return true;
+        if (user.role !== "contractor") return true;
+        return row.contractor_user_id === user.id;
+      })
       .map(row => ({ id: row.id, contractorId: row.contractor_user_id, author: row.author, text: row.body, at: row.created_at })),
+    messagesShared: !job.awarded_quote_id,
     closeState: job.closed_at ? "closed" : (await closeReady(db, job)).ok ? "ready" : "",
     closedAt: job.closed_at || "",
     stage: job.stage,
@@ -588,10 +617,10 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
     place: {
       buildingName: showAddress ? building.name : building.suburb,
       streetNumber: showAddress ? building.street_number : "",
-      street: building.street,
+      street: showAddress ? building.street : "",
       suburb: building.suburb,
-      lat: building.lat,
-      lng: building.lng,
+      lat: showAddress ? building.lat : (areaCentre ? areaCentre.lat : null),
+      lng: showAddress ? building.lng : (areaCentre ? areaCentre.lng : null),
       oc: showAddress ? building.oc_plan : "",
       access: showAddress ? building.access_note : "",
       open: building.open_time,

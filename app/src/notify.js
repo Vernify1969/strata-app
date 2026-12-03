@@ -27,7 +27,7 @@ export const HELP_QUESTIONS = [
   ["What if the work is not right?", `You have 72 hours to accept the work or challenge it with photos. If the 72 hours end on a weekend or public holiday, the review stays open until 5 pm on the next working day. ${APP_NAME} keeps the evidence but does not decide who is right.`],
   ["Can I change a request?", "Yes, until the first quote arrives. After that, cancel it and send a new one, or ask the contractors a question in the messages."],
   ["What if no one quotes?", "The request shows the date quotes are wanted by. You can extend it by two days."],
-  ["How do I stop being notified?", "Open Profile, then Notification settings. Urgent and emergency alerts always stay on, and always come by email."],
+  ["How do I stop being notified?", "Open Profile, then Notification settings. Urgent and emergency alerts always stay on, and always come by email and in-app notices."],
   ["How do I get or delete my data?", "Open Profile, then My data and privacy. You can download what the app holds about you, or send a privacy request to get a copy, correct it or delete it. Some records must be kept, such as tax records and the other person’s side of a job."]
 ];
 
@@ -56,24 +56,22 @@ export function eventList(role) {
 }
 
 export function readPrefs(row) {
-  const channels = parseJson(row?.notify_channels, { email: true, sms: false, push: true });
+  const stored = parseJson(row?.notify_channels, { email: true, push: true });
   const events = parseJson(row?.notify_events, {});
   return {
     channels: {
-      email: channels.email !== false,
-      sms: channels.sms === true,
-      push: channels.push !== false
+      email: stored.email !== false,
+      push: stored.push !== false
     },
     events
   };
 }
 
 export function planNotice(prefs, event, urgent = false) {
-  if (urgent) return { email: true, sms: false, push: prefs.channels.push !== false, inApp: true };
-  if (prefs.events[event] === false) return { email: false, sms: false, push: false, inApp: false };
+  if (urgent) return { email: true, push: prefs.channels.push !== false, inApp: true };
+  if (prefs.events[event] === false) return { email: false, push: false, inApp: false };
   return {
     email: prefs.channels.email !== false,
-    sms: false,
     push: prefs.channels.push !== false,
     inApp: true
   };
@@ -93,7 +91,7 @@ export async function deliverNotice(db, mail, config, { userId, email, event, ur
     await db.prepare("INSERT INTO notifications (id, user_id, body, created_at) VALUES (?, ?, ?, ?)").run(newId(), userId, text, new Date().toISOString());
   }
   const pushed = plan.push ? await sendPush(db, config, userId, { title: subject, body: text }) : 0;
-  return { emailed, pushed, sms: false };
+  return { emailed, pushed };
 }
 
 export function registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson }) {
@@ -111,8 +109,7 @@ export function registerNotifyRoutes(app, { db, config, sendError, requireUser, 
     res.json({
       channels: prefs.channels,
       events: eventState(req.user.role, prefs.events),
-      urgentAlwaysEmail: true,
-      smsSends: false
+      urgentAlwaysEmail: true
     });
   });
 
@@ -123,7 +120,6 @@ export function registerNotifyRoutes(app, { db, config, sendError, requireUser, 
     const current = readPrefs(req.user);
     const channels = {
       email: req.body?.channels?.email == null ? current.channels.email : !!req.body.channels.email,
-      sms: req.body?.channels?.sms == null ? current.channels.sms : !!req.body.channels.sms,
       push: req.body?.channels?.push == null ? current.channels.push : !!req.body.channels.push
     };
     const allowed = new Set(eventList(req.user.role).map(item => item[0]));
@@ -136,7 +132,7 @@ export function registerNotifyRoutes(app, { db, config, sendError, requireUser, 
     await db.prepare("UPDATE users SET notify_channels = ?, notify_events = ? WHERE id = ?").run(JSON.stringify(channels), JSON.stringify(events), req.user.id);
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "notify.updated", subjectType: "user", subjectId: req.user.id, detail: { channels } });
     const saved = readPrefs(await db.prepare("SELECT notify_channels, notify_events FROM users WHERE id = ?").get(req.user.id));
-    res.json({ channels: saved.channels, events: eventState(req.user.role, saved.events), urgentAlwaysEmail: true, smsSends: false });
+    res.json({ channels: saved.channels, events: eventState(req.user.role, saved.events), urgentAlwaysEmail: true });
   });
 
   app.post("/api/me/push", requireJson, requireUser, async (req, res) => {
