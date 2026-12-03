@@ -2,7 +2,7 @@ import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { moneySettings } from "./payments.js";
 import { APP_NAME } from "./branding.js";
-import { invoiceGstSummary, jobDocumentLinks, maintenanceBudgetLines, money, platformFeeGstNote } from "./report-tax.js";
+import { fixRequestReportLines, invoiceGstSummary, jobDocumentLinks, maintenanceBudgetLines, money, platformFeeGstNote } from "./report-tax.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const KINDS = ["weekly", "fortnightly", "monthly", "quarterly"];
@@ -343,6 +343,8 @@ async function jobReportPack(db, config, user, jobId) {
     "Work order: " + links.workOrder,
     "Invoice document: " + links.invoice,
     "Managers and contractors open the same quote, work order and invoice from the job.",
+    "",
+    ...(await fixRequestReportLines(db, job, config.publicBaseUrl || "")),
     "This report was generated from the job record. Download or email it from Maintenance reports."
   ];
   return { html: page("Job report", lines), lines, text: lines.join("\n"), title: "Job report" };

@@ -168,6 +168,25 @@ export function registerEvidenceRoutes(app, { db, config, mail, sendError, requi
     res.send(bytes);
   });
 
+  app.post("/api/jobs/:id/challenge-evidence", requireJson, requireUser, async (req, res) => {
+    const job = await managerJob(db, req.user, req.params.id);
+    if (!job) return sendError(res, 404, "That job is not on your account.");
+    if (job.stage !== "review0" && job.stage !== "review1") {
+      return sendError(res, 400, "Photos for a challenge can only be added during the 72-hour review.");
+    }
+    const stage = job.stage === "review0" ? "challenge1" : "challenge2";
+    const existing = await db.prepare("SELECT kind FROM job_evidence WHERE job_id = ? AND stage = ?").all(job.id, stage);
+    if (existing.filter(row => row.kind === "photo").length >= 10) return sendError(res, 400, "You can add up to 10 photos for this challenge.");
+    const id = newId();
+    const stored = await writeEvidence(config, id, "photo", req.body?.data);
+    if (stored.error) return sendError(res, 400, stored.error);
+    await db.prepare("INSERT INTO job_evidence (id, job_id, stage, kind, distance_m, stored_name, content_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
+      id, job.id, stage, "photo", null, stored.name, stored.type, new Date().toISOString()
+    );
+    await addEvent(db, job.id, req.user.name, "Manager photo added for a challenge (" + stage + ").");
+    res.status(201).json({ id, kind: "photo", stage });
+  });
+
   app.get("/api/jobs/:id/evidence.txt", requireUser, async (req, res) => {
     const job = await visible(db, req.user, req.params.id);
     if (!job) return sendError(res, 404, "That job is not on your account.");

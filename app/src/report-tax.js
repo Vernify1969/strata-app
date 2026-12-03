@@ -1,4 +1,5 @@
 import { gstInCents } from "./rules.js";
+import { CHALLENGE_STAGES, fixRoundLabel } from "./challenge-evidence.js";
 
 export function money(cents) {
   return "A$" + (Number(cents || 0) / 100).toFixed(2);
@@ -68,6 +69,45 @@ export async function invoiceGstSummary(db, jobs) {
     }
   }
   return { withGst, gstCents };
+}
+
+export async function fixRequestReportLines(db, job, baseUrl = "") {
+  let challenges = [];
+  try {
+    challenges = JSON.parse(job.challenges || "[]");
+  } catch {
+    challenges = [];
+  }
+  if (!Array.isArray(challenges)) challenges = [];
+  const lines = [
+    "Fix and re-clean requests",
+    "Each hand-in starts a 72-hour review window. A challenge must include manager photos of what is wrong."
+  ];
+  if (!challenges.length) {
+    lines.push("No fix requests were made.");
+    return lines;
+  }
+  for (let index = 0; index < challenges.length; index++) {
+    const round = challenges[index];
+    lines.push(fixRoundLabel(index) + ": " + (round.items || []).join(", "));
+    if (round.note) lines.push("Manager note: " + round.note);
+    if (round.at) lines.push("Requested at: " + String(round.at).slice(0, 19).replace("T", " "));
+    let photoIds = Array.isArray(round.photoIds) ? round.photoIds : [];
+    if (!photoIds.length) {
+      const stage = CHALLENGE_STAGES[index] || "";
+      if (stage) {
+        photoIds = (await db.prepare("SELECT id FROM job_evidence WHERE job_id = ? AND stage = ? AND kind = 'photo' ORDER BY created_at").all(job.id, stage)).map(row => row.id);
+      }
+    }
+    if (!photoIds.length) lines.push("Manager photos: none recorded");
+    else {
+      lines.push("Manager photos of what is wrong: " + photoIds.length);
+      for (const id of photoIds) {
+        lines.push("Photo: " + (baseUrl || "") + "/api/jobs/" + job.id + "/evidence/" + id);
+      }
+    }
+  }
+  return lines;
 }
 
 export function jobDocumentLinks(jobId) {

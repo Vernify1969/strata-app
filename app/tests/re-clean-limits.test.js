@@ -23,6 +23,13 @@ async function onsiteToReview(plumber, alex, id, building) {
   assert.equal(submitted.json.stage, "review0");
 }
 
+const tinyPhoto = "data:image/png;base64," + Buffer.from("challenge-photo").toString("base64");
+
+async function challengePhoto(manager, id) {
+  const res = await manager("POST", "/api/jobs/" + id + "/challenge-evidence", { data: tinyPhoto });
+  assert.equal(res.status, 201);
+}
+
 async function fixEvidence(plumber, id, building, stage) {
   for (let n = 0; n < 2; n += 1) {
     await plumber("POST", "/api/jobs/" + id + "/evidence", { stage, kind: "photo", lat: building.lat, lng: building.lng });
@@ -60,6 +67,8 @@ test("a job allows one fix and one final fix, then releases payment", async () =
     assert.equal((await alex("POST", "/api/jobs/" + id + "/approve", { quoteId: quote.json.quoteId })).status, 200);
     await onsiteToReview(plumber, alex, id, building);
 
+    assert.equal((await alex("POST", "/api/jobs/" + id + "/challenge", { items: ["Replace the washer"] })).status, 400);
+    await challengePhoto(alex, id);
     const fix1 = await alex("POST", "/api/jobs/" + id + "/challenge", { items: ["Replace the washer"], note: "Still dripping" });
     assert.equal(fix1.json.stage, "fix1");
     assert.equal((await alex("POST", "/api/jobs/" + id + "/challenge", { items: ["Replace the washer"] })).status, 400);
@@ -67,6 +76,7 @@ test("a job allows one fix and one final fix, then releases payment", async () =
     await fixEvidence(plumber, id, building, "fix1");
     assert.equal((await plumber("POST", "/api/jobs/" + id + "/submit-work", {})).json.stage, "review1");
 
+    await challengePhoto(alex, id);
     const fix2 = await alex("POST", "/api/jobs/" + id + "/challenge", { items: ["Test for leaks"], note: "Leak remains" });
     assert.equal(fix2.json.stage, "fix2");
     const blocked = await alex("POST", "/api/jobs/" + id + "/challenge", { items: ["Test for leaks"] });

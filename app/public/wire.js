@@ -1007,6 +1007,14 @@
       api.toast("Work stopped. There is no penalty and no strike.");
       api.render();
     },
+    async saveChallengePhoto(jobId, data) {
+      const api = hooks();
+      const res = await call("POST", "/api/jobs/" + jobId + "/challenge-evidence", { data: data || "" });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The photo was not saved."); return; }
+      await loadJobs();
+      api.toast("Challenge photo saved.");
+      api.render();
+    },
     async saveEvidence(jobId, stage, kind, data) {
       const api = hooks();
       const job = api.state.jobs.find(item => item.id === jobId) || {};
@@ -1024,6 +1032,13 @@
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => this.saveEvidence(input.dataset.id, input.dataset.stage, input.dataset.capture, reader.result);
+      reader.readAsDataURL(file);
+    },
+    challengePhoto(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => this.saveChallengePhoto(input.dataset.challenge, reader.result);
       reader.readAsDataURL(file);
     },
     async challengeWork(jobId) {

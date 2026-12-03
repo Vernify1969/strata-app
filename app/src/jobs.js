@@ -6,6 +6,7 @@ import { moneySettings, releaseJobPayments, requestCapture } from "./payments.js
 import { closeReady } from "./payment-requests.js";
 import { deliverNotice } from "./notify.js";
 import { takeNumber } from "./job-papers.js";
+import { challengeStageForReview } from "./challenge-evidence.js";
 import { approvalFor, depositAllowed, depositCents, hasContact, invoiceDecision, nextChallengeStage, reviewEndsAt } from "./rules.js";
 import { withTransaction } from "./db-safety.js";
 
@@ -356,8 +357,11 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     if (!Array.isArray(req.body?.items) || !req.body.items.length) return sendError(res, 400, "Choose at least one item to challenge.");
     const items = req.body.items.map(item => String(item).slice(0, 200)).slice(0, 20);
     const note = String(req.body?.note || "").slice(0, 500);
+    const photoStage = challengeStageForReview(job.stage);
+    const photos = await db.prepare("SELECT id FROM job_evidence WHERE job_id = ? AND stage = ? AND kind = 'photo'").all(job.id, photoStage);
+    if (!photos.length) return sendError(res, 400, "Add at least one photo showing what is wrong before you challenge. The review window is 72 hours.");
     const rounds = JSON.parse(job.challenges || "[]");
-    rounds.push({ items, note, at: new Date().toISOString() });
+    rounds.push({ items, note, at: new Date().toISOString(), photoIds: photos.map(row => row.id) });
     const next = allowed.stage;
     await db.prepare("UPDATE jobs SET stage = ?, challenges = ? WHERE id = ?").run(next, JSON.stringify(rounds), job.id);
     await addEvent(db, job.id, req.user.name, "Manager challenged: " + items.join(", ") + ".");
@@ -398,7 +402,7 @@ function safetyAnswers(raw) {
 }
 
 async function evidenceBundle(db, jobId) {
-  const bundle = { before: [], after: [], fix1: [], fix2: [] };
+  const bundle = { before: [], after: [], fix1: [], fix2: [], challenge1: [], challenge2: [] };
   const rows = await db.prepare("SELECT * FROM job_evidence WHERE job_id = ? ORDER BY created_at").all(jobId);
   for (const row of rows) {
     if (!bundle[row.stage]) continue;

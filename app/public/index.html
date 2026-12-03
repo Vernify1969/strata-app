@@ -3255,6 +3255,8 @@ const PHOTOS = {
     const before = job.evidence.before || [];
     const after = job.evidence.after || [];
     const fix = job.stage === "review1" ? (job.evidence.fix1 || []) : [];
+    const challengeKey = job.stage === "review1" ? "challenge2" : "challenge1";
+    const challengePhotos = (job.evidence && job.evidence[challengeKey]) || [];
     const fixesUsed = (job.challenges || []).length;
     const canChallenge = (job.stage === "review0" && fixesUsed === 0) || (job.stage === "review1" && fixesUsed === 1);
     const limitNote = job.stage === "review0"
@@ -3269,6 +3271,8 @@ const PHOTOS = {
       "<h3>After</h3><div class=\"thumbs\">" + (mediaThumbs(after, tradeById(job.tradeId).hue) || '<p class="muted">No after photos.</p>') + "</div>" +
       (job.stage === "review1" ? "<h3>First fix</h3><div class=\"thumbs\">" + (mediaThumbs(fix, 20) || "") + "</div>" : "") +
       "<h3>Agreed scope</h3>" + checks +
+      "<h3>Photos of what is wrong</h3><p class=\"small\">Add at least one photo before you challenge. The review window is 72 hours.</p><div class=\"thumbs\">" + (mediaThumbs(challengePhotos, 24) || '<p class="muted">No challenge photos yet.</p>') + '</div>' +
+      (state.remote ? '<label class="btn btn-secondary">Add challenge photo<input class="sr" type="file" accept="image/*" data-challenge="' + job.id + '"></label>' : "") +
       areaField("Note for the contractor (optional)", "challenge.note", state.challengeNote || "") +
       '<button class="btn btn-primary" type="button" data-act="accept" data-id="' + job.id + '">Accept the work</button>' +
       (canChallenge ? '<button class="btn btn-secondary" type="button" data-act="challenge" data-id="' + job.id + '">' + (job.stage === "review1" ? "Ask for the final fix" : "Ask for a fix") + "</button>" : "") +
@@ -4560,6 +4564,10 @@ const PHOTOS = {
     }
     if (el.dataset && el.dataset.capture && state.remote && window.StrataWire) {
       window.StrataWire.captureFile(el);
+      return;
+    }
+    if (el.dataset && el.dataset.challenge && state.remote && window.StrataWire) {
+      window.StrataWire.challengePhoto(el);
       return;
     }
     if (!el.dataset || !el.dataset.field) return;

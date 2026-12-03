@@ -63,6 +63,9 @@ test("arrival, evidence and a safety stop are saved, and the review reminder goe
     assert.equal(file.status, 200);
     const submitted = await plumber("POST", "/api/jobs/" + id + "/submit-work", {});
     assert.equal(submitted.json.stage, "review0");
+    assert.equal((await alex("POST", "/api/jobs/" + id + "/challenge-evidence", {
+      data: "data:image/png;base64," + Buffer.from("wet-tap").toString("base64")
+    })).status, 201);
     const challenged = await alex("POST", "/api/jobs/" + id + "/challenge", { items: ["Replace the washer"], note: "It still drips" });
     assert.equal(challenged.json.stage, "fix1");
     assert.equal((await alex("GET", "/api/jobs/" + id)).json.job.challenges[0].note, "It still drips");
