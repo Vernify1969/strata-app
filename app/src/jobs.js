@@ -15,7 +15,7 @@ import { withTransaction } from "./db-safety.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const NO_STRIKE = new Set(["The site was unsafe", "The manager changed the job or the access"]);
-/** Shared job Q&A before a quote is approved (stored in job_messages.contractor_user_id). */
+/** Legacy shared-board messages used an empty contractor_user_id; managers still see these. */
 export const JOB_MESSAGE_BROADCAST = "";
 
 export function registerJobRoutes(app, { db, config = {}, mail, sendError, requireUser, requireJson }) {
@@ -287,17 +287,17 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const booked = !!job.awarded_quote_id;
     if (!booked && hasContact(text)) return sendError(res, 400, "Phone numbers and emails cannot be shared before the job is booked.");
     let contractorId;
-    if (!booked) {
-      if (req.user.role === "contractor") {
+    if (req.user.role === "contractor") {
+      if (!booked) {
         const quoted = await db.prepare("SELECT 1 AS ok FROM quotes WHERE job_id = ? AND contractor_user_id = ? AND status != 'withdrawn'").get(job.id, req.user.id);
         if (!quoted) return sendError(res, 403, "Only contractors who have quoted can ask a question here.");
       }
-      contractorId = JOB_MESSAGE_BROADCAST;
+      contractorId = req.user.id;
     } else {
-      contractorId = req.user.role === "contractor" ? req.user.id : String(req.body?.contractorId || "");
-      if (req.user.role === "contractor" && contractorId !== req.user.id) return sendError(res, 403, "You can only write in your own thread.");
+      contractorId = String(req.body?.contractorId || "");
       if (!contractorId) return sendError(res, 400, "Choose the contractor this message is for.");
-      const onJob = await db.prepare("SELECT 1 AS ok FROM quotes WHERE job_id = ? AND contractor_user_id = ?").get(job.id, contractorId) || job.contractor_user_id === contractorId;
+      const onJob = await db.prepare("SELECT 1 AS ok FROM quotes WHERE job_id = ? AND contractor_user_id = ? AND status != 'withdrawn'").get(job.id, contractorId)
+        || job.contractor_user_id === contractorId;
       if (!onJob) return sendError(res, 400, "That contractor is not on this job.");
     }
     const id = newId();
@@ -306,15 +306,7 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
       .run(id, job.id, contractorId, req.user.id, text, now);
     await addEvent(db, job.id, req.user.name, "Message sent.");
     let recipients;
-    if (!booked) {
-      const managers = await db.prepare(`SELECT DISTINCT users.id, users.email FROM users
-        JOIN building_assignments ON building_assignments.user_id = users.id
-        WHERE building_assignments.building_id = ?`).all(job.building_id);
-      const contractors = await db.prepare(`SELECT DISTINCT users.id, users.email FROM users
-        JOIN quotes ON quotes.contractor_user_id = users.id
-        WHERE quotes.job_id = ? AND quotes.status != 'withdrawn'`).all(job.id);
-      recipients = [...managers, ...contractors];
-    } else if (req.user.role === "contractor") {
+    if (req.user.role === "contractor") {
       recipients = await db.prepare(`SELECT DISTINCT users.id, users.email FROM users
         JOIN building_assignments ON building_assignments.user_id = users.id
         WHERE building_assignments.building_id = ? AND users.id != ?`).all(job.building_id, req.user.id);
@@ -475,6 +467,27 @@ async function addEvent(db, jobId, actor, body) {
   await db.prepare("INSERT INTO job_events (job_id, at, actor_name, body) VALUES (?, ?, ?, ?)").run(jobId, new Date().toISOString(), actor, body);
 }
 
+async function contractorPeerNames(db, jobId, viewerId) {
+  const rows = await db.prepare(`SELECT DISTINCT users.name FROM quotes
+    JOIN users ON users.id = quotes.contractor_user_id
+    WHERE quotes.job_id = ? AND quotes.status != 'withdrawn' AND quotes.contractor_user_id != ?`).all(jobId, viewerId);
+  return new Set(rows.map(row => row.name));
+}
+
+async function timelineForJob(db, job, user) {
+  const rows = await db.prepare("SELECT at, actor_name, body FROM job_events WHERE job_id = ? ORDER BY id").all(job.id);
+  if (user.role !== "contractor") {
+    return rows.map(event => ({ t: event.at, who: event.actor_name, text: event.body, x: event.body }));
+  }
+  const peers = await contractorPeerNames(db, job.id, user.id);
+  return rows.filter(event => {
+    if (event.actor_name === user.name) return true;
+    if (peers.has(event.actor_name)) return false;
+    if (/Offer sent for \$/.test(event.body) && event.actor_name !== user.name) return false;
+    return true;
+  }).map(event => ({ t: event.at, who: event.actor_name, text: event.body, x: event.body }));
+}
+
 function todayIn(timeZone) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
@@ -520,7 +533,12 @@ async function workspace(db, user, config = {}, query = "") {
   const contractors = new Map();
   const clientJobs = [];
   for (const job of jobs) clientJobs.push(await clientJob(db, job, user, quotes, contractors, config));
-  return { jobs: clientJobs, quotes, contractors: [...contractors.values()] };
+  const people = [...contractors.values()];
+  return {
+    jobs: clientJobs,
+    quotes,
+    contractors: user.role === "contractor" ? people.filter(person => person.id === user.id) : people
+  };
 }
 
 async function clientJob(db, job, user, quotes = [], contractors = new Map(), config = {}) {
@@ -607,12 +625,11 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map(), co
       FROM job_messages JOIN users ON users.id = job_messages.author_user_id
       WHERE job_messages.job_id = ? ORDER BY job_messages.created_at`).all(job.id))
       .filter(row => {
-        if (!job.awarded_quote_id) return true;
         if (user.role !== "contractor") return true;
         return row.contractor_user_id === user.id;
       })
       .map(row => ({ id: row.id, contractorId: row.contractor_user_id, author: row.author, text: row.body, at: row.created_at })),
-    messagesShared: !job.awarded_quote_id,
+    messagesShared: false,
     closeState: job.closed_at ? "closed" : (await closeReady(db, job)).ok ? "ready" : "",
     closedAt: job.closed_at || "",
     stage: job.stage,
@@ -627,7 +644,7 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map(), co
     needsPrepay: !!job.needs_prepay,
     fundsStatus: await fundsStatus(db, job),
     approved: (job.approved_cents || 0) / 100,
-    timeline: (await db.prepare("SELECT at, actor_name, body FROM job_events WHERE job_id = ? ORDER BY id").all(job.id)).map(event => ({ t: event.at, who: event.actor_name, text: event.body, x: event.body })),
+    timeline: await timelineForJob(db, job, user),
     evidence: await evidenceBundle(db, job.id),
     challenges: JSON.parse(job.challenges || "[]"),
     arrival: job.arrival_status || null,

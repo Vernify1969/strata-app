@@ -1215,9 +1215,14 @@
     async sendMessage(jobId, contractorId) {
       const api = hooks();
       const job = (api.state.jobs || []).find(item => item.id === jobId);
-      const shared = job && (job.messagesShared || (job.stage === "open" && !job.awardedQuoteId));
       const body = { text: api.state.messageDraft || "" };
-      if (!shared && api.state.role !== "contractor" && contractorId) body.contractorId = contractorId;
+      if (api.state.role !== "contractor") {
+        if (!contractorId) {
+          api.toast("Choose which contractor this message is for.");
+          return;
+        }
+        body.contractorId = contractorId;
+      }
       const res = await call("POST", "/api/jobs/" + jobId + "/messages", body);
       if (!res.ok) { api.toast((res.json && res.json.error) || "The message was not sent."); return; }
       api.state.messageDraft = "";

@@ -52,7 +52,7 @@ test("another organisation cannot read a job, and a contractor does not see the 
     assert.equal(seen.status, 200);
     assert.equal(seen.json.job.place.streetNumber, "");
     assert.equal(seen.json.job.place.street, "");
-    assert.equal(seen.json.job.messagesShared, true);
+    assert.equal(seen.json.job.messagesShared, false);
     assert.equal(seen.json.job.access, "");
     assert.equal(seen.json.job.phone, "");
     const offer = await plumber("POST", "/api/jobs/" + posted.json.job.id + "/quotes", {

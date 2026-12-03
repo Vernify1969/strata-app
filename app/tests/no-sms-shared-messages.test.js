@@ -46,7 +46,7 @@ test("notices use email and in-app only, not text messages", async () => {
   }
 });
 
-test("before approval, contractors on a job share one message board and do not see the street", async () => {
+test("before approval, contractors use private threads and do not see the street", async () => {
   const server = await startApp();
   const alex = client(server.base);
   const plumber = client(server.base);
@@ -59,6 +59,7 @@ test("before approval, contractors on a job share one message board and do not s
     });
     await alex("PATCH", "/api/buildings/" + building.json.building.id, { tier1: 999, tier2: 4999, tier3: 30000, q1: 1, q2: 2, q3: 3 });
     const job = await alex("POST", "/api/jobs", { buildingId: building.json.building.id, title: "Tap", area: "Kitchen", tradeId: "plumbing" });
+    const jobId = job.json.job.id;
 
     await signIn(plumber, server, {
       kind: "contractor", name: "Sam Plumber", businessName: "Sam Plumbing", email: "sam@plumbing.example",
@@ -71,26 +72,27 @@ test("before approval, contractors on a job share one message board and do not s
     });
     await spark("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
 
-    assert.equal((await spark("POST", "/api/jobs/" + job.json.job.id + "/messages", { text: "Can we see the stop tap?" })).status, 403);
-    await plumber("POST", "/api/jobs/" + job.json.job.id + "/quotes", { price: 180, scope: ["Washer"], date: "2026-12-02", time: "09:00", depositType: "none" });
-    await spark("POST", "/api/jobs/" + job.json.job.id + "/quotes", { price: 200, scope: ["Washer"], date: "2026-12-03", time: "09:00", depositType: "none" });
+    assert.equal((await spark("POST", "/api/jobs/" + jobId + "/messages", { text: "Can we see the stop tap?" })).status, 403);
+    await plumber("POST", "/api/jobs/" + jobId + "/quotes", { price: 180, scope: ["Washer"], date: "2026-12-02", time: "09:00", depositType: "none" });
+    await spark("POST", "/api/jobs/" + jobId + "/quotes", { price: 200, scope: ["Washer"], date: "2026-12-03", time: "09:00", depositType: "none" });
 
-    const seen = await plumber("GET", "/api/jobs/" + job.json.job.id);
+    const samId = server.app.locals.db.prepare("SELECT id FROM users WHERE email = 'sam@plumbing.example'").get().id;
+
+    const seen = await plumber("GET", "/api/jobs/" + jobId);
     assert.equal(seen.json.job.place.street, "");
     assert.equal(seen.json.job.phone, "");
-    assert.equal(seen.json.job.messagesShared, true);
+    assert.equal(seen.json.job.messagesShared, false);
 
-    assert.equal((await alex("POST", "/api/jobs/" + job.json.job.id + "/messages", { text: "The stop tap is under the sink." })).status, 201);
-    const samView = await plumber("GET", "/api/jobs/" + job.json.job.id);
-    const patView = await spark("GET", "/api/jobs/" + job.json.job.id);
+    assert.equal((await alex("POST", "/api/jobs/" + jobId + "/messages", { text: "The stop tap is under the sink.", contractorId: samId })).status, 201);
+    const samView = await plumber("GET", "/api/jobs/" + jobId);
+    const patView = await spark("GET", "/api/jobs/" + jobId);
     assert.equal(samView.json.job.messages.length, 1);
-    assert.equal(patView.json.job.messages.length, 1);
+    assert.equal(patView.json.job.messages.length, 0);
     assert.match(samView.json.job.messages[0].text, /under the sink/);
 
-    const quoteId = server.app.locals.db.prepare("SELECT id FROM quotes WHERE job_id = ? AND contractor_user_id = (SELECT id FROM users WHERE email = 'sam@plumbing.example')").get(job.json.job.id).id;
-    await alex("PATCH", "/api/buildings/" + building.json.building.id, { tier1: 999, tier2: 4999, tier3: 30000, q1: 1, q2: 2, q3: 3 });
-    await alex("POST", "/api/jobs/" + job.json.job.id + "/approve", { quoteId });
-    const booked = await plumber("GET", "/api/jobs/" + job.json.job.id);
+    const quoteId = server.app.locals.db.prepare("SELECT id FROM quotes WHERE job_id = ? AND contractor_user_id = ?").get(jobId, samId).id;
+    await alex("POST", "/api/jobs/" + jobId + "/approve", { quoteId });
+    const booked = await plumber("GET", "/api/jobs/" + jobId);
     assert.equal(booked.json.job.messagesShared, false);
     assert.equal(booked.json.job.place.street, "Collins Street");
     assert.ok(booked.json.job.phone || booked.json.job.access !== undefined);
