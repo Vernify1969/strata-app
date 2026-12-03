@@ -2571,7 +2571,11 @@ const PHOTOS = {
       const tradeRows = (state.officeTradeLicence && state.officeTradeLicence.length)
         ? state.officeTradeLicence.map(row => '<div class="between card stack"><p>' + esc(row.name) + '</p><button class="chip" type="button" data-act="office-trade-licence" data-trade="' + esc(row.id) + '" data-on="' + (row.requiresLicence ? "0" : "1") + '" aria-pressed="' + (row.requiresLicence ? "true" : "false") + '">' + (row.requiresLicence ? "Licence required" : "No licence") + "</button></div>").join("")
         : "<p class=\"small\">Open settings again if the trade list does not load.</p>";
-      body = '<div class="card stack"><h2>Trade licences</h2><p>Choose which trades need a trade licence document. Insurance stays required for every trade.</p>' + tradeRows + "</div>" +
+      const minCover = state.officeMinCoverMillions != null ? state.officeMinCoverMillions : 5;
+      body = '<div class="card stack"><h2>Minimum public liability insurance</h2><p>Contractors need at least this cover on file to be Verified and to quote. Default $5 million.</p>' +
+        '<label class="field">Cover ($ million)<input type="number" min="5" step="1" data-field="office.minCoverMillions" value="' + esc(String(minCover)) + '"></label>' +
+        '<button class="btn btn-secondary" type="button" data-act="office-save-min-cover">Save minimum</button></div>' +
+        '<div class="card stack"><h2>Trade licences</h2><p>Choose which trades need a trade licence document. Insurance stays required for every trade.</p>' + tradeRows + "</div>" +
         '<div class="card stack"><h2>GST on the fee</h2><p>GST on the platform fee stays off until you turn it on. When it is on, the fee invoice adds 10% of the fee and becomes a tax invoice.</p><button class="btn btn-secondary" type="button" data-act="toggle-gst">' + (state.owner.gstOnFee ? "Turn GST on the fee off" : "Turn GST on the fee on") + "</button></div>" +
         '<div class="card stack"><h2>Look</h2><p>One setting for the whole app. Grove, Harbour, and Daylight each meet WCAG AA.</p><div class="row">' + looks + "</div></div>" +
         ((data.holidays || []).slice(0, 12).map(day => "<p>" + esc(day.day) + " " + esc(day.name) + (day.note ? " · " + esc(day.note) : "") + "</p>").join(""));
@@ -3942,6 +3946,7 @@ const PHOTOS = {
     }
     if (field === "note.day") { state.noteDay = value; return true; }
     if (field === "doc.coverMillions") { state.docCoverMillions = Number(value); return false; }
+    if (field === "office.minCoverMillions") { state.officeMinCoverMillions = Number(value); return false; }
     if (field === "doc.declared") { state.docDeclared = !!value; return false; }
     if (field.indexOf("auth.") === 0) {
       const key = field.split(".")[1];

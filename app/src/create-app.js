@@ -604,6 +604,7 @@ export async function createApp(config) {
       assistantTone: settings.assistantTone,
       designTheme: settings.designTheme,
       minCoverCents: settings.minCoverCents,
+      minCoverMillions: Math.round(Number(settings.minCoverCents || 500000000) / 100_000_000),
       tradeLicenceRules: settings.tradeLicenceRules,
       tradeLicenceTrades: tradeLicenceSettingsList(settings),
       message: "These settings are stored for the platform owner only. The per-apartment fee is off, so nothing is charged. Managers and contractors cannot open this screen."
@@ -642,7 +643,9 @@ export async function createApp(config) {
     if (!Number.isInteger(depositArrivalHours) || depositArrivalHours < 1 || depositArrivalHours > 168) return sendError(res, 400, "The deposit-on-arrival time is a whole number of hours from 1 to 168.");
     if (!Number.isInteger(aiCapCents) || aiCapCents < 0 || aiCapCents > 100000) return sendError(res, 400, "The manager allowance is a whole number of cents.");
     if (!Number.isInteger(contractorAiCapCents) || contractorAiCapCents < 0 || contractorAiCapCents > 100000) return sendError(res, 400, "The contractor allowance is a whole number of cents.");
-    if (!Number.isInteger(minCoverCents) || minCoverCents < 0) return sendError(res, 400, "The cover minimum is a whole number of cents.");
+    if (!Number.isInteger(minCoverCents) || minCoverCents < 500_000_000) {
+      return sendError(res, 400, "Minimum public liability cover is at least $5 million.");
+    }
     if (!Number.isInteger(maxPayDays) || maxPayDays < 1 || maxPayDays > 90) return sendError(res, 400, "The longest payment terms are a whole number of days from 1 to 90.");
     if (!Number.isInteger(reminderEveryDays) || reminderEveryDays < 1 || reminderEveryDays > 60) return sendError(res, 400, "The reminder gap is a whole number of days from 1 to 60.");
     await db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, deposit_arrival_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ?, trade_licence_rules = ? WHERE id = 'main'`)
@@ -651,7 +654,15 @@ export async function createApp(config) {
     if (req.body?.tradeLicenceRules != null) {
       await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.trade_licence_rules", subjectType: "settings", subjectId: "main", detail: { tradeLicenceRules } });
     }
-    res.json({ ...saved, tradeLicenceTrades: tradeLicenceSettingsList(saved), apartmentFeeCharged: false });
+    if (req.body?.minCoverCents != null && minCoverCents !== current.minCoverCents) {
+      await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.min_cover", subjectType: "settings", subjectId: "main", detail: { minCoverCents, minCoverMillions: Math.round(minCoverCents / 100_000_000) } });
+    }
+    res.json({
+      ...saved,
+      minCoverMillions: Math.round(Number(saved.minCoverCents) / 100_000_000),
+      tradeLicenceTrades: tradeLicenceSettingsList(saved),
+      apartmentFeeCharged: false
+    });
   });
 
   app.post("/api/cron/run", async (req, res) => {

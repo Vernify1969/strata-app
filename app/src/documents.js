@@ -267,6 +267,9 @@ export async function complianceBlock(db, userId, today, config = {}, context = 
       return `The ${label} on file expired on ${row.expiry_on}. Upload a current one before taking new work.`;
     }
   }
+  if (insurance && Number(insurance.cover_millions || 0) < minMillions) {
+    return `Public liability cover must be at least $${minMillions} million on the insurance on file.`;
+  }
   const approved = await contractorVerification(db, userId, config, today);
   if (!approved.verified && !config.contractorDocsOptional) {
     if (needsLicence && licence && licence.owner_check !== "checked") return "Your licence is waiting for owner approval before you can quote.";

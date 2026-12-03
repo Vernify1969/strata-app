@@ -488,6 +488,7 @@
       if (act === "office-disable-code" && state.remote) { this.officeDisableCode(t.dataset.id); return true; }
       if (act === "office-doc-review" && state.remote) { this.officeDocReview(t.dataset.id, t.dataset.decision); return true; }
       if (act === "office-trade-licence" && state.remote) { this.officeTradeLicence(t.dataset.trade, t.dataset.on === "1"); return true; }
+      if (act === "office-save-min-cover" && state.remote) { this.officeSaveMinCover(); return true; }
       if (act === "create-code" && state.remote) { this.createCode(); return true; }
       if (act === "code-active" && state.remote) { this.setCodeActive(t.dataset.id, t.dataset.on === "1"); return true; }
       if (act === "code-replace" && state.remote) { this.replaceCode(t.dataset.id); return true; }
@@ -689,6 +690,7 @@
         if (money.ok) {
           api.state.owner.gstOnFee = !!money.json.gstOnFee;
           api.state.officeTradeLicence = money.json.tradeLicenceTrades || [];
+          api.state.officeMinCoverMillions = money.json.minCoverMillions != null ? money.json.minCoverMillions : 5;
         }
       }
       api.state.officeSection = section;
@@ -719,6 +721,19 @@
       const res = await call("POST", "/api/owner/places/" + id + "/active", { active: false });
       if (!res.ok) { hooks().toast((res.json && res.json.error) || "That code was not changed."); return; }
       await this.officeSection("places");
+    },
+    async officeSaveMinCover() {
+      const api = hooks();
+      const millions = Math.round(Number(api.state.officeMinCoverMillions));
+      if (!Number.isFinite(millions) || millions < 5) {
+        api.toast("Minimum cover is at least $5 million.");
+        return;
+      }
+      const res = await call("PATCH", "/api/owner/settings", { minCoverCents: millions * 100_000_000 });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "That minimum was not saved."); return; }
+      api.state.officeMinCoverMillions = res.json.minCoverMillions;
+      api.toast("Minimum insurance set to $" + res.json.minCoverMillions + " million.");
+      api.render();
     },
     async officeTradeLicence(tradeId, requires) {
       const api = hooks();

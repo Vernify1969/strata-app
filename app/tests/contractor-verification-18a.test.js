@@ -83,6 +83,55 @@ test("the platform owner can change which trades need a licence in settings", as
   }
 });
 
+test("raising the platform minimum cover blocks Verified status and quotes below it", async () => {
+  const server = await startApp({
+    securityGate: true,
+    contractorDocsOptional: false,
+    owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" }
+  });
+  const manager = client(server.base);
+  const plumber = client(server.base);
+  const owner = client(server.base);
+  try {
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
+    assert.equal((await owner("GET", "/api/owner/settings")).json.minCoverMillions, 5);
+    await signIn(plumber, server, plumberBody);
+    await plumber("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
+    const expiry = dayOffset(120);
+    const licence = await plumber("POST", "/api/documents", {
+      kind: "licence", mime: "application/pdf", filename: "licence.pdf",
+      dataBase64: pdf("Licence PL-9 Expiry: " + expiry), declaration: true, expiry
+    });
+    const insurance = await plumber("POST", "/api/documents", {
+      kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
+      dataBase64: pdf("Insurance Expiry: " + expiry), declaration: true, expiry, coverMillions: 6
+    });
+    await owner("POST", "/api/owner/documents/" + licence.json.document.id + "/review", { decision: "checked", note: "OK" });
+    await owner("POST", "/api/owner/documents/" + insurance.json.document.id + "/review", { decision: "checked", note: "OK" });
+    const before = await plumber("GET", "/api/documents");
+    assert.equal(before.json.verified, true);
+
+    assert.equal((await owner("PATCH", "/api/owner/settings", { minCoverCents: 1_000_000_000 })).json.minCoverMillions, 10);
+    const after = await plumber("GET", "/api/documents");
+    assert.equal(after.json.verified, false);
+    assert.equal(after.json.minCoverMillions, 10);
+
+    await signIn(manager, server, managerBody);
+    await manager("PATCH", "/api/me", { abn: "51824753556", consent: true, payment: "card", businessName: "Harbour View OC" });
+    const building = await manager("POST", "/api/buildings", {
+      name: "Harbour View", streetNumber: "42", street: "Collins Street", suburb: "Melbourne", postcode: "3000", ocPlan: "PS 1"
+    });
+    const job = await manager("POST", "/api/jobs", { buildingId: building.json.building.id, title: "Tap", area: "Kitchen", tradeId: "plumbing" });
+    const quote = await plumber("POST", "/api/jobs/" + job.json.job.id + "/quotes", {
+      price: 400, scope: ["Washer"], date: dayOffset(5), time: "09:00", depositType: "none"
+    });
+    assert.equal(quote.status, 403);
+    assert.match(quote.json.error, /at least \$10 million/);
+  } finally {
+    await server.close();
+  }
+});
+
 test("managers with active jobs are reminded at 14, 7, and 0 days before document expiry", async () => {
   const server = await startApp({
     securityGate: true,
