@@ -2,6 +2,13 @@ import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { releasePrepaidOnArrival } from "./payments.js";
 import { saveObject, readObject } from "./storage.js";
+import {
+  JOB_PHOTO_LIMIT,
+  evidenceBytesOk,
+  evidenceExtension,
+  evidenceStorageName,
+  parseDataUrl
+} from "./evidence-media.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const ARRIVAL = new Set(["on_way", "late", "arrived", "cannot_get_in"]);
@@ -91,19 +98,21 @@ export function registerEvidenceRoutes(app, { db, config, sendError, requireUser
     const stage = String(req.body?.stage || "");
     const kind = req.body?.kind === "video" ? "video" : "photo";
     if (!STAGES.has(stage)) return sendError(res, 400, "Choose which part of the job this evidence is for.");
-    const existing = await db.prepare("SELECT kind FROM job_evidence WHERE job_id = ? AND stage = ?").all(job.id, stage);
-    if (kind === "photo" && existing.filter(row => row.kind === "photo").length >= 10) return sendError(res, 400, "You can add up to 10 photos for this stage.");
-    if (kind === "video" && existing.some(row => row.kind === "video")) return sendError(res, 400, "You can add one video for this stage.");
+    const stageRows = await db.prepare("SELECT kind FROM job_evidence WHERE job_id = ? AND stage = ?").all(job.id, stage);
+    if (kind === "video" && stageRows.some(row => row.kind === "video")) return sendError(res, 400, "You can add one video for this stage.");
+    const photoCount = (await db.prepare("SELECT COUNT(*) AS n FROM job_evidence WHERE job_id = ? AND kind = 'photo'").get(job.id)).n;
+    if (kind === "photo" && photoCount >= JOB_PHOTO_LIMIT) return sendError(res, 400, "You can add up to 10 photos for this job.");
     const check = await distanceCheck(db, job, req.body);
     if (check.error) return sendError(res, 400, check.error);
+    const capturedAt = typeof req.body?.capturedAt === "string" && req.body.capturedAt ? req.body.capturedAt : new Date().toISOString();
     const id = newId();
-    const stored = await writeEvidence(config, id, kind, req.body?.data);
+    const stored = await writeEvidence(config, job.id, id, kind, req.body?.data);
     if (stored.error) return sendError(res, 400, stored.error);
     await db.prepare("INSERT INTO job_evidence (id, job_id, stage, kind, distance_m, stored_name, content_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
-      id, job.id, stage, kind, check.metres, stored.name, stored.type, new Date().toISOString()
+      id, job.id, stage, kind, check.metres, stored.name, stored.type, capturedAt
     );
-    await addEvent(db, job.id, req.user.name, (kind === "photo" ? "Photo" : "Video") + " added (" + stage + "), " + check.metres + " m from the building.");
-    res.status(201).json({ id, distanceM: check.metres, kind, stage });
+    await addEvent(db, job.id, req.user.name, (kind === "photo" ? "Photo" : "Video") + " added (" + stage + ") at " + capturedAt + ", " + check.metres + " m from the building.");
+    res.status(201).json({ id, distanceM: check.metres, kind, stage, storedAt: capturedAt, storageKey: stored.name, bytes: stored.bytes });
   });
 
   app.get("/api/jobs/:id/evidence/:evidenceId", requireUser, async (req, res) => {
@@ -176,20 +185,14 @@ function metresBetween(lat1, lng1, lat2, lng2) {
   return 6371000 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-async function writeEvidence(config, id, kind, data) {
-  let bytes = Buffer.from("TaskSpeck Strata evidence " + kind + " " + id);
-  let type = "text/plain";
-  let name = id + ".txt";
-  if (typeof data === "string" && data.startsWith("data:")) {
-    const match = /^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/.exec(data);
-    if (!match) return { error: "That file could not be read." };
-    bytes = Buffer.from(match[2], "base64");
-    if (bytes.length > 8 * 1024 * 1024) return { error: "That file is too large." };
-    type = match[1];
-    name = id + (kind === "video" ? ".mp4" : ".img");
-  }
-  await saveObject(config, "photo", name, bytes, type);
-  return { name, type };
+async function writeEvidence(config, jobId, id, kind, data) {
+  const parsed = parseDataUrl(data);
+  if (parsed.error) return parsed;
+  if (!evidenceBytesOk(parsed.bytes, kind, parsed.mime)) return { error: "That file could not be read." };
+  const ext = evidenceExtension(kind, parsed.mime);
+  const name = evidenceStorageName(jobId, id, ext);
+  await saveObject(config, "photo", name, parsed.bytes, parsed.mime);
+  return { name, type: parsed.mime, bytes: parsed.bytes.length };
 }
 
 async function addEvent(db, jobId, actor, body) {

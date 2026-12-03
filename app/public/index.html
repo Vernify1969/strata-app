@@ -2446,7 +2446,7 @@ const PHOTOS = {
       areaField("Instructions for the contractor", "draft.instructions", d.instructions, 500) +
       '<p class="small">' + d.instructions.length + ' of 500</p><p class="small">Do not put access codes here. Everyone who opens this request can read it.</p>' +
       '<div class="between"><h3>Photos and video</h3><span class="demo">Demo</span></div>' +
-      '<p class="small">Up to 10 photos and one video of up to 60 seconds. The camera is simulated.</p>' +
+      '<p class="small">Up to 10 photos for the whole job and one video of up to 60 seconds per stage. The camera is simulated.</p>' +
       '<div class="thumbs">' + photos + video + "</div>" +
       '<div class="row"><button class="btn btn-secondary auto" type="button" data-act="draft-photo"' + (d.photos.length >= 10 ? " disabled" : "") + '>Take a photo</button><button class="btn btn-secondary auto" type="button" data-act="draft-video"' + (d.video ? " disabled" : "") + ">Take a video</button></div></div>";
   }
@@ -3923,7 +3923,8 @@ const PHOTOS = {
   function takeEvidence(id, stage, kind) {
     const job = jobById(id);
     const items = job.evidence[stage] || (job.evidence[stage] = []);
-    if (kind === "photo" && items.filter(i => i.kind === "photo").length >= 10) { toast("You can add up to 10 photos for this stage."); return; }
+    const photoTotal = Object.values(job.evidence).flat().filter(i => i.kind === "photo").length;
+    if (kind === "photo" && photoTotal >= 10) { toast("You can add up to 10 photos for this job."); return; }
     if (kind === "video" && items.some(i => i.kind === "video")) { toast("You can add one video for this stage."); return; }
     const item = captureItem(job, kind);
     if (!item) { render({ keepScroll: true }); return; }
