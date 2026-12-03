@@ -4,6 +4,7 @@ import { readObject, saveObject } from "./storage.js";
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { applyTemplate } from "./mail.js";
+import { deliverNotice } from "./notify.js";
 
 import { MAX_UPLOAD_BYTES, dataUrlByteLength } from "./upload-limits.js";
 
@@ -268,12 +269,12 @@ export function registerDocumentRoutes(app, { db, config, mail, sendError, requi
     if (req.user.role !== "platform_owner") return sendError(res, 403, "Only the platform owner runs the reminder check.");
     const today = calendarDate(req.body?.today);
     if (!today) return sendError(res, 400, "Give the day to check, as YYYY-MM-DD.");
-    const sent = await sendDueAlerts(db, mail, today);
+    const sent = await sendDueAlerts(db, mail, config, today);
     res.json({ sent });
   });
 }
 
-export async function sendDueAlerts(db, mail, today) {
+export async function sendDueAlerts(db, mail, config, today) {
   const docs = await db.prepare("SELECT contractor_documents.*, users.email, users.name FROM contractor_documents JOIN users ON users.id = contractor_documents.user_id").all();
   let sent = 0;
   for (const doc of docs) {
@@ -289,9 +290,13 @@ export async function sendDueAlerts(db, mail, today) {
         if (already) continue;
         const when = days === 0 ? `has expired (${doc.expiry_on})` : `expires on ${doc.expiry_on} (${left} days left). This is the ${days}-day reminder`;
         const note = await applyTemplate(db, "document-expiry", days === 0 ? "A document has expired" : "A document is close to expiry", `${doc.name}'s ${doc.kind} ${when}. The Verified badge is removed until a current document is uploaded and approved again.`, { name: doc.name, kind: doc.kind, when });
-        const body = note.text;
-        await mail.send({ to: person.email, subject: note.subject, text: body });
-        await db.prepare("INSERT INTO notifications (id, user_id, body, created_at) VALUES (?, ?, ?, ?)").run(newId(), person.id, body, new Date().toISOString());
+        await deliverNotice(db, mail, config, {
+          userId: person.id,
+          email: person.email,
+          event: "expiry",
+          subject: note.subject,
+          text: note.text
+        });
         await db.prepare("INSERT INTO document_alerts (document_id, user_id, days_before, sent_at) VALUES (?, ?, ?, ?)").run(doc.id, person.id, days, new Date().toISOString());
         sent += 1;
       }

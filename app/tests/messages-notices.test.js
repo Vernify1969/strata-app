@@ -122,7 +122,7 @@ test("job messages, help and notification settings stay with the person", async 
     assert.match(page, /placeholder until the real support address exists/);
     assert.match(page, /Help and support/);
     assert.match(page, /Notification settings/);
-    assert.match(page, /A quote arrives/);
+    assert.match(page, /A new quote arrives/);
     assert.match(page, /A new job near me/);
     assert.match(page, /always by email/);
     assert.match(page, /Add notice/);

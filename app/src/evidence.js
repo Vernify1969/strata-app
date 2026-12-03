@@ -1,6 +1,7 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { deliverNotice } from "./notify.js";
+import { notifyBuildingManagers, notifyUser } from "./notify-helpers.js";
 import { ensureArrivalReleaseDue, moneySettings, tryReleaseArrivalDeposits } from "./payments.js";
 import { saveObject, readObject } from "./storage.js";
 import { APP_NAME } from "./branding.js";
@@ -40,15 +41,21 @@ export function registerEvidenceRoutes(app, { db, config, mail, sendError, requi
           : "Contractor cannot get in.";
     await addEvent(db, job.id, req.user.name, line);
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.arrival", subjectType: "job", subjectId: job.id, detail: { status, distance } });
-    if (status === "arrived") {
+    if (status === "on_way") {
+      await notifyBuildingManagers(db, mail, config, job, "arrival", "On the way: " + job.title,
+        req.user.name + " is on the way to \"" + job.title + "\" (about " + eta + " minutes).");
+    } else if (status === "late") {
+      await notifyBuildingManagers(db, mail, config, job, "arrival", "Running late: " + job.title,
+        req.user.name + " is running late for \"" + job.title + "\" (about " + eta + " minutes).");
+    } else if (status === "arrived") {
       const depositWaiting = await db.prepare("SELECT 1 AS ok FROM payments WHERE job_id = ? AND release_on = 'arrival' AND status = 'succeeded' AND released_at = ''").get(job.id);
-      if (depositWaiting) {
-        const settings = await moneySettings(db, config);
-        await notifyBuildingManagers(db, mail, config, job, "Contractor arrived: " + job.title,
-          req.user.name + " tapped I've arrived on \"" + job.title + "\" (" + distance + " m from the building). " +
-          "If they did not arrive, say so in the job or notices within " + settings.depositArrivalHours + " hours. " +
-          "If you do nothing, Stripe releases the deposit to the contractor when that time ends. " + APP_NAME + " does not decide who is right.");
-      }
+      const settings = await moneySettings(db, config);
+      const body = req.user.name + " tapped I've arrived on \"" + job.title + "\" (" + distance + " m from the building)." +
+        (depositWaiting
+          ? (" If they did not arrive, say so in the job or notices within " + settings.depositArrivalHours + " hours. " +
+            "If you do nothing, Stripe releases the deposit to the contractor when that time ends.")
+          : "") + " " + APP_NAME + " does not decide who is right.";
+      await notifyBuildingManagers(db, mail, config, job, "arrival", "Just arrived: " + job.title, body);
       await tryReleaseArrivalDeposits(db, config, job.id, new Date());
     }
     res.json({ status, distanceM: distance, eta, releaseDueAt: status === "arrived" ? releaseDue : "" });
@@ -204,24 +211,6 @@ export function registerEvidenceRoutes(app, { db, config, mail, sendError, requi
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
     res.send(lines.join("\n"));
   });
-}
-
-async function notifyBuildingManagers(db, mail, config, job, subject, text) {
-  const managers = await db.prepare(`SELECT users.id, users.email FROM users
-    JOIN building_assignments ON building_assignments.user_id = users.id
-    WHERE building_assignments.building_id = ? AND users.id != ''`).all(job.building_id);
-  const seen = new Set();
-  for (const person of managers) {
-    if (!person?.id || seen.has(person.id)) continue;
-    seen.add(person.id);
-    await deliverNotice(db, mail, config, {
-      userId: person.id,
-      email: person.email,
-      event: "work",
-      subject,
-      text
-    });
-  }
 }
 
 async function bookedJob(db, user, id) {

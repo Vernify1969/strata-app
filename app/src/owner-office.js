@@ -297,7 +297,7 @@ export function registerOwnerOffice(app, { db, config = {}, mail, sendError, req
     if (!guard(req, res)) return;
     const today = String(req.body?.today || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return sendError(res, 400, "Give the day to check, as YYYY-MM-DD.");
-    const sent = await sendDueAlerts(db, mail, today);
+    const sent = await sendDueAlerts(db, mail, config, today);
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.reminders_run", subjectType: "documents", subjectId: today, detail: { sent } });
     res.json({ sent });
   });

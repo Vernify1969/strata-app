@@ -162,7 +162,7 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     assert.equal(await chaseMissingInvoices(db, server.app.locals.mail, firstChase), 1);
     assert.equal(await chaseMissingInvoices(db, server.app.locals.mail, firstChase), 0);
     assert.equal(await chaseMissingInvoices(db, server.app.locals.mail, new Date("2026-11-28T00:00:00.000Z")), 1);
-    const reminders = outbox(server).filter(message => message.text.includes("Uninvoiced drain"));
+    const reminders = outbox(server).filter(message => message.text.includes("Uninvoiced drain") && message.text.includes("polite reminder"));
     assert.equal(reminders.length, 2);
     assert.match(reminders[0].text, /polite reminder/);
     assert.match(reminders[0].text, /can still post new jobs/);
@@ -171,7 +171,7 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     assert.equal((await alex("PATCH", "/api/me/report-schedule", { schedule: "monthly" })).status, 200);
     assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z"), server.config), 1);
     assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z"), server.config), 0);
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 32);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 33);
     db.close();
     const page = await (await fetch(server.base + "/")).text();
     assert.match(page, /Maintenance reports/);

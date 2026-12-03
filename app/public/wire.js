@@ -1176,7 +1176,13 @@
     async openNotify() {
       const api = hooks();
       const res = await call("GET", "/api/me/notifications");
-      if (res.ok) api.state.notify = { channels: res.json.channels, events: res.json.events };
+      if (res.ok) {
+        api.state.notify = { channels: res.json.channels, events: res.json.events };
+        api.state.notifyMeta = {
+          scheduleApproved: !!res.json.scheduleApproved,
+          quietDefaults: res.json.quietDefaults || null
+        };
+      }
       api.state.screen = "notify";
       api.state.title = "Notification settings";
       api.render();

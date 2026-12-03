@@ -2,9 +2,14 @@ import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { APP_NAME } from "./branding.js";
 
+export const QUIET_HOURS_DEFAULT = { timeZone: "Australia/Melbourne", startHour: 22, endHour: 7 };
+
 const MANAGER_EVENTS = [
-  ["quote", "A quote arrives"],
+  ["quote", "A new quote arrives"],
+  ["offer", "A quote you approved is waiting on payment"],
+  ["arrival", "Contractor on the way or arrived"],
   ["work", "The contractor hands in work to review"],
+  ["review", "The 72-hour review window"],
   ["pay", "A payment is due or overdue"],
   ["report", "A new QR report arrives"],
   ["late", "An invoice is late"],
@@ -15,6 +20,7 @@ const MANAGER_EVENTS = [
 const CONTRACTOR_EVENTS = [
   ["job", "A new job near me"],
   ["offer", "My offer is accepted or declined"],
+  ["arrival", "My arrival updates were recorded"],
   ["pay", "A payment is released"],
   ["review", "The manager accepts or challenges my work"],
   ["msg", "A message arrives"],
@@ -77,7 +83,27 @@ export function planNotice(prefs, event, urgent = false) {
   };
 }
 
-export async function deliverNotice(db, mail, config, { userId, email, event, urgent = false, subject, text }) {
+export function quietHoursActive(now = new Date(), quiet = QUIET_HOURS_DEFAULT) {
+  const hour = Number(new Intl.DateTimeFormat("en-AU", {
+    timeZone: quiet.timeZone,
+    hour: "numeric",
+    hour12: false
+  }).format(now));
+  if (quiet.startHour > quiet.endHour) return hour >= quiet.startHour || hour < quiet.endHour;
+  return hour >= quiet.startHour && hour < quiet.endHour;
+}
+
+export async function alertScheduleApproved(db, config = {}) {
+  if (config.alertScheduleApproved === true) return true;
+  try {
+    const row = await db.prepare("SELECT alert_schedule_approved FROM platform_settings WHERE id = 'main'").get();
+    return !!row?.alert_schedule_approved;
+  } catch {
+    return false;
+  }
+}
+
+export async function deliverNotice(db, mail, config, { userId, email, event, urgent = false, subject, text }, now = new Date()) {
   const row = userId ? await db.prepare("SELECT id, email, notify_channels, notify_events FROM users WHERE id = ?").get(userId) : null;
   const prefs = readPrefs(row);
   const plan = planNotice(prefs, event, urgent);
@@ -88,10 +114,16 @@ export async function deliverNotice(db, mail, config, { userId, email, event, ur
     emailed = true;
   }
   if (plan.inApp && userId) {
-    await db.prepare("INSERT INTO notifications (id, user_id, body, created_at) VALUES (?, ?, ?, ?)").run(newId(), userId, text, new Date().toISOString());
+    await db.prepare("INSERT INTO notifications (id, user_id, body, created_at) VALUES (?, ?, ?, ?)").run(newId(), userId, text, now.toISOString());
   }
-  const pushed = plan.push ? await sendPush(db, config, userId, { title: subject, body: text }) : 0;
-  return { emailed, pushed };
+  let allowPush = plan.push;
+  let quietSkipped = false;
+  if (allowPush && !urgent && !(await alertScheduleApproved(db, config)) && quietHoursActive(now)) {
+    allowPush = false;
+    quietSkipped = true;
+  }
+  const pushed = allowPush ? await sendPush(db, config, userId, { title: subject, body: text }) : 0;
+  return { emailed, pushed, quietSkipped, inApp: plan.inApp };
 }
 
 export function registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson }) {
@@ -104,12 +136,15 @@ export function registerNotifyRoutes(app, { db, config, sendError, requireUser, 
     res.json({ configured: keys.configured, publicKey: keys.configured ? keys.publicKey : "" });
   });
 
-  app.get("/api/me/notifications", requireUser, (req, res) => {
+  app.get("/api/me/notifications", requireUser, async (req, res) => {
     const prefs = readPrefs(req.user);
+    const scheduleApproved = await alertScheduleApproved(db, config);
     res.json({
       channels: prefs.channels,
       events: eventState(req.user.role, prefs.events),
-      urgentAlwaysEmail: true
+      urgentAlwaysEmail: true,
+      scheduleApproved,
+      quietDefaults: scheduleApproved ? null : QUIET_HOURS_DEFAULT
     });
   });
 
@@ -132,7 +167,14 @@ export function registerNotifyRoutes(app, { db, config, sendError, requireUser, 
     await db.prepare("UPDATE users SET notify_channels = ?, notify_events = ? WHERE id = ?").run(JSON.stringify(channels), JSON.stringify(events), req.user.id);
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "notify.updated", subjectType: "user", subjectId: req.user.id, detail: { channels } });
     const saved = readPrefs(await db.prepare("SELECT notify_channels, notify_events FROM users WHERE id = ?").get(req.user.id));
-    res.json({ channels: saved.channels, events: eventState(req.user.role, saved.events), urgentAlwaysEmail: true });
+    const scheduleApproved = await alertScheduleApproved(db, config);
+    res.json({
+      channels: saved.channels,
+      events: eventState(req.user.role, saved.events),
+      urgentAlwaysEmail: true,
+      scheduleApproved,
+      quietDefaults: scheduleApproved ? null : QUIET_HOURS_DEFAULT
+    });
   });
 
   app.post("/api/me/push", requireJson, requireUser, async (req, res) => {
@@ -169,13 +211,22 @@ function eventState(role, events) {
 }
 
 async function sendPush(db, config, userId, payload) {
+  if (!userId) return 0;
+  let sent = 0;
+  const demoRows = await db.prepare("SELECT * FROM push_subscriptions WHERE user_id = ? AND demo = 1").all(userId);
+  const now = new Date().toISOString();
+  for (const row of demoRows) {
+    await db.prepare("INSERT INTO push_deliveries (id, user_id, subscription_id, title, body, quiet_skipped, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)").run(
+      newId(), userId, row.id, String(payload.title || "").slice(0, 200), String(payload.body || "").slice(0, 2000), now
+    );
+    sent += 1;
+  }
   const keys = pushKeys(config);
-  if (!keys.configured || !userId) return 0;
+  if (!keys.configured) return sent;
   const rows = await db.prepare("SELECT * FROM push_subscriptions WHERE user_id = ? AND demo = 0 AND endpoint != ''").all(userId);
-  if (!rows.length) return 0;
+  if (!rows.length) return sent;
   const webpush = (await import("web-push")).default;
   webpush.setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
-  let sent = 0;
   for (const row of rows) {
     try {
       await webpush.sendNotification({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth_key } }, JSON.stringify(payload));

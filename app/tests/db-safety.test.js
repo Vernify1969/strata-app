@@ -32,6 +32,8 @@ test("migration 30 rolls back and reapplies, and bad money rows are refused", as
     }, /amount must equal fee plus net/);
 
     await rollbackMigration(db, SAFETY_SCHEMA_VERSION);
+    assert.equal((await db.prepare("PRAGMA user_version").get()).user_version, 32);
+    await rollbackMigration(db, 32);
     assert.equal((await db.prepare("PRAGMA user_version").get()).user_version, 31);
     await rollbackMigration(db, 31);
     assert.equal((await db.prepare("PRAGMA user_version").get()).user_version, 30);

@@ -3543,9 +3543,12 @@ const PHOTOS = {
     const prefs = state.notify || { channels: { email: true, push: true }, events: {} };
     const events = state.role === "contractor"
       ? [["job", "A new job near me"], ["offer", "My offer is accepted or declined"], ["pay", "A payment is released"], ["review", "The manager accepts or challenges my work"], ["msg", "A message arrives"], ["expiry", "My licence or insurance is about to expire"]]
-      : [["quote", "A quote arrives"], ["work", "The contractor hands in work to review"], ["pay", "A payment is due or overdue"], ["report", "A new QR report arrives"], ["late", "An invoice is late"], ["msg", "A message arrives"], ["expiry", "A contractor’s licence or insurance is about to end"]];
+      : [["quote", "A new quote arrives"], ["arrival", "Contractor on the way or arrived"], ["review", "The 72-hour review window"], ["work", "The contractor hands in work to review"], ["pay", "A payment is due or overdue"], ["report", "A new QR report arrives"], ["late", "An invoice is late"], ["msg", "A message arrives"], ["expiry", "A contractor’s licence or insurance is about to end"]];
+    const quietNote = (state.remote && state.notifyMeta && !state.notifyMeta.scheduleApproved && state.notifyMeta.quietDefaults)
+      ? "<p class=\"small\">Until an alert schedule is approved, push notices stay quiet between " + state.notifyMeta.quietDefaults.startHour + ":00 and " + state.notifyMeta.quietDefaults.endHour + ":00 (" + state.notifyMeta.quietDefaults.timeZone + "). Email and in-app notices are not delayed.</p>"
+      : "";
     const box = (field, on, label) => '<label class="check"><input type="checkbox" data-field="' + field + '"' + (on ? " checked" : "") + "> <span>" + label + "</span></label>";
-    return '<div class="stack"><h1>Notification settings</h1><p class="small">Choose what you are told about and how. Urgent and emergency alerts always come by email and as in-app notices. They cannot be switched off. This app does not send text messages.</p>' +
+    return '<div class="stack"><h1>Notification settings</h1><p class="small">Choose what you are told about and how. Urgent and emergency alerts always come by email and as in-app notices. They cannot be switched off. This app does not send text messages.</p>' + quietNote +
       '<h2>How</h2><div class="card stack">' + box("notify.ch.email", prefs.channels.email !== false, "Email") + box("notify.ch.push", prefs.channels.push !== false, "Push notification on this phone") +
       '<button class="btn btn-secondary" type="button" data-act="enable-push">Turn on push on this phone</button></div>' +
       '<h2>What</h2><div class="card stack">' + events.map(item => box("notify.ev." + item[0], prefs.events[item[0]] !== false, item[1])).join("") +

@@ -5,6 +5,7 @@ import { abnOk, newId } from "./ids.js";
 import { moneySettings, releaseJobPayments, requestCapture } from "./payments.js";
 import { closeReady } from "./payment-requests.js";
 import { deliverNotice } from "./notify.js";
+import { notifyBuildingManagers, notifyUser } from "./notify-helpers.js";
 import { takeNumber } from "./job-papers.js";
 import { challengeStageForReview } from "./challenge-evidence.js";
 import { approvalFor, depositAllowed, depositCents, hasContact, invoiceDecision, nextChallengeStage, reviewEndsAt } from "./rules.js";
@@ -215,6 +216,8 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
       JSON.stringify(scope), String(req.body?.note || "").slice(0, 500), new Date().toISOString()
     );
     await addEvent(db, job.id, req.user.name, "Offer sent for $" + (price / 100).toFixed(2) + ".");
+    await notifyBuildingManagers(db, mail, config, job, "quote", "New quote: " + job.title,
+      req.user.name + " quoted $" + (price / 100).toFixed(2) + " on \"" + job.title + "\".");
     res.status(201).json({ quoteId: id });
   });
 
@@ -262,6 +265,9 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
       await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.approved", subjectType: "job", subjectId: job.id, detail: { prepay, quoteId: quote.id } });
     });
     const urgent = job.urgency === "urgent" || job.urgency === "after_hours";
+    const payLine = prepay ? " Pay the deposit to confirm the booking." : " No deposit is required before work.";
+    await notifyUser(db, mail, config, quote.contractor_user_id, "offer", "Quote approved: " + job.title,
+      "Your quote on \"" + job.title + "\" was approved." + payLine);
     res.json({
       stage: "approved",
       paid: false,
@@ -365,6 +371,8 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const next = allowed.stage;
     await db.prepare("UPDATE jobs SET stage = ?, challenges = ? WHERE id = ?").run(next, JSON.stringify(rounds), job.id);
     await addEvent(db, job.id, req.user.name, "Manager challenged: " + items.join(", ") + ".");
+    await notifyUser(db, mail, config, job.contractor_user_id, "review", "Fix requested: " + job.title,
+      req.user.name + " asked for a fix on \"" + job.title + "\": " + items.join(", ") + ".");
     res.json({ stage: next, round: rounds.length });
   });
 
@@ -388,6 +396,9 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const stage = job.stage === "fix1" ? "review1" : "review0";
     await db.prepare("UPDATE jobs SET stage = ?, review_ends_at = ? WHERE id = ?").run(stage, end.at, job.id);
     await addEvent(db, job.id, req.user.name, "Work submitted. The review stays open until " + end.at + (end.extended ? " because the 72 hours land on a weekend or public holiday." : "."));
+    const reviewJob = await jobById(db, job.id);
+    await notifyBuildingManagers(db, mail, config, reviewJob, "review", "Review window open: " + job.title,
+      req.user.name + " submitted work on \"" + job.title + "\". Accept or challenge before " + end.at + ".");
     res.json({ stage, reviewEndsAt: end.at, extended: end.extended });
   });
 }

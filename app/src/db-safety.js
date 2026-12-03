@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 32;
+export const SAFETY_SCHEMA_VERSION = 33;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -114,6 +114,32 @@ const MIGRATIONS = [
     async down(db) {
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(32);
       await db.exec("PRAGMA user_version = 31");
+    }
+  },
+  {
+    version: 33,
+    name: "push_deliveries_and_alert_schedule",
+    async up(db) {
+      const settingsCols = (await db.prepare("PRAGMA table_info(platform_settings)").all()).map(row => row.name);
+      if (!settingsCols.includes("alert_schedule_approved")) {
+        await db.exec("ALTER TABLE platform_settings ADD COLUMN alert_schedule_approved INTEGER NOT NULL DEFAULT 0");
+      }
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS push_deliveries (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          subscription_id TEXT NOT NULL DEFAULT '',
+          title TEXT NOT NULL,
+          body TEXT NOT NULL,
+          quiet_skipped INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+      `);
+    },
+    async down(db) {
+      await db.exec("DROP TABLE IF EXISTS push_deliveries");
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(33);
+      await db.exec("PRAGMA user_version = 32");
     }
   }
 ];

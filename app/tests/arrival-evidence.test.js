@@ -81,8 +81,8 @@ test("arrival, evidence and a safety stop are saved, and the review reminder goe
     db.close();
     const openDb = server.app.locals.db;
     openDb.prepare("UPDATE jobs SET stage = 'review0', review_ends_at = ?, review_reminded_at = '' WHERE id = ?").run(new Date(Date.now() + 20 * 3600 * 1000).toISOString(), id);
-    assert.equal(await remindOpenReviews(openDb, server.app.locals.mail, new Date()), 1);
-    assert.equal(await remindOpenReviews(openDb, server.app.locals.mail, new Date()), 0);
+    assert.equal(await remindOpenReviews(openDb, server.app.locals.mail, server.config, new Date()), 1);
+    assert.equal(await remindOpenReviews(openDb, server.app.locals.mail, server.config, new Date()), 0);
     const mail = server.app.locals.mail.readAll();
     assert.ok(mail.some(item => item.to === "alex@harbour.example" && item.subject === "24 hours left to review the work"));
     const record = await alex("GET", "/api/jobs/" + id + "/evidence.txt");
