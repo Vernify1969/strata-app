@@ -103,7 +103,7 @@ test("the owner can pause a payout, review a document, disable a code, and expor
     const doc = await plumber("POST", "/api/documents", {
       kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
       dataBase64: Buffer.from("%PDF-1.4\n(Insurance policy POL-1 Expiry: 2027-06-01)\n%%EOF").toString("base64"),
-      declaration: true, expiry: "2027-06-01"
+      declaration: true, expiry: "2027-06-01", coverMillions: 10
     });
     const quote = await plumber("POST", "/api/jobs/" + job.json.job.id + "/quotes", {
       price: 400, scope: ["Replace the washer"], date: "2026-12-01", time: "09:00", depositType: "none"
@@ -120,8 +120,9 @@ test("the owner can pause a payout, review a document, disable a code, and expor
     const release = await manager("POST", "/api/jobs/" + job.json.job.id + "/release", {});
     assert.equal(release.status, 400);
     const reviewed = await owner("POST", "/api/owner/documents/" + doc.json.document.id + "/review", { decision: "checked", note: "Name matches" });
-    assert.equal(reviewed.json.selfDeclared, "Documents checked (self-declared)");
     assert.equal(reviewed.json.badge, "Owner checked");
+    assert.equal(reviewed.json.verified, false);
+    assert.equal(reviewed.json.realId.enabled, false);
     const off = await owner("POST", "/api/owner/places/" + place.json.place.id + "/active", { active: false });
     assert.equal(off.json.active, false);
     const holidays = await owner("GET", "/api/owner/holidays");

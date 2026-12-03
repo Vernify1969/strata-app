@@ -20,6 +20,7 @@ export async function startApp(overrides = {}) {
     stripeSecretKey: "",
     stripePublishableKey: "",
     stripeWebhookSecret: "",
+    contractorDocsOptional: true,
     ...overrides
   };
   const app = await createApp(config);

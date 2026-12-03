@@ -155,6 +155,33 @@
     state.residentReports = reports.ok ? (reports.json.reports || []) : [];
   }
 
+  async function loadContractorCompliance() {
+    const state = hooks().state;
+    if (!state.account || state.account.role !== "contractor") return;
+    const res = await call("GET", "/api/documents");
+    if (!res.ok) return;
+    state.contractorDocs = res.json.documents || [];
+    state.compliance = {
+      badge: res.json.badge,
+      verified: res.json.verified,
+      minCoverMillions: res.json.minCoverMillions,
+      coverMillions: res.json.coverMillions,
+      licenceUntil: res.json.licenceUntil,
+      insuranceUntil: res.json.insuranceUntil,
+      realId: res.json.realId,
+      register: res.json.register
+    };
+    state.docCoverMillions = res.json.minCoverMillions || 5;
+    const self = (state.contractors || []).find(item => item.id === state.meId);
+    if (self) {
+      self.verified = !!res.json.verified;
+      self.badge = res.json.badge;
+      if (res.json.licenceUntil) self.licenceUntil = res.json.licenceUntil;
+      if (res.json.insuranceUntil) self.insuranceUntil = res.json.insuranceUntil;
+      if (res.json.coverMillions) self.cover = res.json.coverMillions;
+    }
+  }
+
   async function loadJobs() {
     const state = hooks().state;
     const res = await call("GET", "/api/jobs");
@@ -315,7 +342,10 @@
         await loadResident();
         await loadReportState();
       }
-      if (res.json.user.role === "contractor") await loadJobs();
+      if (res.json.user.role === "contractor") {
+        await loadContractorCompliance();
+        await loadJobs();
+      }
       await loadNotes();
       await loadInAppNotifications();
       if (["welcome", "signin", "register", "verify", "forgot", "reset", "checkmail", "terms"].indexOf(api.state.screen) !== -1) {
@@ -1406,6 +1436,41 @@
       const api = hooks();
       const res = await call("POST", "/api/privacy-requests", { kind: kind || "copy", detail: "" });
       api.toast(res.ok ? res.json.message : (res.json.error || "The request was not saved."));
+    },
+    async uploadDocument(el) {
+      const api = hooks();
+      const state = api.state;
+      const kind = el.dataset.docKind;
+      const file = el.files && el.files[0];
+      el.value = "";
+      if (!file || !kind) return;
+      if (!state.docDeclared) {
+        api.toast("Tick the declaration before you upload.");
+        return;
+      }
+      const dataBase64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || "").split(",")[1] || "");
+        reader.onerror = () => reject(new Error("read failed"));
+        reader.readAsDataURL(file);
+      });
+      const payload = {
+        kind,
+        mime: file.type || "application/octet-stream",
+        filename: file.name,
+        dataBase64,
+        declaration: true
+      };
+      if (kind === "insurance") payload.coverMillions = Number(state.docCoverMillions || 5);
+      const res = await call("POST", "/api/documents", payload);
+      if (!res.ok) {
+        api.toast(res.json.error || "The document was not saved.");
+        return;
+      }
+      api.toast(res.json.badge || "Document saved.");
+      await loadContractorCompliance();
+      await loadJobs();
+      api.render();
     }
   };
 })();

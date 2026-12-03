@@ -1,5 +1,5 @@
 import { audit } from "./db.js";
-import { complianceBlock } from "./documents.js";
+import { complianceBlock, contractorVerification } from "./documents.js";
 import { centreOf } from "./area.js";
 import { abnOk, newId } from "./ids.js";
 import { moneySettings, releaseJobPayments, requestCapture } from "./payments.js";
@@ -31,13 +31,13 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
   });
 
   app.get("/api/jobs", requireUser, async (req, res) => {
-    res.json(await workspace(db, req.user, String(req.query.q || "")));
+    res.json(await workspace(db, req.user, config, String(req.query.q || "")));
   });
 
   app.get("/api/jobs/:id", requireUser, async (req, res) => {
     const job = await visibleJob(db, req.user, req.params.id);
     if (!job) return sendError(res, 404, "That job is not on your account.");
-    const pack = await workspace(db, req.user);
+    const pack = await workspace(db, req.user, config);
     res.json({
       job: pack.jobs.find(item => item.id === job.id),
       quotes: pack.quotes.filter(item => item.jobId === job.id)
@@ -192,7 +192,7 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
 
   app.post("/api/jobs/:id/quotes", requireJson, requireUser, async (req, res) => {
     if (req.user.role !== "contractor") return sendError(res, 403, "Only a contractor can make an offer.");
-    const blocked = await complianceBlock(db, req.user.id, new Date().toISOString().slice(0, 10));
+    const blocked = await complianceBlock(db, req.user.id, new Date().toISOString().slice(0, 10), config);
     if (blocked) return sendError(res, 403, blocked);
     const job = await jobById(db, req.params.id);
     if (!job || job.stage !== "open") return sendError(res, 404, "That job is not open for offers.");
@@ -486,7 +486,7 @@ async function regionOf(db, building) {
   return { id: region?.id || "AU-VIC", timeZone: region?.time_zone || "Australia/Melbourne" };
 }
 
-async function workspace(db, user, query = "") {
+async function workspace(db, user, config = {}, query = "") {
   let jobs;
   if (user.role === "contractor") {
     jobs = await db.prepare("SELECT * FROM jobs WHERE stage = 'open' OR contractor_user_id = ?").all(user.id);
@@ -508,11 +508,11 @@ async function workspace(db, user, query = "") {
   const quotes = [];
   const contractors = new Map();
   const clientJobs = [];
-  for (const job of jobs) clientJobs.push(await clientJob(db, job, user, quotes, contractors));
+  for (const job of jobs) clientJobs.push(await clientJob(db, job, user, quotes, contractors, config));
   return { jobs: clientJobs, quotes, contractors: [...contractors.values()] };
 }
 
-async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
+async function clientJob(db, job, user, quotes = [], contractors = new Map(), config = {}) {
   const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
   const booked = job.contractor_user_id && (user.role !== "contractor" || job.contractor_user_id === user.id);
   const showAddress = user.role !== "contractor" || (job.contractor_user_id === user.id && job.stage !== "open");
@@ -523,24 +523,30 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
     .filter(quote => user.role !== "contractor" || quote.contractor_user_id === user.id);
   for (const quote of rows) {
     const person = await db.prepare("SELECT * FROM users WHERE id = ?").get(quote.contractor_user_id);
-    const home = centreOf(person.base_postcode || "");
-    contractors.set(person.id, {
-      id: person.id,
-      name: person.name,
-      trades: JSON.parse(person.trades || "[]"),
-      years: 0,
-      gst: !!person.gst_registered,
-      abn: person.abn,
-      licence: "Licence details are checked by staff",
-      licenceUntil: "2099-01-01",
-      insuranceUntil: "2099-01-01",
-      description: person.business_name,
-      postcode: person.base_postcode || "",
-      lat: home ? home.lat : null,
-      lng: home ? home.lng : null,
-      consentPublic: true,
-      sample: false
-    });
+    if (!contractors.has(person.id)) {
+      const home = centreOf(person.base_postcode || "");
+      const status = await contractorVerification(db, person.id, config);
+      contractors.set(person.id, {
+        id: person.id,
+        name: person.name,
+        trades: JSON.parse(person.trades || "[]"),
+        years: 0,
+        gst: !!person.gst_registered,
+        abn: person.abn,
+        licence: status.licenceLabel,
+        licenceUntil: status.licenceExpiry || "",
+        insuranceUntil: status.insuranceExpiry || "",
+        cover: status.coverMillions || 0,
+        verified: status.verified,
+        badge: status.badge,
+        description: person.business_name,
+        postcode: person.base_postcode || "",
+        lat: home ? home.lat : null,
+        lng: home ? home.lng : null,
+        consentPublic: true,
+        sample: false
+      });
+    }
     quotes.push({
       id: quote.id,
       jobId: job.id,

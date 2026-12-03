@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 31;
+export const SAFETY_SCHEMA_VERSION = 32;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -95,6 +95,25 @@ const MIGRATIONS = [
       /* SQLite cannot drop columns safely here; leave columns in place on rollback */
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(31);
       await db.exec("PRAGMA user_version = 30");
+    }
+  },
+  {
+    version: 32,
+    name: "contractor_cover_and_real_id",
+    async up(db) {
+      const docCols = (await db.prepare("PRAGMA table_info(contractor_documents)").all()).map(row => row.name);
+      if (!docCols.includes("cover_millions")) {
+        await db.exec("ALTER TABLE contractor_documents ADD COLUMN cover_millions INTEGER NOT NULL DEFAULT 0");
+      }
+      const settingsCols = (await db.prepare("PRAGMA table_info(platform_settings)").all()).map(row => row.name);
+      if (!settingsCols.includes("real_id_enabled")) {
+        await db.exec("ALTER TABLE platform_settings ADD COLUMN real_id_enabled INTEGER NOT NULL DEFAULT 0");
+      }
+      await db.prepare("UPDATE platform_settings SET min_cover_cents = 500000000 WHERE id = 'main' AND min_cover_cents = 2000000000").run();
+    },
+    async down(db) {
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(32);
+      await db.exec("PRAGMA user_version = 31");
     }
   }
 ];

@@ -183,10 +183,19 @@ test("an expired document blocks new offers, alerts go out at 30, 7 and 0 days, 
     });
     assert.equal(blocked.status, 403);
     assert.match(blocked.json.error, /expired/);
+    const lowCover = await plumber("POST", "/api/documents", {
+      kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
+      dataBase64: pdf("Insurance Expiry: " + expiry), declaration: true, expiry, coverMillions: 2
+    });
+    assert.equal(lowCover.status, 400);
     const current = await plumber("POST", "/api/documents", {
       kind: "licence", mime: "application/pdf", filename: "licence.pdf",
       dataBase64: pdf("Licence: CDB-99 Expiry: " + expiry), declaration: true
     });
+    assert.equal((await plumber("POST", "/api/documents", {
+      kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
+      dataBase64: pdf("Insurance Expiry: " + expiry), declaration: true, expiry, coverMillions: 10
+    })).status, 201);
     assert.equal(current.json.suggestions.suggestedExpiry, expiry);
     const offer = await plumber("POST", "/api/jobs/" + job.json.job.id + "/quotes", {
       price: 400, scope: ["Replace the washer"], date: "2026-11-20", time: "09:00", depositType: "none"

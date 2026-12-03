@@ -239,6 +239,7 @@ export async function createApp(config) {
       service: "strata-app",
       demo: !!config.demoMode,
       designTheme: (await moneySettings(db, config)).designTheme,
+      realIdEnabled: !!(await db.prepare("SELECT real_id_enabled FROM platform_settings WHERE id = 'main'").get())?.real_id_enabled,
       ...appBranding()
     });
   });
@@ -571,7 +572,7 @@ export async function createApp(config) {
   registerQrRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   await registerChloeRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerAssistantRoutes(app, { db, config, sendError, requireUser, requireJson });
-  registerOwnerOffice(app, { db, mail, sendError, requireUser, requireJson, sendToken });
+  registerOwnerOffice(app, { db, config, mail, sendError, requireUser, requireJson, sendToken });
   registerAdminRoutes(app, { db, mail, config, sendError, requireJson, sendToken, sessionUser });
   mail.setRecorder(async (message) => {
     await db.prepare(`INSERT INTO mail_log (id, to_email, subject, body, status, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)

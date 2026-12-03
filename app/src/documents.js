@@ -20,6 +20,17 @@ const TYPES = {
 };
 const BY_EXT = Object.fromEntries(Object.entries(TYPES).map(([mime, ext]) => [ext, mime]));
 const BLOCKED_EXT = new Set([".exe", ".dll", ".js", ".mjs", ".sh", ".bat", ".cmd", ".com", ".scr", ".html", ".htm", ".svg", ".app"]);
+export const DEFAULT_MIN_COVER_CENTS = 500_000_000;
+export const REAL_ID_FEATURE = {
+  enabled: false,
+  provider: "",
+  message: "Real ID checks are not connected yet."
+};
+
+export function minCoverMillions(settings) {
+  const dollars = Number(settings?.minCoverCents ?? DEFAULT_MIN_COVER_CENTS) / 100;
+  return Math.max(5, Math.round(dollars / 1_000_000));
+}
 
 export async function closeReader() {
   const reader = await import("./read-document.js");
@@ -81,14 +92,63 @@ function daysUntil(expiry, today) {
   return Math.round((Date.parse(expiry + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) / 86400000);
 }
 
-export async function complianceBlock(db, userId, today) {
-  const rows = await db.prepare("SELECT kind, expiry_on, created_at FROM contractor_documents WHERE user_id = ? ORDER BY created_at DESC").all(userId);
-  const latest = {};
-  for (const row of rows) if (!latest[row.kind]) latest[row.kind] = row;
-  const expired = Object.values(latest).find(row => row.expiry_on && row.expiry_on < today);
-  if (!expired) return "";
-  const label = expired.kind === "insurance" ? "insurance" : "licence";
-  return `The ${label} on file expired on ${expired.expiry_on}. Upload a current one before taking new work.`;
+export async function latestDocuments(db, userId) {
+  const rows = await db.prepare("SELECT * FROM contractor_documents WHERE user_id = ? ORDER BY created_at DESC").all(userId);
+  const latest = { licence: null, insurance: null };
+  for (const row of rows) {
+    if ((row.kind === "licence" || row.kind === "insurance") && !latest[row.kind]) latest[row.kind] = row;
+  }
+  return latest;
+}
+
+export async function contractorVerification(db, userId, config, today = new Date().toISOString().slice(0, 10)) {
+  const { moneySettings } = await import("./payments.js");
+  const settings = await moneySettings(db, config);
+  const minMillions = minCoverMillions(settings);
+  const { licence, insurance } = await latestDocuments(db, userId);
+  const licenceCurrent = licence && licence.expiry_on && licence.expiry_on >= today && licence.owner_check !== "rejected";
+  const insuranceCurrent = insurance && insurance.expiry_on && insurance.expiry_on >= today && insurance.owner_check !== "rejected"
+    && Number(insurance.cover_millions || 0) >= minMillions;
+  const verified = !!(licenceCurrent && insuranceCurrent && licence.owner_check === "checked" && insurance.owner_check === "checked");
+  let badge = "Documents checked (self-declared)";
+  if (verified) badge = "Verified";
+  else if (licence?.owner_check === "rejected" || insurance?.owner_check === "rejected") badge = "Waiting for new documents";
+  else if (licence && insurance && (licence.owner_check !== "checked" || insurance.owner_check !== "checked")) badge = "Waiting for owner check";
+  return {
+    verified,
+    badge,
+    minCoverMillions: minMillions,
+    licenceExpiry: licence?.expiry_on || "",
+    insuranceExpiry: insurance?.expiry_on || "",
+    coverMillions: Number(insurance?.cover_millions || 0),
+    licenceNumber: licence?.licence_number || "",
+    licenceLabel: licence?.licence_number ? `Licence ${licence.licence_number}` : "Licence on file",
+    licenceUntil: licence?.expiry_on || "",
+    insuranceUntil: insurance?.expiry_on || "",
+    realId: REAL_ID_FEATURE
+  };
+}
+
+export async function complianceBlock(db, userId, today, config = {}) {
+  const { licence, insurance } = await latestDocuments(db, userId);
+  if (!config.contractorDocsOptional) {
+    if (!licence) return "Upload a current trade licence before taking new work.";
+    if (!insurance) return "Upload current public liability insurance before taking new work.";
+    const { moneySettings } = await import("./payments.js");
+    const minMillions = minCoverMillions(await moneySettings(db, config));
+    if (Number(insurance.cover_millions || 0) < minMillions) {
+      return `Public liability cover must be at least $${minMillions} million on the insurance you upload.`;
+    }
+    if (licence.owner_check === "rejected") return "Your licence was not approved. Upload a new one.";
+    if (insurance.owner_check === "rejected") return "Your insurance was not approved. Upload a new one.";
+  }
+  for (const row of [licence, insurance].filter(Boolean)) {
+    if (row.expiry_on && row.expiry_on < today) {
+      const label = row.kind === "insurance" ? "insurance" : "licence";
+      return `The ${label} on file expired on ${row.expiry_on}. Upload a current one before taking new work.`;
+    }
+  }
+  return "";
 }
 
 export function registerDocumentRoutes(app, { db, config, mail, sendError, requireUser, requireJson }) {
@@ -122,31 +182,63 @@ export function registerDocumentRoutes(app, { db, config, mail, sendError, requi
     }
     const expiry = calendarDate(req.body?.expiry) || suggestions.suggestedExpiry;
     const number = String(req.body?.licenceNumber || suggestions.suggestedNumber || "").slice(0, 40);
+    let coverMillions = 0;
+    if (kind === "insurance") {
+      const { moneySettings } = await import("./payments.js");
+      const minMillions = minCoverMillions(await moneySettings(db, config));
+      coverMillions = Number(req.body?.coverMillions);
+      if (!Number.isFinite(coverMillions) || coverMillions < minMillions) {
+        return sendError(res, 400, `Enter public liability cover of at least $${minMillions} million.`);
+      }
+      coverMillions = Math.min(999, Math.round(coverMillions));
+    }
     const id = newId();
     const stored = id + TYPES[mime];
     await saveObject(config, "document", stored, bytes, mime);
     const now = new Date().toISOString();
     await db.prepare(`INSERT INTO contractor_documents
-      (id, user_id, kind, stored_name, original_name, mime, declared, declared_at, expiry_on, licence_number, suggested_expiry, suggested_number, suggested_kind, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`).run(
+      (id, user_id, kind, stored_name, original_name, mime, declared, declared_at, expiry_on, licence_number, suggested_expiry, suggested_number, suggested_kind, cover_millions, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, req.user.id, kind, stored, filename, mime, now, expiry, number,
-      suggestions.suggestedExpiry, suggestions.suggestedNumber, suggestions.suggestedKind, now
+      suggestions.suggestedExpiry, suggestions.suggestedNumber, suggestions.suggestedKind, coverMillions, now
     );
-    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "document.declared", subjectType: "document", subjectId: id, detail: { kind, expiry } });
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "document.declared", subjectType: "document", subjectId: id, detail: { kind, expiry, coverMillions } });
+    const row = await db.prepare("SELECT * FROM contractor_documents WHERE id = ?").get(id);
+    const status = await contractorVerification(db, req.user.id, config);
     res.status(201).json({
-      document: publicDoc(await db.prepare("SELECT * FROM contractor_documents WHERE id = ?").get(id)),
+      document: publicDoc(row),
       suggestions,
       register: lookupVbaLicence(),
-      badge: "Documents checked (self-declared)"
+      badge: status.badge,
+      verified: status.verified
     });
   });
 
   app.get("/api/documents", requireUser, async (req, res) => {
     const userId = req.user.role === "contractor" ? req.user.id : String(req.query.contractorId || "");
-    if (!userId) return res.json({ documents: [], badge: "Documents checked (self-declared)" });
+    if (!userId) {
+      return res.json({
+        documents: [],
+        badge: "Documents checked (self-declared)",
+        verified: false,
+        realId: REAL_ID_FEATURE,
+        register: lookupVbaLicence()
+      });
+    }
     if (!await canView(db, req.user, userId)) return sendError(res, 403, "You cannot open those documents.");
     const documents = (await db.prepare("SELECT * FROM contractor_documents WHERE user_id = ? ORDER BY created_at DESC").all(userId)).map(publicDoc);
-    res.json({ documents, badge: "Documents checked (self-declared)" });
+    const status = await contractorVerification(db, userId, config);
+    res.json({
+      documents,
+      badge: status.badge,
+      verified: status.verified,
+      minCoverMillions: status.minCoverMillions,
+      coverMillions: status.coverMillions,
+      licenceUntil: status.licenceExpiry,
+      insuranceUntil: status.insuranceExpiry,
+      realId: REAL_ID_FEATURE,
+      register: lookupVbaLicence()
+    });
   });
 
   app.get("/api/documents/:id/file", requireUser, async (req, res) => {
@@ -196,7 +288,7 @@ export async function sendDueAlerts(db, mail, today) {
         const already = await db.prepare("SELECT 1 FROM document_alerts WHERE document_id = ? AND user_id = ? AND days_before = ?").get(doc.id, person.id, days);
         if (already) continue;
         const when = days === 0 ? `has expired (${doc.expiry_on})` : `expires on ${doc.expiry_on} (${left} days left). This is the ${days}-day reminder`;
-        const note = await applyTemplate(db, "document-expiry", days === 0 ? "A document has expired" : "A document is close to expiry", `${doc.name}'s ${doc.kind} ${when}. The badge stays Documents checked (self-declared).`, { name: doc.name, kind: doc.kind, when });
+        const note = await applyTemplate(db, "document-expiry", days === 0 ? "A document has expired" : "A document is close to expiry", `${doc.name}'s ${doc.kind} ${when}. The Verified badge is removed until a current document is uploaded and approved again.`, { name: doc.name, kind: doc.kind, when });
         const body = note.text;
         await mail.send({ to: person.email, subject: note.subject, text: body });
         await db.prepare("INSERT INTO notifications (id, user_id, body, created_at) VALUES (?, ?, ?, ?)").run(newId(), person.id, body, new Date().toISOString());
@@ -226,17 +318,23 @@ async function canView(db, user, ownerId) {
 }
 
 function publicDoc(row) {
+  let badge = "Documents checked (self-declared)";
+  if (row.owner_check === "checked") badge = "Owner checked";
+  else if (row.owner_check === "rejected") badge = "Owner rejected";
   return {
     id: row.id,
     kind: row.kind,
     filename: row.original_name,
     expiry: row.expiry_on,
     licenceNumber: row.licence_number,
+    coverMillions: Number(row.cover_millions || 0),
+    ownerCheck: row.owner_check || "",
+    ownerNote: row.owner_note || "",
     declaredAt: row.declared_at,
     suggestedExpiry: row.suggested_expiry,
     suggestedNumber: row.suggested_number,
     suggestedKind: row.suggested_kind,
-    badge: "Documents checked (self-declared)"
+    badge
   };
 }
 

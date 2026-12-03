@@ -1253,7 +1253,12 @@ const PHOTOS = {
   }
   function insuranceExpired(c) {
     if (c.id === state.meId && state.insExpiredDemo) return true;
+    if (state.remote && c.insuranceUntil) return insuranceDays(c) < 0;
     return insuranceDays(c) < 0;
+  }
+  function contractorShowsVerified(c) {
+    if (state.remote) return !!c.verified;
+    return !insuranceExpired(c);
   }
   function offersTrade(c, tradeId) { return c.trades.indexOf(tradeId) !== -1; }
 
@@ -2691,7 +2696,7 @@ const PHOTOS = {
       const ins = insuranceExpired(c)
         ? "Public liability insurance expired"
         : "Insurance to " + fmtDateShort(c.insuranceUntil) + ", $" + c.cover + "m cover";
-      return '<article class="card stack person-card"><div class="between"><h2>' + esc(c.name) + "</h2>" + (insuranceExpired(c) ? '<span class="pill pill-warn">Check insurance</span>' : '<span class="pill pill-verified">Verified</span>') + "</div>" +
+      return '<article class="card stack person-card"><div class="between"><h2>' + esc(c.name) + "</h2>" + (insuranceExpired(c) ? '<span class="pill pill-warn">Check insurance</span>' : (contractorShowsVerified(c) ? '<span class="pill pill-verified">Verified</span>' : '<span class="pill pill-muted">' + esc(c.badge || "Awaiting check") + "</span>")) + "</div>" +
         '<p><span class="pill pill-trade" style="--hue:' + tradeById(c.trades[0]).hue + '">' + esc(names) + "</span></p>" +
         '<p class="cred">' + esc(c.licence) + " · valid to " + fmtDateShort(c.licenceUntil) + "</p>" +
         '<p class="cred">' + esc(ins) + "</p>" +
@@ -2717,7 +2722,7 @@ const PHOTOS = {
     if (!c) return "<p>That contractor is not available.</p>";
     const names = c.trades.map(id => tradeById(id).name).join(", ");
     const ins = insuranceExpired(c) ? "Public liability insurance has expired." : "Public liability insurance valid to " + fmtDateShort(c.insuranceUntil) + ".";
-    return '<div class="stack"><div class="card stack"><div class="between"><h2>' + esc(c.name) + "</h2>" + (insuranceExpired(c) ? '<span class="pill pill-warn">Insurance expired</span>' : '<span class="pill pill-verified">Verified</span>') + "</div>" +
+    return '<div class="stack"><div class="card stack"><div class="between"><h2>' + esc(c.name) + "</h2>" + (insuranceExpired(c) ? '<span class="pill pill-warn">Insurance expired</span>' : (contractorShowsVerified(c) ? '<span class="pill pill-verified">Verified</span>' : '<span class="pill pill-muted">' + esc(c.badge || "Awaiting check") + "</span>")) + "</div>" +
       "<p>" + esc(names) + "</p><p>" + esc(c.years) + " years in the trade</p>" +
       (c.consentPublic ? "<p>" + esc(c.description) + "</p>" : "") +
       '<p><span class="demo">Demo</span> Licence and insurance checks are simulated.</p>' +
@@ -3200,7 +3205,8 @@ const PHOTOS = {
       const clashes = clashForQuote(job, q);
       const gst = c.gst ? "Includes GST " + money(gstPart(q.price)) : "No GST (contractor not registered)";
       const canApprove = !over || q.committeeApproved;
-      return '<article class="card stack quote"><div class="who">' + avatar(c) + '<div><h3>' + esc(c.name) + '</h3><p class="small muted">' + c.years + ' years in the trade</p><div class="row"><span class="pill pill-verified">Verified</span>' + licenceChip(c) + "</div></div></div>" +
+      const verify = contractorShowsVerified(c) ? '<span class="pill pill-verified">Verified</span>' : '<span class="pill pill-muted">' + esc(c.badge || "Awaiting check") + "</span>";
+      return '<article class="card stack quote"><div class="who">' + avatar(c) + '<div><h3>' + esc(c.name) + '</h3><p class="small muted">' + c.years + ' years in the trade</p><div class="row">' + verify + licenceChip(c) + "</div></div></div>" +
         '<p class="price">' + money(q.price) + "</p><p class=\"small\">" + gst + "</p>" +
         '<div class="quote-facts"><p>Start: ' + esc(fmtDateLong(q.date)) + " at " + esc(fmtTime(q.time)) + "</p>" +
         "<p>" + esc(durationById(q.duration).label) + ", ends " + esc(fmtTime(endOf(q.time, q.duration, p.open, p.close))) + (q.duration === "2d" ? " the next working day" : "") + "</p></div>" +
@@ -3450,6 +3456,7 @@ const PHOTOS = {
     const c = me();
     if (!offersTrade(c, job.tradeId)) return "This job is outside your licence, so you cannot make an offer.";
     if (insuranceExpired(c)) return "Your public liability insurance has expired, so you cannot make an offer.";
+    if (state.remote && (!c.licenceUntil || !c.insuranceUntil)) return "Upload your trade licence and public liability insurance before you make an offer.";
     if (c.cover < job.insurance) return "Your insurance cover is $" + c.cover + " million. This job asks for $" + job.insurance + " million, so you cannot make an offer.";
     if (!c.consentPublic) return "Agree on your profile that managers can see your verification, description and years before you make an offer.";
     return "";
@@ -3758,12 +3765,24 @@ const PHOTOS = {
     if (state.insExpiredDemo || days < 0) ins = "Your public liability insurance has expired. You cannot make an offer until it is renewed.";
     else if (days <= 30) ins = "Your public liability insurance expires in " + days + " days. Renew it before it runs out.";
     const trades = ALL_TRADES.map(t => '<button class="chip" type="button" data-act="toggle-trade" data-trade="' + t.id + '" aria-pressed="' + (offersTrade(c, t.id) ? "true" : "false") + '">' + esc(t.name) + "</button>").join("");
-    const preview = '<div class="card"><h3>What managers see</h3><p><strong>' + esc(c.name) + "</strong> · " + esc(c.trades.map(id => tradeById(id).name).join(", ")) + "</p><p>" + c.years + ' years in the trade · <span class="pill pill-verified">Verified</span></p><p>' + esc(c.consentPublic ? c.description : "Hidden until you agree.") + "</p></div>";
+    const previewBadge = contractorShowsVerified(c) ? '<span class="pill pill-verified">Verified</span>' : '<span class="pill pill-muted">' + esc((state.compliance && state.compliance.badge) || c.badge || "Awaiting check") + "</span>";
+    const preview = '<div class="card"><h3>What managers see</h3><p><strong>' + esc(c.name) + "</strong> · " + esc(c.trades.map(id => tradeById(id).name).join(", ")) + "</p><p>" + c.years + " years in the trade · " + previewBadge + "</p><p>" + esc(c.consentPublic ? c.description : "Hidden until you agree.") + "</p></div>";
     const missing = contractorProfileMissing();
     const head = '<div class="list-head"><div><h1>Profile</h1><p class="muted">' + (missing.length ? "Complete your profile to make offers." : "Your contractor profile is ready.") + "</p></div></div>";
-    return '<div class="stack">' + head + '<p>Your profile is free. There is no subscription.</p>' +
+    const liveDocs = state.remote && state.compliance ? (
+      '<div class="card stack"><h2>' + esc(state.compliance.badge || "Documents") + "</h2>" +
+      "<p>Licence on file" + (c.licenceUntil ? ", valid to " + fmtDateShort(c.licenceUntil) : ", expiry not set yet") + ".</p>" +
+      "<p>Public liability insurance" + (c.insuranceUntil ? " valid to " + fmtDateShort(c.insuranceUntil) : "") + (c.cover ? ", $" + c.cover + " million cover" : "") + ".</p>" +
+      "<p class=\"small\">Uploads are checked by the platform owner. Real ID checks stay off until a provider is chosen. Public licence registers are not connected.</p>" +
+      '<label class="btn btn-secondary">Upload licence<input class="sr" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx" data-doc-kind="licence"></label>' +
+      '<label class="btn btn-secondary">Upload insurance<input class="sr" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx" data-doc-kind="insurance"></label>' +
+      '<label class="field">Cover ($ million)<input type="number" min="5" step="1" data-field="doc.coverMillions" value="' + esc(String(state.docCoverMillions || 5)) + '"></label>' +
+      '<label class="check"><input type="checkbox" data-field="doc.declared"' + (state.docDeclared ? " checked" : "") + "> <span>I declare this document is true, current, and my responsibility.</span></label></div>"
+    ) : (
       '<div class="card stack"><div class="between"><h2>Verified</h2><span class="demo">Demo</span></div><p>Licence and insurance checks are simulated.</p><p>' + esc(c.licence) + ", valid to " + fmtDateShort(c.licenceUntil) + ".</p><p>" + esc(ins) + "</p><p>ABN " + esc(c.abn) + " verified.</p><p>" + (c.gst ? "GST registered, checked against the ABN register." : "Not registered for GST, checked against the ABN register.") + "</p>" +
-      '<label class="check"><input type="checkbox" data-field="me.expired"' + (state.insExpiredDemo ? " checked" : "") + "> <span>Demo: treat my insurance as expired</span></label></div>" +
+      '<label class="check"><input type="checkbox" data-field="me.expired"' + (state.insExpiredDemo ? " checked" : "") + "> <span>Demo: treat my insurance as expired</span></label></div>"
+    );
+    return '<div class="stack">' + head + '<p>Your profile is free. There is no subscription.</p>' + liveDocs +
       areaField("Short description", "me.description", c.description) +
       field("Years in the trade", "number", "me.years", c.years) + preview +
       '<label class="check"><input type="checkbox" data-field="me.consent"' + (c.consentPublic ? " checked" : "") + "> <span>I agree that my verification, description and years in the trade are visible to managers before a quote is approved.</span></label>" +
@@ -3902,6 +3921,8 @@ const PHOTOS = {
       return true;
     }
     if (field === "note.day") { state.noteDay = value; return true; }
+    if (field === "doc.coverMillions") { state.docCoverMillions = Number(value); return false; }
+    if (field === "doc.declared") { state.docDeclared = !!value; return false; }
     if (field.indexOf("auth.") === 0) {
       const key = field.split(".")[1];
       state.auth[key] = key === "agree" || key === "keep" ? !!value : value;
@@ -4569,6 +4590,10 @@ const PHOTOS = {
     }
     if (el.dataset && el.dataset.challenge && state.remote && window.StrataWire) {
       window.StrataWire.challengePhoto(el);
+      return;
+    }
+    if (el.dataset && el.dataset.docKind && state.remote && window.StrataWire) {
+      window.StrataWire.uploadDocument(el);
       return;
     }
     if (!el.dataset || !el.dataset.field) return;

@@ -390,7 +390,7 @@ async function migrate(db) {
   if (await userVersion(db) < 12) {
     await db.exec(`
       ALTER TABLE platform_settings ADD COLUMN ai_cap_cents INTEGER NOT NULL DEFAULT 500;
-      ALTER TABLE platform_settings ADD COLUMN min_cover_cents INTEGER NOT NULL DEFAULT 2000000000;
+      ALTER TABLE platform_settings ADD COLUMN min_cover_cents INTEGER NOT NULL DEFAULT 500000000;
       CREATE TABLE ai_uses (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,

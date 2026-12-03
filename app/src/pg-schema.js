@@ -240,7 +240,7 @@ CREATE TABLE IF NOT EXISTS platform_settings (
         urgent_fee_cents INTEGER NOT NULL,
         apartment_fee_cents INTEGER NOT NULL,
         apartment_fee_enabled INTEGER NOT NULL DEFAULT 0
-      , deposit_hours INTEGER NOT NULL DEFAULT 48, urgent_deposit_hours INTEGER NOT NULL DEFAULT 12, deposit_arrival_hours INTEGER NOT NULL DEFAULT 24, ai_cap_cents INTEGER NOT NULL DEFAULT 500, min_cover_cents INTEGER NOT NULL DEFAULT 2000000000, contractor_ai_cap_cents INTEGER NOT NULL DEFAULT 200, assistant_name TEXT NOT NULL DEFAULT 'Chloe', assistant_greeting TEXT NOT NULL DEFAULT 'Hi, I''m {name}, your AI assistant. How can I help you today?', assistant_tone TEXT NOT NULL DEFAULT 'friendly', web_search_enabled INTEGER NOT NULL DEFAULT 1, reminder_check_hours INTEGER NOT NULL DEFAULT 3, design_theme TEXT NOT NULL DEFAULT 'clear', gst_on_fee INTEGER NOT NULL DEFAULT 0, overdue_pause_days INTEGER NOT NULL DEFAULT 7, max_pay_days INTEGER NOT NULL DEFAULT 14, reminder_every_days INTEGER NOT NULL DEFAULT 7, maintenance_ran_on TEXT NOT NULL DEFAULT '');
+      , deposit_hours INTEGER NOT NULL DEFAULT 48, urgent_deposit_hours INTEGER NOT NULL DEFAULT 12, deposit_arrival_hours INTEGER NOT NULL DEFAULT 24, ai_cap_cents INTEGER NOT NULL DEFAULT 500, min_cover_cents INTEGER NOT NULL DEFAULT 500000000, contractor_ai_cap_cents INTEGER NOT NULL DEFAULT 200, real_id_enabled INTEGER NOT NULL DEFAULT 0, assistant_name TEXT NOT NULL DEFAULT 'Chloe', assistant_greeting TEXT NOT NULL DEFAULT 'Hi, I''m {name}, your AI assistant. How can I help you today?', assistant_tone TEXT NOT NULL DEFAULT 'friendly', web_search_enabled INTEGER NOT NULL DEFAULT 1, reminder_check_hours INTEGER NOT NULL DEFAULT 3, design_theme TEXT NOT NULL DEFAULT 'clear', gst_on_fee INTEGER NOT NULL DEFAULT 0, overdue_pause_days INTEGER NOT NULL DEFAULT 7, max_pay_days INTEGER NOT NULL DEFAULT 14, reminder_every_days INTEGER NOT NULL DEFAULT 7, maintenance_ran_on TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS contractor_documents (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL REFERENCES users(id),
@@ -256,7 +256,7 @@ CREATE TABLE IF NOT EXISTS contractor_documents (
         suggested_number TEXT NOT NULL DEFAULT '',
         suggested_kind TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
-      , owner_check TEXT NOT NULL DEFAULT '', owner_note TEXT NOT NULL DEFAULT '');
+      , owner_check TEXT NOT NULL DEFAULT '', owner_note TEXT NOT NULL DEFAULT '', cover_millions INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS document_alerts (
         document_id TEXT NOT NULL,
         user_id TEXT NOT NULL,

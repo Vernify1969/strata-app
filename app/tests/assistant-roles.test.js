@@ -82,7 +82,7 @@ test("each role only reaches its own helpers", async () => {
     const doc = await plumber("POST", "/api/documents", {
       kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
       dataBase64: Buffer.from("%PDF-1.4\n(Insurance policy POL-1 Expiry: 2027-06-01)\n%%EOF").toString("base64"),
-      declaration: true, expiry: "2027-06-01"
+      declaration: true, expiry: "2027-06-01", coverMillions: 10
     });
     assert.equal((await other("POST", "/api/ai/contractor-paperwork", { documentId: doc.json.document.id })).status, 404);
     assert.equal((await plumber("POST", "/api/ai/contractor-paperwork", { documentId: doc.json.document.id })).status, 200);

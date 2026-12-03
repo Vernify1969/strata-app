@@ -38,7 +38,7 @@ function monthKey(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit" }).format(now);
 }
 
-export function registerOwnerOffice(app, { db, mail, sendError, requireUser, requireJson, sendToken }) {
+export function registerOwnerOffice(app, { db, config = {}, mail, sendError, requireUser, requireJson, sendToken }) {
   function guard(req, res) {
     return ownerOnly(req, res, sendError);
   }
@@ -221,9 +221,20 @@ export function registerOwnerOffice(app, { db, mail, sendError, requireUser, req
     if (!decision) return sendError(res, 400, "Mark it Checked or Rejected.");
     const note = String(req.body?.note || "").trim();
     if (note.length < 3) return sendError(res, 400, "Add a short note.");
+    const row = await db.prepare("SELECT user_id FROM contractor_documents WHERE id = ?").get(doc.id);
     await db.prepare("UPDATE contractor_documents SET owner_check = ?, owner_note = ? WHERE id = ?").run(decision, note, doc.id);
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.document_reviewed", subjectType: "document", subjectId: doc.id, detail: { decision, note } });
-    res.json({ decision, note, badge: "Owner " + decision, selfDeclared: "Documents checked (self-declared)" });
+    const { contractorVerification } = await import("./documents.js");
+    const status = await contractorVerification(db, row.user_id, config);
+    res.json({
+      decision,
+      note,
+      badge: "Owner " + decision,
+      contractorBadge: status.badge,
+      verified: status.verified,
+      register: { available: false, message: "Public register lookup is not connected yet." },
+      realId: { enabled: false, message: "Real ID checks are not connected yet." }
+    });
   });
 
   app.get("/api/owner/places", requireUser, async (req, res) => {
