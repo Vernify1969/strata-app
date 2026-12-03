@@ -1368,10 +1368,20 @@ const PHOTOS = {
     return true;
   }
 
+  function contractorQuoteRequestJobs() {
+    return foundJobs().filter(job => offerState(job) === "offer" && !blockReason(job) && contractorFindEligible(job));
+  }
+  function contractorFindEligible(job) {
+    if (!state.remote) return true;
+    if (state.compliance && !state.compliance.verified) return false;
+    const c = me();
+    if (job.quoteDeadline && job.quoteDeadline < todayISO()) return false;
+    return true;
+  }
   function contractorMatchesNeedsYou(job, key) {
     if (!key) return true;
     const today = todayISO();
-    if (key === "quoteRequests") return job.stage === "open" && offerState(job) === "offer";
+    if (key === "quoteRequests") return contractorQuoteRequestJobs().some(item => item.id === job.id);
     if (key === "attendToday") {
       if (job.awardedTo !== state.meId) return false;
       const q = quoteById(job.awardedQuoteId);
@@ -1408,7 +1418,13 @@ const PHOTOS = {
       return;
     }
     if (state.role === "contractor") {
-      if (key === "quoteRequests") { state.screen = "find"; render(); return; }
+      if (key === "quoteRequests") {
+        state.find.q = "";
+        state.find.trade = "all";
+        state.screen = "find";
+        render();
+        return;
+      }
       state.screen = key === "attendToday" ? "active" : "active";
       render();
       return;
@@ -3515,10 +3531,12 @@ const PHOTOS = {
     const f = state.find;
     f.view = "list";
     const tradeName = f.trade === "all" ? "All trades" : tradeById(f.trade).name;
-    const list = sortFound(foundJobs());
+    const base = state.needsYouKey === "quoteRequests" ? contractorQuoteRequestJobs() : foundJobs();
+    const list = sortFound(base);
     const body = list.length
-      ? '<div class="card-grid">' + list.map(contractorCard).join("") + "</div>"
-      : emptyState("No jobs match.", "Widen the distance or clear the search.");
+      ? (state.needsYouKey === "quoteRequests" ? '<p class="small muted">Filtered: Quote requests you can answer</p>' : "") +
+        '<div class="card-grid">' + list.map(contractorCard).join("") + "</div>"
+      : emptyState(state.needsYouKey === "quoteRequests" ? "Nothing you can quote right now." : "No jobs match.", state.needsYouKey === "quoteRequests" ? "Check verification, insurance and distance on Find jobs." : "Widen the distance or clear the search.");
     const toolbar = '<div class="list-toolbar" role="group" aria-label="Find job filters">' +
       [3, 5, 8, 12].map(n => '<button class="chip" type="button" data-act="distance" data-v="' + n + '" aria-pressed="' + (f.distance === n ? "true" : "false") + '">' + n + " km</button>").join("") +
       '<button class="chip" type="button" data-act="find-trade" data-trade="all" aria-pressed="' + (f.trade === "all" ? "true" : "false") + '">All trades</button>' +
@@ -3615,6 +3633,7 @@ const PHOTOS = {
     const c = me();
     if (!offersTrade(c, job.tradeId)) return "This job is outside your licence, so you cannot make an offer.";
     if (insuranceExpired(c)) return "Your public liability insurance has expired, so you cannot make an offer.";
+    if (state.remote && state.compliance && !state.compliance.verified) return "Finish verification before you make an offer.";
     if (state.remote && (!c.licenceUntil || !c.insuranceUntil)) return "Upload your trade licence and public liability insurance before you make an offer.";
     if (c.cover < job.insurance) return "Your insurance cover is $" + c.cover + " million. This job asks for $" + job.insurance + " million, so you cannot make an offer.";
     if (!c.consentPublic) return "Agree on your profile that managers can see your verification, description and years before you make an offer.";

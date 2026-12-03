@@ -1,4 +1,5 @@
 import { listOverdue } from "./payment-requests.js";
+import { countContractorQuoteRequests } from "./contractor-find.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 
@@ -17,10 +18,10 @@ function counter(count, { urgent = false, emphasis = false } = {}) {
   return { count, urgent: !!urgent, emphasis: !!emphasis, quiet: count === 0 };
 }
 
-export async function computeNeedsYou(db, user, now = new Date()) {
+export async function computeNeedsYou(db, user, config = {}, now = new Date()) {
   const today = melbourneToday();
   if (MANAGER.has(user.role)) return await managerCounts(db, user, today, now);
-  if (user.role === "contractor") return await contractorCounts(db, user, today, now);
+  if (user.role === "contractor") return await contractorCounts(db, user, today, now, config);
   return { role: user.role, today, counters: [] };
 }
 
@@ -109,16 +110,8 @@ async function managerCounts(db, user, today, now) {
   };
 }
 
-async function contractorCounts(db, user, today) {
-  const trades = JSON.parse(user.trades || "[]");
-  const openJobs = await db.prepare("SELECT id, trade_id FROM jobs WHERE stage = 'open'").all();
-  let quoteRequests = 0;
-  for (const job of openJobs) {
-    if (job.trade_id !== "other" && !trades.includes(job.trade_id)) continue;
-    const quoted = await db.prepare(`SELECT 1 AS ok FROM quotes WHERE job_id = ? AND contractor_user_id = ? AND status != 'withdrawn'`)
-      .get(job.id, user.id);
-    if (!quoted) quoteRequests += 1;
-  }
+async function contractorCounts(db, user, today, config) {
+  const quoteRequests = await countContractorQuoteRequests(db, user, config, { today });
 
   const attendToday = Number((await db.prepare(`SELECT COUNT(*) AS n FROM jobs
     JOIN quotes ON quotes.id = jobs.awarded_quote_id
@@ -152,11 +145,11 @@ async function contractorCounts(db, user, today) {
   };
 }
 
-export function registerNeedsYouRoutes(app, { db, sendError, requireUser }) {
+export function registerNeedsYouRoutes(app, { db, config = {}, sendError, requireUser }) {
   app.get("/api/needs-you", requireUser, async (req, res) => {
     if (!MANAGER.has(req.user.role) && req.user.role !== "contractor") {
       return sendError(res, 403, "This dashboard is for managers and contractors.");
     }
-    res.json(await computeNeedsYou(db, req.user));
+    res.json(await computeNeedsYou(db, req.user, config));
   });
 }

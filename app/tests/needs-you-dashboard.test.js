@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { listContractorQuoteRequestJobIds } from "../src/contractor-find.js";
 import { client, dayOffset, lastLink, startApp } from "./helpers.js";
 
 const managerBody = {
@@ -15,6 +16,10 @@ const plumberBody = {
   mobile: "0400222333", password: "Pipes123", confirm: "Pipes123", agree: true
 };
 
+function pdf(text) {
+  return Buffer.from(`%PDF-1.4\n(${text})\n%%EOF`).toString("base64");
+}
+
 async function signIn(api, server, details) {
   assert.equal((await api("POST", "/api/register", details)).status, 201);
   const { link } = lastLink(server.config.outboxPath);
@@ -22,11 +27,32 @@ async function signIn(api, server, details) {
   assert.equal((await api("POST", "/api/login", { email: details.email, password: details.password })).status, 200);
 }
 
+async function verifyPlumber(plumber, owner, expiry = dayOffset(200)) {
+  const licence = await plumber("POST", "/api/documents", {
+    kind: "licence", mime: "application/pdf", filename: "licence.pdf",
+    dataBase64: pdf("Licence PL-1 Expiry: " + expiry), declaration: true, expiry
+  });
+  const insurance = await plumber("POST", "/api/documents", {
+    kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
+    dataBase64: pdf("Insurance Expiry: " + expiry), declaration: true, expiry, coverMillions: 20
+  });
+  assert.equal(licence.status, 201);
+  assert.equal(insurance.status, 201);
+  await owner("POST", "/api/owner/documents/" + licence.json.document.id + "/review", { decision: "checked", note: "OK" });
+  await owner("POST", "/api/owner/documents/" + insurance.json.document.id + "/review", { decision: "checked", note: "OK" });
+  const docs = await plumber("GET", "/api/documents");
+  assert.equal(docs.json.verified, true);
+}
+
 test("needs-you counts quotes waiting and hides other organisations", async () => {
-  const server = await startApp({ securityGate: true });
+  const server = await startApp({
+    securityGate: true,
+    owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" }
+  });
   const manager = client(server.base);
   const other = client(server.base);
   const plumber = client(server.base);
+  const owner = client(server.base);
   try {
     await signIn(manager, server, managerBody);
     await manager("PATCH", "/api/me", { abn: "51824753556", consent: true, payment: "card", businessName: "Harbour View OC" });
@@ -42,6 +68,8 @@ test("needs-you counts quotes waiting and hides other organisations", async () =
 
     await signIn(plumber, server, plumberBody);
     await plumber("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
+    await verifyPlumber(plumber, owner);
 
     const job = await manager("POST", "/api/jobs", { buildingId: building.json.building.id, title: "Leak", area: "Kitchen", tradeId: "plumbing" });
     await plumber("POST", "/api/jobs/" + job.json.job.id + "/quotes", {
@@ -59,24 +87,46 @@ test("needs-you counts quotes waiting and hides other organisations", async () =
   }
 });
 
-test("contractors see open quote requests they have not answered", async () => {
-  const server = await startApp({ securityGate: true });
+test("contractor quote requests match find rules: trade, verified and unanswered only", async () => {
+  const server = await startApp({
+    securityGate: true,
+    owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" }
+  });
   const manager = client(server.base);
   const plumber = client(server.base);
+  const owner = client(server.base);
+  const db = server.app.locals.db;
   try {
     await signIn(manager, server, managerBody);
     await manager("PATCH", "/api/me", { abn: "51824753556", consent: true, payment: "card", businessName: "Harbour View OC" });
     const building = await manager("POST", "/api/buildings", {
       name: "Harbour View", streetNumber: "42", street: "Collins Street", suburb: "Melbourne", postcode: "3000", ocPlan: "PS 1"
     });
-    await manager("POST", "/api/jobs", { buildingId: building.json.building.id, title: "Tap", area: "Bathroom", tradeId: "plumbing" });
+    const plumbing = await manager("POST", "/api/jobs", { buildingId: building.json.building.id, title: "Tap", area: "Bathroom", tradeId: "plumbing" });
     await manager("POST", "/api/jobs", { buildingId: building.json.building.id, title: "Light", area: "Lobby", tradeId: "electrical" });
 
     await signIn(plumber, server, plumberBody);
     await plumber("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
+
+    const unverified = await plumber("GET", "/api/needs-you");
+    assert.equal(unverified.json.counters.quoteRequests.count, 0);
+
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
+    await verifyPlumber(plumber, owner);
+
     const dash = await plumber("GET", "/api/needs-you");
     assert.equal(dash.status, 200);
     assert.equal(dash.json.counters.quoteRequests.count, 1);
+
+    const contractor = db.prepare("SELECT * FROM users WHERE email = 'sam@plumbing.example'").get();
+    const listIds = await listContractorQuoteRequestJobIds(db, contractor, server.config);
+    assert.deepEqual(listIds, [plumbing.json.job.id]);
+
+    await plumber("POST", "/api/jobs/" + plumbing.json.job.id + "/quotes", {
+      price: 280, scope: ["Washer"], date: dayOffset(3), time: "10:00", depositType: "none"
+    });
+    const afterQuote = await plumber("GET", "/api/needs-you");
+    assert.equal(afterQuote.json.counters.quoteRequests.count, 0);
   } finally {
     await server.close();
   }

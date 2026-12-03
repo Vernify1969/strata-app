@@ -563,7 +563,7 @@ export async function createApp(config) {
   registerBuildingRoutes(app, { db, config, sendError, requireUser, requireJson });
   await ensureMoneySettings(db, config);
   registerJobRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
-  registerNeedsYouRoutes(app, { db, sendError, requireUser });
+  registerNeedsYouRoutes(app, { db, config, sendError, requireUser });
   registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMapPinRoutes(app, { db, requireUser });
   registerReportPackRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
