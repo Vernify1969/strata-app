@@ -203,7 +203,8 @@
     state.jobs = (res.json.jobs || []).map(job => Object.assign({
       photos: [], video: null, safetyNote: "", parking: "", parkingNote: "", siteRules: "",
       timeMode: "morning", exactTime: "", flexible: false, deadline: "", materials: "contractor",
-      insurance: 20, swms: false, notice: "", lift: "", reference: "", otherTrade: "",
+      insurance: job.insuranceMillions != null ? job.insuranceMillions : (state.platformMinCoverMillions || 5),
+      swms: false, notice: "", lift: "", reference: "", otherTrade: "",
       safetyOnSite: [null, null, null, null, null], contractorAlert: false, alertSeen: false,
       paidAt: null, payMethod: null, releasedAt: null, reviewStartedAt: null, farDemo: false,
       arrival: null, eta: null, arrivalAt: null, arrivalDistance: null, arrivalConfirmed: false,
@@ -303,6 +304,7 @@
         const health = await fetch("/api/health");
         const info = await health.json();
         api.state.demo = !!info.demo;
+        if (info.minCoverMillions != null) api.state.platformMinCoverMillions = info.minCoverMillions;
         api.state.branding = { appName: info.appName || "", appSubtitle: info.appSubtitle || "" };
       } catch (err) {
         api.state.demo = false;
@@ -324,6 +326,7 @@
         const health = await call("GET", "/api/health");
         if (health.ok) {
           if (health.json.designTheme) api.state.look = health.json.designTheme;
+          if (health.json.minCoverMillions != null) api.state.platformMinCoverMillions = health.json.minCoverMillions;
           api.state.branding = { appName: health.json.appName || "", appSubtitle: health.json.appSubtitle || "" };
         }
         api.state.screen = location.pathname === "/reset" ? "reset" : (api.state.screen === "checkmail" ? "checkmail" : "welcome");
@@ -331,6 +334,7 @@
         return;
       }
       if (res.json.designTheme) api.state.look = res.json.designTheme;
+      if (res.json.minCoverMillions != null) api.state.platformMinCoverMillions = res.json.minCoverMillions;
       api.state.account = res.json.user;
       api.state.account.banner = res.json.banner;
       api.state.devices = res.json.devices || [];
@@ -995,6 +999,7 @@
         safety: draft.safety,
         photoCount: (draft.photos || []).length,
         date: draft.date,
+        insurance: Number(draft.insurance),
         ownerApproval: !!draft.ownerApproval
       });
       if (!res.ok) { api.toast((res.json && res.json.error) || "The request was not sent."); return; }

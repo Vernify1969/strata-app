@@ -1,5 +1,8 @@
 import { CBD, centreOf, haversineKm } from "./area.js";
 import { complianceBlock, contractorVerification } from "./documents.js";
+import { jobInsuranceRequirementMillions } from "./job-insurance.js";
+
+export { jobInsuranceFromParts, jobInsuranceRequirementMillions } from "./job-insurance.js";
 
 export const LAUNCH_RADIUS_KM = 12;
 export const FIND_DISTANCE_KM = 12;
@@ -27,16 +30,6 @@ function parseTrades(user) {
   } catch {
     return [];
   }
-}
-
-export function requiredInsuranceMillions(job, building) {
-  let payload = {};
-  try { payload = JSON.parse(job.payload || "{}"); } catch { payload = {}; }
-  const requested = Number(payload.insurance);
-  if (Number.isFinite(requested) && requested > 0) return requested;
-  const buildingMin = Number(building?.min_insurance_millions);
-  if (Number.isFinite(buildingMin) && buildingMin > 0) return buildingMin;
-  return 20;
 }
 
 export async function listContractorQuoteRequestJobIds(db, user, config = {}, options = {}) {
@@ -78,7 +71,7 @@ export async function listContractorQuoteRequestJobIds(db, user, config = {}, op
 
     if (!status.verified) continue;
 
-    const insuranceNeed = requiredInsuranceMillions(row, row);
+    const insuranceNeed = await jobInsuranceRequirementMillions(db, config, row, row);
     if (coverOnFile + 0.0001 < insuranceNeed) continue;
 
     ids.push(row.id);

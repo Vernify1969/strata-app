@@ -10,6 +10,8 @@ import { takeNumber } from "./job-papers.js";
 import { challengeStageForReview } from "./challenge-evidence.js";
 import { approvalFor, depositAllowed, depositCents, hasContact, invoiceDecision, nextChallengeStage, reviewEndsAt } from "./rules.js";
 import { withTransaction } from "./db-safety.js";
+import { clampJobInsuranceMillions, jobInsuranceRequirementMillions } from "./job-insurance.js";
+import { minCoverMillions } from "./documents.js";
 
 // TODO(owner): the Strata administrator role is not defined, so it is not a role in this app.
 
@@ -62,13 +64,16 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     if (title.length < 2 || area.length < 2) return sendError(res, 400, "Add a title and the place in the building.");
     const id = newId();
     const now = new Date().toISOString();
+    const settings = await moneySettings(db, config);
+    const platform = minCoverMillions(settings);
     const payload = {
       safety: req.body?.safety || [],
       photos: Number(req.body?.photoCount || 0),
       reference: String(req.body?.reference || ""),
       approver: String(req.body?.approver || req.user.name),
       date: String(req.body?.date || ""),
-      phone: req.user.mobile || ""
+      phone: req.user.mobile || "",
+      insurance: clampJobInsuranceMillions(platform, building, req.body?.insurance)
     };
     await db.prepare(`INSERT INTO jobs (id, organisation_id, building_id, created_by, title, area, trade_id, instructions, urgency, quote_deadline, owner_approval, payload, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
@@ -98,6 +103,11 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     if (title.length < 2 || area.length < 2) return sendError(res, 400, "Add a title and the place in the building.");
     const payload = JSON.parse(job.payload || "{}");
     if (req.body?.date != null) payload.date = String(req.body.date);
+    if (req.body?.insurance != null) {
+      const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
+      const platform = minCoverMillions(await moneySettings(db, config));
+      payload.insurance = clampJobInsuranceMillions(platform, building, req.body.insurance);
+    }
     await db.prepare(`UPDATE jobs SET title = ?, area = ?, trade_id = ?, instructions = ?, urgency = ?, quote_deadline = ?, payload = ? WHERE id = ?`).run(
       title, area, tradeId, instructions, urgency, deadline || "", JSON.stringify(payload), job.id
     );
@@ -619,6 +629,7 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map(), co
     safety: payload.safety || ["no", "no", "no", "no", "no", "no", "no"],
     urgency: job.urgency,
     date: payload.date || "",
+    insuranceMillions: await jobInsuranceRequirementMillions(db, config, job, building),
     quoteDeadline: job.quote_deadline || "",
     workOrder: job.work_order || "",
     variations: (await db.prepare("SELECT * FROM job_variations WHERE job_id = ? ORDER BY created_at").all(job.id)).map(row => ({

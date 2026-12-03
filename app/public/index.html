@@ -1091,6 +1091,7 @@ const PHOTOS = {
     insExpiredDemo: false,
     seq: 1,
     remote: false,
+    platformMinCoverMillions: 5,
     account: null,
     auth: { kind: "manager", role: "building_manager", name: "", email: "", mobile: "", password: "", confirm: "", businessName: "", agree: false, current: "", token: "", keep: true },
     pendingEmail: "",
@@ -1167,6 +1168,17 @@ const PHOTOS = {
     const dLat = (lat2 - lat1) * p, dLon = (lon2 - lon1) * p;
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * p) * Math.cos(lat2 * p) * Math.sin(dLon / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(Math.min(1, a)));
+  }
+  function platformMinInsurance() {
+    if (state.remote && state.compliance && state.compliance.minCoverMillions) return Number(state.compliance.minCoverMillions);
+    if (state.platformMinCoverMillions) return Number(state.platformMinCoverMillions);
+    return 5;
+  }
+  function insuranceChipValues(d) {
+    const b = d && d.buildingId ? building(d.buildingId) : null;
+    const buildingMin = b && b.minInsuranceMillions ? Number(b.minInsuranceMillions) : 0;
+    const floor = Math.max(platformMinInsurance(), buildingMin || 0);
+    return [floor, 10, 20, 30].filter((n, i, list) => n >= floor && list.indexOf(n) === i).sort((a, b) => a - b);
   }
   function kmFromCbd(lat, lng) { return haversine(lat, lng, CBD.lat, CBD.lng); }
   function inRadius(lat, lng) { return kmFromCbd(lat, lng) <= state.owner.radiusKm + 0.001; }
@@ -1669,7 +1681,7 @@ const PHOTOS = {
         safety: ["no", "no", "no", "yes", "no", "yes", "no"], safetyNote: "",
         parking: "Limited", parkingNote: "One visitor bay.", siteRules: "Keep noise down before 8 am.",
         urgency: "standard", timeMode: "morning", exactTime: "", flexible: true, deadline: "3",
-        materials: "contractor", insurance: 20, swms: false, notice: "will", lift: "lift",
+        materials: "contractor", insurance: platformMinInsurance(), swms: false, notice: "will", lift: "lift",
         reference: "", approver: "Alex Nguyen", invoiceTo: b ? b.oc : "", invoiceAbn: b ? b.ocAbn : "",
         access: b ? b.access : "", phone: state.manager.phone, postedAt: Date.now() - 5 * 3600000,
         stage: "open", arrival: null, eta: null, arrivalAt: null, arrivalDistance: null, arrivalConfirmed: false,
@@ -1963,7 +1975,7 @@ const PHOTOS = {
       flexible: false,
       deadline: "",
       materials: "",
-      insurance: "20",
+      insurance: String(platformMinInsurance()),
       swms: false,
       notice: "",
       lift: "",
@@ -3151,7 +3163,7 @@ const PHOTOS = {
       '<span class="field">Quote deadline</span><div class="row">' + deadlines + "</div>" +
       '<span class="field">Who supplies materials</span><div class="row">' + MATERIALS.map(x => '<button class="chip" type="button" data-act="materials" data-v="' + x.id + '" aria-pressed="' + (d.materials === x.id ? "true" : "false") + '">' + esc(x.label) + "</button>").join("") + "</div>" +
       '<p>Licence required: ' + esc(tradeById(d.tradeId).req) + "</p>" +
-      '<span class="field">Minimum public liability insurance</span><div class="row">' + [10, 20, 30].map(n => '<button class="chip" type="button" data-act="insurance" data-v="' + n + '" aria-pressed="' + (String(d.insurance) === String(n) ? "true" : "false") + '">$' + n + " million</button>").join("") + "</div>" +
+      '<span class="field">Minimum public liability insurance</span><p class="small muted">Platform minimum $' + platformMinInsurance() + ' million. You can ask for more, not less.</p><div class="row">' + insuranceChipValues(d).map(n => '<button class="chip" type="button" data-act="insurance" data-v="' + n + '" aria-pressed="' + (String(d.insurance) === String(n) ? "true" : "false") + '">$' + n + " million</button>").join("") + "</div>" +
       '<label class="check"><input type="checkbox" data-field="draft.swms"' + (d.swms ? " checked" : "") + (d.safety[4] === "yes" ? " disabled" : "") + "> <span>Safe work method statement required</span></label>" +
       '<span class="field">Notice to residents</span><div class="row">' + NOTICES.map(x => '<button class="chip" type="button" data-act="notice" data-v="' + x.id + '" aria-pressed="' + (d.notice === x.id ? "true" : "false") + '">' + esc(x.label) + "</button>").join("") + "</div></div></div>";
   }
@@ -4394,7 +4406,12 @@ const PHOTOS = {
     if (act === "exact-time") { state.draft.timeMode = "exact"; state.draft.exactTime = t.dataset.time; render({ keepScroll: true }); return; }
     if (act === "deadline") { state.draft.deadline = t.dataset.v; render({ keepScroll: true }); return; }
     if (act === "materials") { state.draft.materials = t.dataset.v; render({ keepScroll: true }); return; }
-    if (act === "insurance") { state.draft.insurance = t.dataset.v; render({ keepScroll: true }); return; }
+    if (act === "insurance") {
+      const floor = platformMinInsurance();
+      state.draft.insurance = String(Math.max(floor, Number(t.dataset.v) || floor));
+      render({ keepScroll: true });
+      return;
+    }
     if (act === "notice") { state.draft.notice = t.dataset.v; render({ keepScroll: true }); return; }
     if (act === "draft-date") {
       if (t.getAttribute("aria-disabled") === "true") return;
@@ -4749,7 +4766,7 @@ const PHOTOS = {
       safety: [e.danger === "yes" ? "yes" : "no", "yes", "no", "no", "no", "no", "no"],
       safetyNote: "", parking: "Yes", parkingNote: "", siteRules: "",
       urgency: "emergency", date: todayISO(), timeMode: "anytime", exactTime: "", flexible: false, deadline: "today",
-      materials: "contractor", insurance: 20, swms: false, notice: "will", lift: "none",
+      materials: "contractor", insurance: 5, swms: false, notice: "will", lift: "none",
       reference: "", approver: state.manager.name || "Manager", invoiceTo: b.oc, invoiceAbn: b.ocAbn,
       access: b.access, phone: e.phone.trim(), postedAt: Date.now(), stage: "open",
       arrival: null, eta: null, arrivalAt: null, arrivalDistance: null, arrivalConfirmed: false,

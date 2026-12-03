@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { listContractorQuoteRequestJobIds } from "../src/contractor-find.js";
+import { jobInsuranceFromParts } from "../src/job-insurance.js";
 import { client, dayOffset, lastLink, startApp } from "./helpers.js";
 
 const managerBody = {
@@ -121,6 +122,9 @@ test("contractor quote requests match find rules: trade, verified and unanswered
     const contractor = db.prepare("SELECT * FROM users WHERE email = 'sam@plumbing.example'").get();
     const listIds = await listContractorQuoteRequestJobIds(db, contractor, server.config);
     assert.deepEqual(listIds, [plumbing.json.job.id]);
+    const jobRow = db.prepare("SELECT * FROM jobs WHERE id = ?").get(plumbing.json.job.id);
+  const buildingRow = db.prepare("SELECT * FROM buildings WHERE id = ?").get(building.json.building.id);
+    assert.equal(jobInsuranceFromParts(5, jobRow, buildingRow), 5);
 
     await plumber("POST", "/api/jobs/" + plumbing.json.job.id + "/quotes", {
       price: 280, scope: ["Washer"], date: dayOffset(3), time: "10:00", depositType: "none"

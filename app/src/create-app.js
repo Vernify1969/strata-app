@@ -28,6 +28,7 @@ import { registerAssistantRoutes } from "./assistant.js";
 import { cleanAssistantName, registerChloeRoutes } from "./chloe.js";
 import { registerOwnerOffice } from "./owner-office.js";
 import { registerNeedsYouRoutes } from "./needs-you.js";
+import { minCoverMillions } from "./documents.js";
 import { sanitizeTradeLicenceRules, tradeLicenceSettingsList } from "./trade-licence.js";
 import { DEMO_OWNER, ownerSetupProblem, seedDemo } from "./demo-seed.js";
 import { catchUpMaintenance, runDueTimers } from "./maintenance.js";
@@ -236,11 +237,13 @@ export async function createApp(config) {
   }
 
   app.get("/api/health", async (_req, res) => {
+    const settings = await moneySettings(db, config);
     res.json({
       ok: true,
       service: "strata-app",
       demo: !!config.demoMode,
-      designTheme: (await moneySettings(db, config)).designTheme,
+      designTheme: settings.designTheme,
+      minCoverMillions: minCoverMillions(settings),
       realIdEnabled: !!(await db.prepare("SELECT real_id_enabled FROM platform_settings WHERE id = 'main'").get())?.real_id_enabled,
       ...appBranding()
     });
@@ -415,6 +418,7 @@ export async function createApp(config) {
 
   app.get("/api/me", requireUser, async (req, res) => {
     const viewing = !!req.user.viewOnly;
+    const settings = await moneySettings(db, config);
     res.json({
       user: { ...publicUser(req.user), viewingAs: viewing },
       banner: viewing
@@ -422,7 +426,8 @@ export async function createApp(config) {
         : bannerFor(req.user, config.demoMode),
       preferences: storedPreferences(req.user.preferences),
       devices: await deviceList(req, req.user),
-      designTheme: (await moneySettings(db, config)).designTheme
+      designTheme: settings.designTheme,
+      minCoverMillions: minCoverMillions(settings)
     });
   });
 

@@ -1,6 +1,6 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
-import { sendDueAlerts } from "./documents.js";
+import { minCoverMillions, sendDueAlerts } from "./documents.js";
 import { deliverNotice } from "./notify.js";
 import { moneySettings } from "./payments.js";
 import { listOverdue } from "./payment-requests.js";
@@ -273,8 +273,9 @@ export function registerOwnerOffice(app, { db, config = {}, mail, sendError, req
     if (!building) return sendError(res, 404, "That building was not found.");
     const raw = req.body?.minInsuranceMillions;
     const value = raw === null || raw === "" ? null : Math.round(Number(raw));
-    if (value != null && (!Number.isFinite(value) || value < 5)) {
-      return sendError(res, 400, "Minimum insurance must be at least 5 million dollars, or leave it blank.");
+    const platform = minCoverMillions(await moneySettings(db, config));
+    if (value != null && (!Number.isFinite(value) || value < platform)) {
+      return sendError(res, 400, `Minimum insurance must be at least $${platform} million dollars, or leave it blank.`);
     }
     await db.prepare("UPDATE buildings SET min_insurance_millions = ? WHERE id = ?").run(value, building.id);
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.building_insurance", subjectType: "building", subjectId: building.id, detail: { minInsuranceMillions: value } });
