@@ -1983,7 +1983,10 @@ const PHOTOS = {
       approver: state.manager.name,
       invoiceTo: b ? b.oc : "",
       invoiceAbn: b ? b.ocAbn : "",
-      blockedAsbestos: false
+      blockedAsbestos: false,
+      locationId: "",
+      assetId: "",
+      assetName: ""
     };
   }
   function startRequest(preset) {
@@ -2217,6 +2220,9 @@ const PHOTOS = {
       reports: reportsScreen,
       pack: packScreen,
       "budget-codes": budgetCodesScreen,
+      "building-locations": buildingLocationsScreen,
+      "building-assets": buildingAssetsScreen,
+      "asset": assetScreen,
       office: officeScreen,
       emergency: emergencyScreen,
       guide: guideScreen,
@@ -2732,7 +2738,9 @@ const PHOTOS = {
       const minCover = state.officeMinCoverMillions != null ? state.officeMinCoverMillions : 5;
       body = '<div class="card stack"><h2>Minimum public liability insurance</h2><p>Contractors need at least this cover on file to be Verified and to quote. Default $5 million.</p>' +
         '<label class="field">Cover ($ million)<input type="number" min="5" step="1" data-field="office.minCoverMillions" value="' + esc(String(minCover)) + '"></label>' +
-        '<button class="btn btn-secondary" type="button" data-act="office-save-min-cover">Save minimum</button></div>' +
+        '<button class="btn btn-secondary" type="button" data-act="office-save-min-cover">Save minimum</button>' +
+        '<label class="check"><input type="checkbox" data-field="office.assetsProperty"' + (state.officeAssetsProperty ? " checked" : "") + '> <span>Let property managers use the equipment register (off by default)</span></label>' +
+        '<button class="btn btn-secondary" type="button" data-act="office-save-property-assets">Save property equipment setting</button></div>' +
         '<div class="card stack"><h2>Trade licences</h2><p>Choose which trades need a trade licence document. Insurance stays required for every trade.</p>' + tradeRows + "</div>" +
         '<div class="card stack"><h2>GST on the fee</h2><p>GST on the platform fee stays off until you turn it on. When it is on, the fee invoice adds 10% of the fee and becomes a tax invoice.</p><button class="btn btn-secondary" type="button" data-act="toggle-gst">' + (state.owner.gstOnFee ? "Turn GST on the fee off" : "Turn GST on the fee on") + "</button></div>" +
         '<div class="card stack"><h2>Look</h2><p>One setting for the whole app. Grove, Harbour, and Daylight each meet WCAG AA.</p><div class="row">' + looks + "</div></div>" +
@@ -2792,6 +2800,42 @@ const PHOTOS = {
   function buildingNeedsSetup(b) {
     if (state.manager.role === "property") return false;
     return !b.tiersConfirmed;
+  }
+  function buildingLocationsScreen() {
+    const buildingId = (state.ctx && state.ctx.buildingId) || "";
+    const b = building(buildingId) || { name: "Building" };
+    const locs = (state.locationsByBuilding && state.locationsByBuilding[buildingId]) || [];
+    const draft = state.locationDraft || { name: "" };
+    const list = locs.length ? locs.map(l => '<article class="card stack"><div class="between"><h2>' + esc(l.name) + "</h2>" +
+      (l.archived ? '<span class="pill pill-muted">Archived</span>' : "") + "</div>" +
+      (l.archived ? "" : '<button class="btn btn-ghost" type="button" data-act="archive-location" data-id="' + l.id + '" data-building="' + buildingId + '">Archive</button>') +
+      "</article>").join("") : '<p class="small muted">No locations yet.</p>';
+    return '<div class="stack"><h1>Locations</h1><p class="muted">' + esc(b.name) + ' · Shared list for quote requests. Nothing is pre-filled.</p>' + list +
+      '<div class="card stack"><h2>Add location</h2>' + field("Name", "text", "locationDraft.name", draft.name) +
+      '<button class="btn btn-primary" type="button" data-act="add-location" data-building="' + buildingId + '">Save location</button></div></div>';
+  }
+  function buildingAssetsScreen() {
+    const buildingId = (state.ctx && state.ctx.buildingId) || "";
+    const b = building(buildingId) || { name: "Building" };
+    const assets = (state.assetsByBuilding && state.assetsByBuilding[buildingId]) || [];
+    const draft = state.assetDraft || { name: "", assetNumber: "" };
+    const list = assets.length ? assets.map(a => '<article class="card stack"><div class="between"><h2>' + esc(a.name) + "</h2><span class=\"small\">" + esc(a.assetNumber) + "</span></div>" +
+      '<button class="btn btn-secondary" type="button" data-act="open-asset" data-id="' + a.id + '">Open</button>' +
+      (a.archived ? "" : '<button class="btn btn-ghost" type="button" data-act="archive-asset" data-id="' + a.id + '">Archive</button>') +
+      "</article>").join("") : '<p class="small muted">No equipment yet.</p>';
+    return '<div class="stack"><h1>Equipment</h1><p class="muted">' + esc(b.name) + '</p>' + list +
+      '<div class="card stack"><h2>Add equipment</h2>' + field("Name", "text", "assetDraft.name", draft.name) +
+      field("Your number (optional)", "text", "assetDraft.assetNumber", draft.assetNumber, "Leave blank for auto number") +
+      '<button class="btn btn-primary" type="button" data-act="add-asset" data-building="' + buildingId + '">Save equipment</button></div></div>';
+  }
+  function assetScreen() {
+    const asset = state.ctx && state.ctx.asset;
+    if (!asset) return "<p>That equipment is not available.</p>";
+    const history = (state.assetHistory || []).map(row =>
+      '<p><strong>' + esc(row.title) + "</strong> · " + esc(row.status) + " · approved " + money(row.approvedCents / 100) +
+      (row.contractorName ? " · " + esc(row.contractorName) : "") + "</p>").join("") || '<p class="small muted">No jobs linked yet.</p>';
+    return '<div class="stack"><h1>' + esc(asset.name) + '</h1><p class="small">' + esc(asset.assetNumber) + "</p>" +
+      '<p>' + esc(asset.make) + " " + esc(asset.model) + "</p><h2>Service history</h2>" + history + "</div>";
   }
   function budgetCodesScreen() {
     const buildingId = (state.ctx && state.ctx.buildingId) || (state.buildings[0] && state.buildings[0].id);
@@ -2856,7 +2900,9 @@ const PHOTOS = {
         areaField("Saved access details", "building." + b.id + ".access", b.access) +
         field("How close a contractor must be for evidence (metres)", "number", "building." + b.id + ".captureM", b.captureM) +
         (b.overdueCount ? '<p class="notice notice-warn"><strong>A payment is overdue.</strong> A reminder has been sent to the payer. You can still post new jobs for this building.</p>' : "") +
-        '<p><button class="btn btn-secondary" type="button" data-act="open-budget-codes" data-id="' + b.id + '">Budget codes for reporting</button></p>' +
+        '<p class="row"><button class="btn btn-secondary" type="button" data-act="open-budget-codes" data-id="' + b.id + '">Budget codes</button>' +
+        '<button class="btn btn-secondary" type="button" data-act="open-building-locations" data-id="' + b.id + '">Locations</button>' +
+        (state.assetsEnabled ? '<button class="btn btn-secondary" type="button" data-act="open-building-assets" data-id="' + b.id + '">Equipment</button>' : "") + "</p>" +
         '<label class="field">Who pays<select data-field="building.' + b.id + '.payer"><option value="accounts"' + ((b.payer || "accounts") === "accounts" ? " selected" : "") + ">OC or agency accounts</option><option value=\"owner\"" + (b.payer === "owner" ? " selected" : "") + ">The lot owner</option><option value=\"manager\"" + (b.payer === "manager" ? " selected" : "") + ">The manager</option></select></label>" +
         field("Payment email", "email", "building." + b.id + ".paymentEmail", b.paymentEmail || "", "Leave blank to use your email") +
         field("Payment terms (days)", "number", "building." + b.id + ".paymentTermsDays", b.paymentTermsDays == null ? 14 : b.paymentTermsDays) +
@@ -3120,8 +3166,25 @@ const PHOTOS = {
       info = "<p>" + esc(b.streetNumber + " " + b.street + ", " + b.suburb + " VIC") + "</p><p class=\"small\">OC or plan " + esc(b.oc) + " · Approval limit " + moneyShort(b.limit) + " · " + kmText(km) + " from the CBD</p>";
       if (outside) info += '<div class="notice notice-bad" role="alert"><strong>We do not cover this area yet</strong><p>This building is ' + kmText(km) + " from Flinders Street Station.</p></div>";
     }
+    const locs = (state.locationsByBuilding && state.locationsByBuilding[d.buildingId]) || [];
+    const locOpts = '<option value="">Saved location (optional)</option>' + locs.filter(l => !l.archived).map(l =>
+      '<option value="' + l.id + '"' + (d.locationId === l.id ? " selected" : "") + ">" + esc(l.name) + "</option>").join("");
+    const assetBlock = state.assetsEnabled
+      ? (() => {
+        const assets = (state.assetsByBuilding && state.assetsByBuilding[d.buildingId]) || [];
+        const assetOpts = '<option value="">Equipment (optional)</option>' + assets.filter(a => !a.archived).map(a =>
+          '<option value="' + a.id + '"' + (d.assetId === a.id ? " selected" : "") + ">" + esc(a.name) + " · " + esc(a.assetNumber) + "</option>").join("");
+        return '<label class="field">Equipment<select data-field="draft.assetId">' + assetOpts + "</select></label>" +
+          field("Or new equipment name", "text", "draft.assetName", d.assetName, "Type to create when you post") +
+          '<p class="small muted">Building managers keep the equipment register. Property managers only see this if the owner switches it on.</p>';
+      })()
+      : "";
     return '<div class="card stack"><label class="field">Building<select data-field="draft.buildingId">' + buildingChoices(d) + "</select></label>" + info +
-      field("Level, unit or area of the issue", "text", "draft.area", d.area, "Level 2, bin room") + "</div>";
+      '<label class="field">Saved location (optional)<select data-field="draft.locationId">' + locOpts + "</select></label>" +
+      field("Level, unit or area of the issue", "text", "draft.area", d.area, "Level 2, bin room") +
+      assetBlock + '<p><button class="btn btn-ghost" type="button" data-act="open-building-locations" data-id="' + esc(d.buildingId) + '">Manage locations</button>' +
+      (state.assetsEnabled ? ' <button class="btn btn-ghost" type="button" data-act="open-building-assets" data-id="' + esc(d.buildingId) + '">Manage equipment</button>' : "") +
+      "</p></div>";
   }
   function step2(d) {
     const chips = ALL_TRADES.map(t => '<button class="chip" type="button" data-act="draft-trade" data-trade="' + t.id + '" aria-pressed="' + (d.tradeId === t.id ? "true" : "false") + '">' + esc(t.name) + "</button>").join("");
@@ -4168,6 +4231,45 @@ const PHOTOS = {
     if (field.indexOf("budgetCodeDraft.") === 0) {
       state.budgetCodeDraft = state.budgetCodeDraft || { name: "", reference: "" };
       state.budgetCodeDraft[field.split(".")[1]] = value;
+      return false;
+    }
+    if (field.indexOf("locationDraft.") === 0) {
+      state.locationDraft = state.locationDraft || { name: "" };
+      state.locationDraft[field.split(".")[1]] = value;
+      return false;
+    }
+    if (field.indexOf("assetDraft.") === 0) {
+      state.assetDraft = state.assetDraft || { name: "", assetNumber: "" };
+      state.assetDraft[field.split(".")[1]] = value;
+      return false;
+    }
+    if (field === "draft.locationId") {
+      state.draft.locationId = value;
+      const locs = (state.locationsByBuilding && state.locationsByBuilding[state.draft.buildingId]) || [];
+      const pick = locs.find(l => l.id === value);
+      if (pick && !String(state.draft.area || "").trim()) state.draft.area = pick.name;
+      return false;
+    }
+    if (field === "draft.assetId") {
+      state.draft.assetId = value;
+      if (value) state.draft.assetName = "";
+      return false;
+    }
+    if (field === "draft.assetName") {
+      state.draft.assetName = value;
+      if (value) state.draft.assetId = "";
+      return false;
+    }
+    if (field === "office.assetsProperty") {
+      state.officeAssetsProperty = !!value;
+      return false;
+    }
+    if (field === "draft.buildingId") {
+      state.draft.buildingId = value;
+      if (state.remote && window.StrataWire) {
+        window.StrataWire.loadLocations(value);
+        if (state.assetsEnabled) window.StrataWire.loadAssets(value);
+      }
       return false;
     }
     if (field === "doc.declared") { state.docDeclared = !!value; return false; }

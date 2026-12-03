@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS buildings (
         archived INTEGER NOT NULL DEFAULT 0,
         region_id TEXT NOT NULL DEFAULT 'AU-VIC',
         created_at TEXT NOT NULL
-      , dep_cap INTEGER, emergency_emails TEXT NOT NULL DEFAULT '', building_use TEXT NOT NULL DEFAULT '', building_class TEXT NOT NULL DEFAULT '', payer TEXT NOT NULL DEFAULT 'accounts', payment_email TEXT NOT NULL DEFAULT '', payment_terms_days INTEGER NOT NULL DEFAULT 14, payments_paused INTEGER NOT NULL DEFAULT 0, committee_emails TEXT NOT NULL DEFAULT '', owner_name TEXT NOT NULL DEFAULT '', owner_email TEXT NOT NULL DEFAULT '', maintenance_budget_cents INTEGER, budget_year_starts_on TEXT NOT NULL DEFAULT '');
+      , dep_cap INTEGER, emergency_emails TEXT NOT NULL DEFAULT '', building_use TEXT NOT NULL DEFAULT '', building_class TEXT NOT NULL DEFAULT '', payer TEXT NOT NULL DEFAULT 'accounts', payment_email TEXT NOT NULL DEFAULT '', payment_terms_days INTEGER NOT NULL DEFAULT 14, payments_paused INTEGER NOT NULL DEFAULT 0, committee_emails TEXT NOT NULL DEFAULT '', owner_name TEXT NOT NULL DEFAULT '', owner_email TEXT NOT NULL DEFAULT '', maintenance_budget_cents INTEGER, budget_year_starts_on TEXT NOT NULL DEFAULT '', asset_code TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS buildings_org ON buildings(organisation_id);
 CREATE TABLE IF NOT EXISTS building_assignments (
         user_id TEXT NOT NULL REFERENCES users(id),
@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS jobs (
         approvals TEXT NOT NULL DEFAULT '{}',
         payload TEXT NOT NULL DEFAULT '{}',
         created_at TEXT NOT NULL
-      , deposit_due_at TEXT NOT NULL DEFAULT '', deposit_reminded_at TEXT NOT NULL DEFAULT '', arrival_status TEXT NOT NULL DEFAULT '', arrival_eta INTEGER NOT NULL DEFAULT 0, arrival_at TEXT NOT NULL DEFAULT '', arrival_distance_m INTEGER, arrival_confirmed INTEGER NOT NULL DEFAULT 0, arrival_release_due_at TEXT NOT NULL DEFAULT '', arrival_dispute_at TEXT NOT NULL DEFAULT '', arrival_dispute_reason TEXT NOT NULL DEFAULT '', safety_answers TEXT NOT NULL DEFAULT '[]', stopped_unsafe INTEGER NOT NULL DEFAULT 0, review_reminded_at TEXT NOT NULL DEFAULT '', challenges TEXT NOT NULL DEFAULT '[]', work_order TEXT NOT NULL DEFAULT '', closed_at TEXT NOT NULL DEFAULT '', budget_code_id TEXT NOT NULL DEFAULT '');
+      , deposit_due_at TEXT NOT NULL DEFAULT '', deposit_reminded_at TEXT NOT NULL DEFAULT '', arrival_status TEXT NOT NULL DEFAULT '', arrival_eta INTEGER NOT NULL DEFAULT 0, arrival_at TEXT NOT NULL DEFAULT '', arrival_distance_m INTEGER, arrival_confirmed INTEGER NOT NULL DEFAULT 0, arrival_release_due_at TEXT NOT NULL DEFAULT '', arrival_dispute_at TEXT NOT NULL DEFAULT '', arrival_dispute_reason TEXT NOT NULL DEFAULT '', safety_answers TEXT NOT NULL DEFAULT '[]', stopped_unsafe INTEGER NOT NULL DEFAULT 0, review_reminded_at TEXT NOT NULL DEFAULT '', challenges TEXT NOT NULL DEFAULT '[]', work_order TEXT NOT NULL DEFAULT '', closed_at TEXT NOT NULL DEFAULT '', budget_code_id TEXT NOT NULL DEFAULT '', location_id TEXT NOT NULL DEFAULT '', asset_id TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS jobs_org ON jobs(organisation_id);
 CREATE INDEX IF NOT EXISTS jobs_building ON jobs(building_id);
 CREATE TABLE IF NOT EXISTS quotes (
@@ -240,7 +240,7 @@ CREATE TABLE IF NOT EXISTS platform_settings (
         urgent_fee_cents INTEGER NOT NULL,
         apartment_fee_cents INTEGER NOT NULL,
         apartment_fee_enabled INTEGER NOT NULL DEFAULT 0
-      , deposit_hours INTEGER NOT NULL DEFAULT 48, urgent_deposit_hours INTEGER NOT NULL DEFAULT 12, deposit_arrival_hours INTEGER NOT NULL DEFAULT 24, ai_cap_cents INTEGER NOT NULL DEFAULT 500, min_cover_cents INTEGER NOT NULL DEFAULT 500000000, contractor_ai_cap_cents INTEGER NOT NULL DEFAULT 200, real_id_enabled INTEGER NOT NULL DEFAULT 0, assistant_name TEXT NOT NULL DEFAULT 'Chloe', assistant_greeting TEXT NOT NULL DEFAULT 'Hi, I''m {name}, your AI assistant. How can I help you today?', assistant_tone TEXT NOT NULL DEFAULT 'friendly', web_search_enabled INTEGER NOT NULL DEFAULT 1, reminder_check_hours INTEGER NOT NULL DEFAULT 3, design_theme TEXT NOT NULL DEFAULT 'clear', gst_on_fee INTEGER NOT NULL DEFAULT 0, overdue_pause_days INTEGER NOT NULL DEFAULT 7, max_pay_days INTEGER NOT NULL DEFAULT 14, reminder_every_days INTEGER NOT NULL DEFAULT 7, maintenance_ran_on TEXT NOT NULL DEFAULT '');
+      , deposit_hours INTEGER NOT NULL DEFAULT 48, urgent_deposit_hours INTEGER NOT NULL DEFAULT 12, deposit_arrival_hours INTEGER NOT NULL DEFAULT 24, ai_cap_cents INTEGER NOT NULL DEFAULT 500, min_cover_cents INTEGER NOT NULL DEFAULT 500000000, contractor_ai_cap_cents INTEGER NOT NULL DEFAULT 200, real_id_enabled INTEGER NOT NULL DEFAULT 0, assistant_name TEXT NOT NULL DEFAULT 'Chloe', assistant_greeting TEXT NOT NULL DEFAULT 'Hi, I''m {name}, your AI assistant. How can I help you today?', assistant_tone TEXT NOT NULL DEFAULT 'friendly', web_search_enabled INTEGER NOT NULL DEFAULT 1, reminder_check_hours INTEGER NOT NULL DEFAULT 3, design_theme TEXT NOT NULL DEFAULT 'clear', gst_on_fee INTEGER NOT NULL DEFAULT 0, overdue_pause_days INTEGER NOT NULL DEFAULT 7, max_pay_days INTEGER NOT NULL DEFAULT 14, reminder_every_days INTEGER NOT NULL DEFAULT 7, maintenance_ran_on TEXT NOT NULL DEFAULT '', assets_enabled_property INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS contractor_documents (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL REFERENCES users(id),
@@ -458,6 +458,49 @@ CREATE TABLE IF NOT EXISTS budget_codes (
         created_at TEXT NOT NULL
       );
 CREATE INDEX IF NOT EXISTS budget_codes_building ON budget_codes(building_id);
+CREATE TABLE IF NOT EXISTS building_locations (
+        id TEXT PRIMARY KEY,
+        building_id TEXT NOT NULL,
+        organisation_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        archived_at TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+CREATE INDEX IF NOT EXISTS building_locations_building ON building_locations(building_id);
+CREATE TABLE IF NOT EXISTS building_assets (
+        id TEXT PRIMARY KEY,
+        building_id TEXT NOT NULL,
+        organisation_id TEXT NOT NULL,
+        asset_number TEXT NOT NULL,
+        name TEXT NOT NULL,
+        location_id TEXT NOT NULL DEFAULT '',
+        make TEXT NOT NULL DEFAULT '',
+        model TEXT NOT NULL DEFAULT '',
+        serial_number TEXT NOT NULL DEFAULT '',
+        install_on TEXT NOT NULL DEFAULT '',
+        warranty_expires_on TEXT NOT NULL DEFAULT '',
+        condition TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        archived_at TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+CREATE UNIQUE INDEX IF NOT EXISTS building_assets_number ON building_assets(building_id, asset_number);
+CREATE TABLE IF NOT EXISTS building_asset_photos (
+        id TEXT PRIMARY KEY,
+        asset_id TEXT NOT NULL,
+        stored_name TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        original_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+CREATE TABLE IF NOT EXISTS building_asset_documents (
+        id TEXT PRIMARY KEY,
+        asset_id TEXT NOT NULL,
+        stored_name TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        original_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
 CREATE TABLE IF NOT EXISTS login_attempts (
         email TEXT NOT NULL,
         ip TEXT NOT NULL DEFAULT '',

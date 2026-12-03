@@ -36,7 +36,8 @@ export async function moneySettings(db, config = {}) {
       minCoverCents: row.min_cover_cents == null ? 500000000 : Number(row.min_cover_cents),
       tradeLicenceRules: (() => {
         try { return JSON.parse(row.trade_licence_rules || "{}"); } catch { return {}; }
-      })()
+      })(),
+      assetsEnabledProperty: row.assets_enabled_property === 1
     };
   }
   return {
@@ -60,7 +61,8 @@ export async function moneySettings(db, config = {}) {
     maintenanceRanOn: "",
     maxPayDays: Number(config.maxPayDays ?? 14),
     minCoverCents: Number(config.minCoverCents ?? 500000000),
-    tradeLicenceRules: config.tradeLicenceRules || {}
+    tradeLicenceRules: config.tradeLicenceRules || {},
+    assetsEnabledProperty: !!config.assetsEnabledProperty
   };
 }
 

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { client, lastLink, startApp } from "./helpers.js";
 import { chaseMissingInvoices, sendScheduledReports } from "../src/reports-pack.js";
+import { SAFETY_SCHEMA_VERSION } from "../src/db-safety.js";
 
 function outbox(server) {
   return fs.readFileSync(server.config.outboxPath, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
@@ -171,7 +172,7 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     assert.equal((await alex("PATCH", "/api/me/report-schedule", { schedule: "monthly" })).status, 200);
     assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z"), server.config), 1);
     assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z"), server.config), 0);
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 36);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, SAFETY_SCHEMA_VERSION);
     db.close();
     const page = await (await fetch(server.base + "/")).text();
     assert.match(page, /Maintenance reports/);

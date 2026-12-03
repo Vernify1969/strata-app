@@ -335,6 +335,7 @@
       }
       if (res.json.designTheme) api.state.look = res.json.designTheme;
       if (res.json.minCoverMillions != null) api.state.platformMinCoverMillions = res.json.minCoverMillions;
+      api.state.assetsEnabled = !!res.json.assetsEnabled;
       api.state.account = res.json.user;
       api.state.account.banner = res.json.banner;
       api.state.devices = res.json.devices || [];
@@ -357,6 +358,10 @@
         applyAccount();
         await loadArea();
         await loadBuildings();
+        if (api.state.draft && api.state.draft.buildingId) {
+          await this.loadLocations(api.state.draft.buildingId);
+          if (api.state.assetsEnabled) await this.loadAssets(api.state.draft.buildingId);
+        }
         await loadJobs();
         await loadResident();
         await loadReportState();
@@ -516,6 +521,14 @@
       if (act === "add-budget-code" && state.remote) { this.addBudgetCode(t.dataset.building); return true; }
       if (act === "archive-budget-code" && state.remote) { this.archiveBudgetCode(t.dataset.id, t.dataset.building); return true; }
       if (act === "save-job-budget" && state.remote) { this.saveJobBudgetCode(t.dataset.id); return true; }
+      if (act === "open-building-locations" && state.remote) { this.openBuildingLocations(t.dataset.id); return true; }
+      if (act === "add-location" && state.remote) { this.addLocation(t.dataset.building); return true; }
+      if (act === "archive-location" && state.remote) { this.archiveLocation(t.dataset.id, t.dataset.building); return true; }
+      if (act === "open-building-assets" && state.remote) { this.openBuildingAssets(t.dataset.id); return true; }
+      if (act === "add-asset" && state.remote) { this.addAsset(t.dataset.building); return true; }
+      if (act === "archive-asset" && state.remote) { this.archiveAsset(t.dataset.id); return true; }
+      if (act === "open-asset" && state.remote) { this.openAsset(t.dataset.id); return true; }
+      if (act === "office-save-property-assets" && state.remote) { this.officeSavePropertyAssets(); return true; }
       if (act === "save-committee" && state.remote) { this.saveCommittee(t.dataset.id); return true; }
       if (act === "submit-committee" && state.remote) { this.submitCommittee(t.dataset.id); return true; }
       if (act === "save-owner" && state.remote) { this.saveOwner(t.dataset.id); return true; }
@@ -711,6 +724,7 @@
           api.state.owner.gstOnFee = !!money.json.gstOnFee;
           api.state.officeTradeLicence = money.json.tradeLicenceTrades || [];
           api.state.officeMinCoverMillions = money.json.minCoverMillions != null ? money.json.minCoverMillions : 5;
+          api.state.officeAssetsProperty = !!money.json.assetsEnabledProperty;
         }
       }
       api.state.officeSection = section;
@@ -741,6 +755,14 @@
       const res = await call("POST", "/api/owner/places/" + id + "/active", { active: false });
       if (!res.ok) { hooks().toast((res.json && res.json.error) || "That code was not changed."); return; }
       await this.officeSection("places");
+    },
+    async officeSavePropertyAssets() {
+      const api = hooks();
+      const res = await call("PATCH", "/api/owner/settings", { assetsEnabledProperty: !!api.state.officeAssetsProperty });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "That setting was not saved."); return; }
+      api.state.officeAssetsProperty = !!res.json.assetsEnabledProperty;
+      api.toast(res.json.assetsEnabledProperty ? "Property managers can use equipment." : "Property managers cannot use equipment.");
+      api.render();
     },
     async officeSaveMinCover() {
       const api = hooks();
@@ -978,7 +1000,10 @@
           instructions: draft.instructions,
           urgency: draft.urgency,
           deadline: draft.date,
-          date: draft.date
+          date: draft.date,
+          locationId: draft.locationId || "",
+          assetId: draft.assetId || "",
+          assetName: draft.assetName || ""
         });
         if (!res.ok) { api.toast((res.json && res.json.error) || "The request was not updated."); return; }
         api.state.editingJobId = "";
@@ -1004,7 +1029,10 @@
         photoCount: (draft.photos || []).length,
         date: draft.date,
         insurance: Number(draft.insurance),
-        ownerApproval: !!draft.ownerApproval
+        ownerApproval: !!draft.ownerApproval,
+        locationId: draft.locationId || "",
+        assetId: draft.assetId || "",
+        assetName: draft.assetName || ""
       });
       if (!res.ok) { api.toast((res.json && res.json.error) || "The request was not sent."); return; }
       api.state.draft = null;
@@ -1502,6 +1530,85 @@
       const res = await call("POST", "/api/buildings/" + id + "/owner-statement/send", {});
       api.toast(res.ok ? "The owner statement was emailed." : (res.json.error || "The statement was not sent."));
       if (res.ok) await this.loadReports();
+    },
+    async loadLocations(buildingId) {
+      const state = hooks().state;
+      if (!buildingId) return;
+      state.locationsByBuilding = state.locationsByBuilding || {};
+      const res = await call("GET", "/api/buildings/" + buildingId + "/locations");
+      if (res.ok) state.locationsByBuilding[buildingId] = res.json.locations || [];
+    },
+    async loadAssets(buildingId) {
+      const state = hooks().state;
+      if (!buildingId) return;
+      state.assetsByBuilding = state.assetsByBuilding || {};
+      const res = await call("GET", "/api/buildings/" + buildingId + "/assets");
+      if (res.ok) state.assetsByBuilding[buildingId] = res.json.assets || [];
+    },
+    async openBuildingLocations(buildingId) {
+      const api = hooks();
+      await this.loadLocations(buildingId);
+      api.state.history.push({ screen: api.state.screen, ctx: Object.assign({}, api.state.ctx || {}), step: api.state.step, title: api.state.title });
+      api.state.ctx = { buildingId: buildingId };
+      api.state.screen = "building-locations";
+      api.state.title = "Locations";
+      api.render();
+    },
+    async addLocation(buildingId) {
+      const api = hooks();
+      const draft = api.state.locationDraft || {};
+      const res = await call("POST", "/api/buildings/" + buildingId + "/locations", { name: draft.name || "" });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The location was not saved."); return; }
+      api.state.locationDraft = { name: "" };
+      await this.loadLocations(buildingId);
+      api.toast("Location saved.");
+      api.render();
+    },
+    async archiveLocation(id, buildingId) {
+      const api = hooks();
+      const res = await call("PATCH", "/api/buildings/" + buildingId + "/locations/" + id, { archived: true });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The location was not archived."); return; }
+      await this.loadLocations(buildingId);
+      api.toast("Location archived.");
+      api.render();
+    },
+    async openBuildingAssets(buildingId) {
+      const api = hooks();
+      await this.loadAssets(buildingId);
+      api.state.history.push({ screen: api.state.screen, ctx: Object.assign({}, api.state.ctx || {}), step: api.state.step, title: api.state.title });
+      api.state.ctx = { buildingId: buildingId };
+      api.state.screen = "building-assets";
+      api.state.title = "Equipment";
+      api.render();
+    },
+    async addAsset(buildingId) {
+      const api = hooks();
+      const draft = api.state.assetDraft || {};
+      const res = await call("POST", "/api/buildings/" + buildingId + "/assets", { name: draft.name || "", assetNumber: draft.assetNumber || "" });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The equipment was not saved."); return; }
+      api.state.assetDraft = { name: "", assetNumber: "" };
+      await this.loadAssets(buildingId);
+      api.toast("Equipment saved.");
+      api.render();
+    },
+    async archiveAsset(id) {
+      const api = hooks();
+      const res = await call("PATCH", "/api/assets/" + id, { archived: true });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The equipment was not archived."); return; }
+      api.toast("Equipment archived.");
+      api.render();
+    },
+    async openAsset(id) {
+      const api = hooks();
+      const res = await call("GET", "/api/assets/" + id);
+      if (!res.ok) { api.toast((res.json && res.json.error) || "That equipment is not available."); return; }
+      const hist = await call("GET", "/api/assets/" + id + "/history");
+      api.state.assetHistory = hist.ok ? (hist.json.history || []) : [];
+      api.state.history.push({ screen: api.state.screen, ctx: Object.assign({}, api.state.ctx || {}), step: api.state.step, title: api.state.title });
+      api.state.ctx = { id: id, asset: res.json.asset };
+      api.state.screen = "asset";
+      api.state.title = res.json.asset.name;
+      api.render();
     },
     async loadBudgetCodes(buildingId) {
       const state = hooks().state;

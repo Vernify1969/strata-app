@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 36;
+export const SAFETY_SCHEMA_VERSION = 37;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -217,6 +217,79 @@ const MIGRATIONS = [
       await db.exec("DROP TABLE IF EXISTS budget_codes");
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(36);
       await db.exec("PRAGMA user_version = 35");
+    }
+  },
+  {
+    version: 37,
+    name: "locations_assets_18d",
+    async up(db) {
+      await db.exec(`CREATE TABLE IF NOT EXISTS building_locations (
+        id TEXT PRIMARY KEY,
+        building_id TEXT NOT NULL,
+        organisation_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        archived_at TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`);
+      await db.exec("CREATE INDEX IF NOT EXISTS building_locations_building ON building_locations(building_id)");
+      await db.exec(`CREATE TABLE IF NOT EXISTS building_assets (
+        id TEXT PRIMARY KEY,
+        building_id TEXT NOT NULL,
+        organisation_id TEXT NOT NULL,
+        asset_number TEXT NOT NULL,
+        name TEXT NOT NULL,
+        location_id TEXT NOT NULL DEFAULT '',
+        make TEXT NOT NULL DEFAULT '',
+        model TEXT NOT NULL DEFAULT '',
+        serial_number TEXT NOT NULL DEFAULT '',
+        install_on TEXT NOT NULL DEFAULT '',
+        warranty_expires_on TEXT NOT NULL DEFAULT '',
+        condition TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        archived_at TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`);
+      await db.exec("CREATE UNIQUE INDEX IF NOT EXISTS building_assets_number ON building_assets(building_id, asset_number)");
+      await db.exec("CREATE INDEX IF NOT EXISTS building_assets_building ON building_assets(building_id)");
+      await db.exec(`CREATE TABLE IF NOT EXISTS building_asset_photos (
+        id TEXT PRIMARY KEY,
+        asset_id TEXT NOT NULL,
+        stored_name TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        original_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`);
+      await db.exec(`CREATE TABLE IF NOT EXISTS building_asset_documents (
+        id TEXT PRIMARY KEY,
+        asset_id TEXT NOT NULL,
+        stored_name TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        original_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`);
+      const buildingCols = (await db.prepare("PRAGMA table_info(buildings)").all()).map(row => row.name);
+      if (!buildingCols.includes("asset_code")) {
+        await db.exec("ALTER TABLE buildings ADD COLUMN asset_code TEXT NOT NULL DEFAULT ''");
+      }
+      const jobCols = (await db.prepare("PRAGMA table_info(jobs)").all()).map(row => row.name);
+      if (!jobCols.includes("location_id")) {
+        await db.exec("ALTER TABLE jobs ADD COLUMN location_id TEXT NOT NULL DEFAULT ''");
+      }
+      if (!jobCols.includes("asset_id")) {
+        await db.exec("ALTER TABLE jobs ADD COLUMN asset_id TEXT NOT NULL DEFAULT ''");
+      }
+      const settingsCols = (await db.prepare("PRAGMA table_info(platform_settings)").all()).map(row => row.name);
+      if (!settingsCols.includes("assets_enabled_property")) {
+        await db.exec("ALTER TABLE platform_settings ADD COLUMN assets_enabled_property INTEGER NOT NULL DEFAULT 0");
+      }
+    },
+    async down(db) {
+      await db.exec("DROP TABLE IF EXISTS building_asset_documents");
+      await db.exec("DROP TABLE IF EXISTS building_asset_photos");
+      await db.exec("DROP TABLE IF EXISTS building_assets");
+      await db.exec("DROP TABLE IF EXISTS building_locations");
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(37);
+      await db.exec("PRAGMA user_version = 36");
     }
   }
 ];
