@@ -86,11 +86,17 @@ async function managerCounts(db, user, today, now) {
     )`).get(org, user.id)).n);
 
   const maintSoon = addDays(today, 14);
-  const plannedMaintenance = Number((await db.prepare(`SELECT COUNT(*) AS n FROM building_duties
-    JOIN building_assignments ON building_assignments.building_id = building_duties.building_id
-    WHERE building_duties.organisation_id = ? AND building_assignments.user_id = ?
-    AND building_duties.due_on >= ? AND building_duties.due_on <= ?`)
+  const plansDue = Number((await db.prepare(`SELECT COUNT(*) AS n FROM maintenance_plans
+    JOIN building_assignments ON building_assignments.building_id = maintenance_plans.building_id
+    WHERE maintenance_plans.organisation_id = ? AND building_assignments.user_id = ?
+    AND maintenance_plans.status = 'active' AND maintenance_plans.next_due_on >= ? AND maintenance_plans.next_due_on <= ?`)
     .get(org, user.id, today, maintSoon)).n);
+  const draftsReady = Number((await db.prepare(`SELECT COUNT(*) AS n FROM jobs
+    JOIN building_assignments ON building_assignments.building_id = jobs.building_id
+    WHERE jobs.organisation_id = ? AND building_assignments.user_id = ?
+    AND jobs.stage = 'draft' AND jobs.maintenance_plan_id != ''`)
+    .get(org, user.id)).n);
+  const plannedMaintenance = plansDue + draftsReady;
 
   return {
     role: "manager",

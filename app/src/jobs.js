@@ -123,13 +123,23 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     res.status(201).json({ job: await clientJob(db, await jobById(db, id), req.user) });
   });
 
+  app.post("/api/jobs/:id/publish", requireJson, requireUser, async (req, res) => {
+    if (!MANAGER.has(req.user.role)) return sendError(res, 403, "Only a manager can post a request.");
+    const job = await visibleJob(db, req.user, req.params.id);
+    if (!job || job.organisation_id !== req.user.organisation_id) return sendError(res, 404, "That job is not on your account.");
+    if (job.stage !== "draft") return sendError(res, 400, "Only a draft request can be posted this way.");
+    await db.prepare("UPDATE jobs SET stage = 'open' WHERE id = ?").run(job.id);
+    await addEvent(db, job.id, req.user.name, "Draft posted as a quote request. Contractors can now quote.");
+    res.json({ job: await clientJob(db, await jobById(db, job.id), req.user, [], new Map(), config) });
+  });
+
   app.patch("/api/jobs/:id", requireJson, requireUser, async (req, res) => {
     if (!MANAGER.has(req.user.role)) return sendError(res, 403, "Only a manager can edit a request.");
     const job = await visibleJob(db, req.user, req.params.id);
     if (!job) return sendError(res, 404, "That job is not on your account.");
-    if (job.stage !== "open") return sendError(res, 400, "This request can no longer be edited.");
+    if (job.stage !== "open" && job.stage !== "draft") return sendError(res, 400, "This request can no longer be edited.");
     const arrived = (await db.prepare("SELECT COUNT(*) AS n FROM quotes WHERE job_id = ? AND status != 'withdrawn'").get(job.id)).n;
-    if (arrived) return sendError(res, 400, "Quotes have been received, so this request can no longer be edited.");
+    if (arrived && job.stage === "open") return sendError(res, 400, "Quotes have been received, so this request can no longer be edited.");
     const title = req.body?.title == null ? job.title : String(req.body.title).trim();
     const area = req.body?.area == null ? job.area : String(req.body.area).trim();
     const instructions = req.body?.instructions == null ? job.instructions : String(req.body.instructions).slice(0, 500);
@@ -513,6 +523,7 @@ async function visibleJob(db, user, id) {
     return null;
   }
   if (user.role === "contractor") {
+    if (job.stage === "draft") return null;
     if (job.contractor_user_id === user.id) return job;
     if (job.stage === "open") return job;
   }

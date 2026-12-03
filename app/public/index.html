@@ -433,6 +433,9 @@ textarea { min-height: 120px; resize: vertical; }
 }
 .thumb.thumb-photo { padding: 0; overflow: hidden; display: block; }
 .thumb.thumb-photo img { width: 100%; height: 96px; object-fit: cover; display: block; }
+.dot.planned { background: var(--brand); opacity: 0.85; }
+.dot.overdue { background: var(--bad); }
+.dot.holiday { background: var(--muted); width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-left: 2px; }
 .tl { border-left: 1px solid var(--line); margin: 8px 0 0 6px; padding-left: 16px; }
 .tl .ev { position: relative; margin: 0 0 14px; }
 .tl .ev::before {
@@ -1302,6 +1305,7 @@ const PHOTOS = {
     if (!job.owned) return null;
     if (job.contractorAlert && !job.alertSeen) return "needs";
     if (job.stage === "released") return "done";
+    if (job.stage === "draft") return "needs";
     if (managerNeeds(job)) return "needs";
     if (job.stage === "open") return "awaiting";
     return "progress";
@@ -1379,6 +1383,7 @@ const PHOTOS = {
     if (key === "reviewWindow") return job.owned && (job.stage === "review0" || job.stage === "review1");
     if (key === "contractorDocs") return job.owned && job.complianceReview;
     if (key === "openDisputes") return job.owned && (job.arrival === "cannot_get_in" || job.arrivalDisputed);
+    if (key === "plannedMaintenance") return job.owned && job.stage === "draft";
     return true;
   }
 
@@ -1422,8 +1427,10 @@ const PHOTOS = {
       return;
     }
     if (key === "plannedMaintenance") {
-      state.screen = "pack";
-      render();
+      state.screen = "maintenance-plans";
+      state.title = "Planned maintenance";
+      if (state.remote && window.StrataWire) window.StrataWire.openMaintenancePlans();
+      else render();
       return;
     }
     if (key === "docsExpiring") {
@@ -1585,6 +1592,7 @@ const PHOTOS = {
     if (job.stage === "review1") return "Review the fix";
     if (job.stage === "fix2") return "Final fix";
     if (job.stage === "released") return "Done";
+    if (job.stage === "draft") return "Draft — not posted";
     return job.stage;
   }
   function liveStatus(job) {
@@ -1933,6 +1941,7 @@ const PHOTOS = {
     state.screen = screen;
     state.ctx = {};
     state.title = "";
+    if (screen === "calendar" && state.remote && window.StrataWire) window.StrataWire.loadCalendar();
     render();
   }
   function push(screen, ctx, title) {
@@ -2224,6 +2233,7 @@ const PHOTOS = {
       "budget-codes": budgetCodesScreen,
       "building-locations": buildingLocationsScreen,
       "building-assets": buildingAssetsScreen,
+      "maintenance-plans": maintenancePlansScreen,
       "asset": assetScreen,
       office: officeScreen,
       emergency: emergencyScreen,
@@ -2816,6 +2826,33 @@ const PHOTOS = {
       '<div class="card stack"><h2>Add location</h2>' + field("Name", "text", "locationDraft.name", draft.name) +
       '<button class="btn btn-primary" type="button" data-act="add-location" data-building="' + buildingId + '">Save location</button></div></div>';
   }
+  function maintenancePlansScreen() {
+    const buildingId = (state.ctx && state.ctx.buildingId) || state.preferredBuildingId || (state.buildings[0] && state.buildings[0].id) || "";
+    const b = building(buildingId) || { name: "Building" };
+    const plans = (state.maintenancePlansByBuilding && state.maintenancePlansByBuilding[buildingId]) || [];
+    const draft = state.maintenancePlanDraft || { title: "", tradeId: "electrical", intervalKind: "yearly", intervalDays: 30, firstDueOn: "", prepareDays: 14, notes: "" };
+    const buildingOpts = state.buildings.map(x => '<option value="' + x.id + '"' + (buildingId === x.id ? " selected" : "") + ">" + esc(x.name) + "</option>").join("");
+    const list = plans.length ? plans.map(p => '<article class="card stack"><div class="between"><h2>' + esc(p.title) + "</h2><span class=\"pill pill-muted\">" + esc(p.status) + "</span></div>" +
+      '<p class="small">Next due ' + esc(fmtDateLong(p.nextDueOn)) + " · " + esc(p.intervalKind) + (p.intervalKind === "custom" ? " (" + p.intervalDays + " days)" : "") + "</p>" +
+      (p.status === "active" ? '<div class="row"><button class="btn btn-ghost" type="button" data-act="pause-plan" data-id="' + p.id + '">Pause</button>' +
+      '<button class="btn btn-ghost" type="button" data-act="archive-plan" data-id="' + p.id + '">Archive</button></div>' : "") +
+      (p.status === "paused" ? '<button class="btn btn-secondary" type="button" data-act="resume-plan" data-id="' + p.id + '">Resume</button>' : "") +
+      "</article>").join("") : '<p class="small muted">No plans yet.</p>';
+    const intervalOpts = ["monthly", "quarterly", "six_monthly", "yearly", "custom"].map(k =>
+      '<option value="' + k + '"' + (draft.intervalKind === k ? " selected" : "") + ">" + esc(k.replace("_", " ")) + "</option>").join("");
+    const tradeOpts = TRADES.map(t => '<option value="' + t.id + '"' + (draft.tradeId === t.id ? " selected" : "") + ">" + esc(t.name) + "</option>").join("");
+    return '<div class="stack"><h1>Planned maintenance</h1><p class="muted">Repeating work prepares as drafts only — you post quote requests yourself.</p>' +
+      '<label class="field">Building<select data-field="maintenancePlanCtx.buildingId">' + buildingOpts + "</select></label>" +
+      list + '<div class="card stack"><h2>Add a plan</h2>' +
+      field("Title", "text", "maintenancePlanDraft.title", draft.title) +
+      '<label class="field">Trade<select data-field="maintenancePlanDraft.tradeId">' + tradeOpts + "</select></label>" +
+      '<label class="field">How often<select data-field="maintenancePlanDraft.intervalKind">' + intervalOpts + "</select></label>" +
+      (draft.intervalKind === "custom" ? field("Days between visits", "number", "maintenancePlanDraft.intervalDays", draft.intervalDays) : "") +
+      field("First due date", "date", "maintenancePlanDraft.firstDueOn", draft.firstDueOn) +
+      field("Prepare draft (days before due)", "number", "maintenancePlanDraft.prepareDays", draft.prepareDays) +
+      areaField("Notes (optional)", "maintenancePlanDraft.notes", draft.notes) +
+      '<button class="btn btn-primary" type="button" data-act="add-maintenance-plan" data-building="' + esc(buildingId) + '">Save plan</button></div></div>';
+  }
   function buildingAssetsScreen() {
     const buildingId = (state.ctx && state.ctx.buildingId) || "";
     const b = building(buildingId) || { name: "Building" };
@@ -2917,7 +2954,8 @@ const PHOTOS = {
         (b.overdueCount ? '<p class="notice notice-warn"><strong>A payment is overdue.</strong> A reminder has been sent to the payer. You can still post new jobs for this building.</p>' : "") +
         '<p class="row"><button class="btn btn-secondary" type="button" data-act="open-budget-codes" data-id="' + b.id + '">Budget codes</button>' +
         '<button class="btn btn-secondary" type="button" data-act="open-building-locations" data-id="' + b.id + '">Locations</button>' +
-        (state.assetsEnabled ? '<button class="btn btn-secondary" type="button" data-act="open-building-assets" data-id="' + b.id + '">Equipment</button>' : "") + "</p>" +
+        (state.assetsEnabled ? '<button class="btn btn-secondary" type="button" data-act="open-building-assets" data-id="' + b.id + '">Equipment</button>' : "") +
+        ' <button class="btn btn-secondary" type="button" data-act="open-building-maintenance" data-id="' + b.id + '">Planned maintenance</button></p>' +
         '<label class="field">Who pays<select data-field="building.' + b.id + '.payer"><option value="accounts"' + ((b.payer || "accounts") === "accounts" ? " selected" : "") + ">OC or agency accounts</option><option value=\"owner\"" + (b.payer === "owner" ? " selected" : "") + ">The lot owner</option><option value=\"manager\"" + (b.payer === "manager" ? " selected" : "") + ">The manager</option></select></label>" +
         field("Payment email", "email", "building." + b.id + ".paymentEmail", b.paymentEmail || "", "Leave blank to use your email") +
         field("Payment terms (days)", "number", "building." + b.id + ".paymentTermsDays", b.paymentTermsDays == null ? 14 : b.paymentTermsDays) +
@@ -3065,6 +3103,19 @@ const PHOTOS = {
 
   function calendarDots(role) {
     const dots = {};
+    const feed = state.calendarFeed || {};
+    (feed.holidays || []).forEach(item => {
+      dots[item.date] = Object.assign({}, dots[item.date] || {}, { holiday: true });
+    });
+    if (role === "manager") {
+      (feed.planned || []).forEach(item => { dots[item.date] = Object.assign({}, dots[item.date] || {}, { planned: true }); });
+      (feed.overdue || []).forEach(item => { dots[item.date] = Object.assign({}, dots[item.date] || {}, { overdue: true }); });
+      (feed.drafts || []).forEach(item => { dots[item.date] = Object.assign({}, dots[item.date] || {}, { draft: true }); });
+    }
+    (feed.booked || []).forEach(item => {
+      const prev = dots[item.date] || {};
+      dots[item.date] = Object.assign(prev, { booked: true });
+    });
     state.jobs.forEach(job => {
       const date = (job.awardedQuoteId && quoteById(job.awardedQuoteId) && quoteById(job.awardedQuoteId).date) || job.date;
       if (!date) return;
@@ -3102,7 +3153,9 @@ const PHOTOS = {
       if (dots.booked) label += ", " + (opts.mark || "booked job");
       if (dots.requested) label += ", date waiting for a quote";
       if (pressed) label += ", selected";
-      const dotHtml = '<span class="dots">' + (dots.booked ? '<span class="dot filled"></span>' : "") + (dots.requested ? '<span class="dot outlined"></span>' : "") + "</span>";
+      const dotHtml = '<span class="dots">' + (dots.booked ? '<span class="dot filled"></span>' : "") + (dots.requested ? '<span class="dot outlined"></span>' : "") +
+        (dots.planned ? '<span class="dot planned"></span>' : "") + (dots.overdue ? '<span class="dot overdue"></span>' : "") +
+        (dots.holiday ? '<span class="dot holiday" title="Public holiday"></span>' : "") + (dots.draft ? '<span class="dot outlined"></span>' : "") + "</span>";
       const today = iso === todayISO();
       if (today) label += ", today";
       html += '<button type="button" class="day' + (asked ? " asked" : "") + (today ? " today" : "") + '" data-act="' + opts.pick + '" data-date="' + iso + '" aria-pressed="' + (pressed ? "true" : "false") + '" aria-disabled="' + (dis ? "true" : "false") + '" aria-label="' + esc(label) + '" data-reason="' + esc(dis) + '">' + d + dotHtml + "</button>";
@@ -3145,8 +3198,25 @@ const PHOTOS = {
       ? dayCount + (dayCount === 1 ? " job" : " jobs") + " on " + fmtDateLong(selected) + "."
       : "Pick a day to see what is booked.";
     const head = '<div class="list-head"><div><h1>Calendar</h1><p class="muted">' + esc(countLine) + '</p></div></div>';
-    return '<div class="stack">' + head + '<p class="small muted">Filled dots are booked jobs. Outlined dots are dates still waiting for a quote.</p>' +
-      renderMonth({ year: state.cal.year, month: state.cal.month, selected: selected, dots: dots, pick: "cal-day", nav: "cal-nav", disable: () => "" }) + panel + "</div>";
+    const view = state.cal.view || "month";
+    const toggle = '<div class="list-toolbar" role="group"><button class="chip" type="button" data-act="cal-view" data-view="month" aria-pressed="' + (view === "month" ? "true" : "false") + '">Month</button>' +
+      '<button class="chip" type="button" data-act="cal-view" data-view="list" aria-pressed="' + (view === "list" ? "true" : "false") + '">List</button></div>';
+    const legend = '<p class="small muted">Filled = booked · Outlined = quote date · Teal = planned maintenance · Red = overdue · Grey = public holiday (Victoria).</p>';
+    let listPanel = "";
+    if (view === "list") {
+      const feed = state.calendarFeed || {};
+      const rows = [].concat(feed.holidays || [], feed.planned || [], feed.overdue || [], feed.booked || [], feed.drafts || [])
+        .sort((a, b) => a.date.localeCompare(b.date));
+      listPanel = rows.length
+        ? rows.map(row => '<p><strong>' + esc(fmtDateLong(row.date)) + "</strong> · " + esc(row.title || row.name || "") +
+          (row.buildingName ? " · " + esc(row.buildingName) : "") +
+          (row.kind === "holiday" ? " (public holiday)" : row.kind === "overdue" ? " (overdue)" : row.kind === "draft" ? " (draft request)" : "") +
+          (row.jobId ? ' <button class="btn btn-ghost" type="button" data-act="open-job" data-id="' + row.jobId + '">Open</button>' : "") + "</p>").join("")
+        : '<p class="small muted">Nothing this month yet.</p>';
+      listPanel = '<div class="card stack"><h2>' + MONTHS[state.cal.month] + " " + state.cal.year + "</h2>" + listPanel + "</div>";
+    }
+    return '<div class="stack">' + head + toggle + legend +
+      (view === "month" ? renderMonth({ year: state.cal.year, month: state.cal.month, selected: selected, dots: dots, pick: "cal-day", nav: "cal-nav", disable: () => "" }) + panel : listPanel) + "</div>";
   }
   function dayClosedForAll(iso) {
     if (!isWeekend(iso)) return false;
@@ -3434,6 +3504,12 @@ const PHOTOS = {
 
   function managerJob(job) {
     const p = placeOf(job);
+    if (job.stage === "draft") {
+      const head = '<div class="card stack"><div class="row"><span class="pill pill-warn">Draft — not posted</span></div><h2>' + esc(job.title) + '</h2><p>' + esc(p.buildingName) + " · " + esc(job.area) + "</p></div>";
+      return '<div class="stack">' + head + '<div class="notice notice-warn"><p>Prepared from planned maintenance. Check the details, then post when you want quotes. Nothing is sent to contractors until you post.</p></div>' +
+        '<button class="btn btn-primary" type="button" data-act="publish-job" data-id="' + job.id + '">Post quote request</button>' +
+        '<button class="btn btn-secondary" type="button" data-act="edit-job" data-id="' + job.id + '">Review and edit</button></div>';
+    }
     const head = '<div class="card stack"><div class="row">' + (isEmergency(job) ? '<span class="pill pill-emergency">Emergency</span>' : "") + '<span class="pill pill-warn">' + esc(statusLabel(job)) + "</span>" + '<span class="pill pill-trade" style="--hue:' + tradeById(job.tradeId).hue + '">' + esc(tradeById(job.tradeId).name) + "</span></div>" +
       "<p><strong>" + esc(p.buildingName) + "</strong><br>" + esc(addressFull(job)) + "</p>" +
       "<p>Area: " + esc(job.area) + "</p>" +
@@ -4275,6 +4351,17 @@ const PHOTOS = {
       state.assetEdit[field.split(".")[1]] = value;
       return false;
     }
+    if (field.indexOf("maintenancePlanDraft.") === 0) {
+      state.maintenancePlanDraft = state.maintenancePlanDraft || { title: "", tradeId: "electrical", intervalKind: "yearly", intervalDays: 30, firstDueOn: "", prepareDays: 14, notes: "" };
+      state.maintenancePlanDraft[field.split(".")[1]] = value;
+      return field === "maintenancePlanDraft.intervalKind";
+    }
+    if (field === "maintenancePlanCtx.buildingId") {
+      state.ctx = state.ctx || {};
+      state.ctx.buildingId = value;
+      if (state.remote && window.StrataWire) window.StrataWire.loadMaintenancePlans(value);
+      return true;
+    }
     if (field === "draft.locationId") {
       state.draft.locationId = value;
       const locs = (state.locationsByBuilding && state.locationsByBuilding[state.draft.buildingId]) || [];
@@ -4602,6 +4689,7 @@ const PHOTOS = {
     }
     if (act === "cal-nav" || act === "offer-nav") return shiftMonth(act === "offer-nav" ? state.offerCal : state.cal, Number(t.dataset.dir));
     if (act === "cal-day") { state.cal.selected = t.dataset.date; render({ keepScroll: true }); return; }
+    if (act === "cal-view") { state.cal.view = t.dataset.view || "month"; render({ keepScroll: true }); return; }
     if (act === "book-day") { startRequest({ date: t.dataset.date }); return; }
     if (act === "search") { state.screen = "find"; state.role = "contractor"; state.history = []; state.title = ""; render(); return; }
     if (act === "find-trade") {

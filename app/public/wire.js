@@ -427,8 +427,7 @@
       }
       if (act === "cal-nav" && state.remote && state.cal) {
         shiftCal(state.cal, t.dataset.dir);
-        this.schedulePrefs();
-        api.render();
+        this.loadCalendar().then(() => { this.schedulePrefs(); api.render(); });
         return true;
       }
       if (act === "cal-day" && state.remote && state.cal) {
@@ -530,6 +529,12 @@
       if (act === "open-asset" && state.remote) { this.openAsset(t.dataset.id); return true; }
       if (act === "save-asset" && state.remote) { this.saveAsset(t.dataset.id); return true; }
       if (act === "office-save-property-assets" && state.remote) { this.officeSavePropertyAssets(); return true; }
+      if (act === "open-building-maintenance" && state.remote) { this.openBuildingMaintenance(t.dataset.id); return true; }
+      if (act === "add-maintenance-plan" && state.remote) { this.addMaintenancePlan(t.dataset.building); return true; }
+      if (act === "pause-plan" && state.remote) { this.patchMaintenancePlan(t.dataset.id, { status: "paused" }); return true; }
+      if (act === "resume-plan" && state.remote) { this.patchMaintenancePlan(t.dataset.id, { status: "active" }); return true; }
+      if (act === "archive-plan" && state.remote) { this.patchMaintenancePlan(t.dataset.id, { status: "archived" }); return true; }
+      if (act === "publish-job" && state.remote) { this.publishJob(t.dataset.id); return true; }
       if (act === "save-committee" && state.remote) { this.saveCommittee(t.dataset.id); return true; }
       if (act === "submit-committee" && state.remote) { this.submitCommittee(t.dataset.id); return true; }
       if (act === "save-owner" && state.remote) { this.saveOwner(t.dataset.id); return true; }
@@ -1571,6 +1576,74 @@
       if (!res.ok) { api.toast((res.json && res.json.error) || "The location was not archived."); return; }
       await this.loadLocations(buildingId);
       api.toast("Location archived.");
+      api.render();
+    },
+    async loadCalendar() {
+      const api = hooks();
+      const state = api.state;
+      const res = await call("GET", "/api/me/calendar?year=" + state.cal.year + "&month=" + state.cal.month);
+      if (res.ok) state.calendarFeed = res.json;
+    },
+    async openMaintenancePlans(buildingId) {
+      const api = hooks();
+      const id = buildingId || (api.state.ctx && api.state.ctx.buildingId) || (api.state.buildings[0] && api.state.buildings[0].id);
+      if (id) {
+        api.state.ctx = { buildingId: id };
+        await this.loadMaintenancePlans(id);
+      }
+      api.state.screen = "maintenance-plans";
+      api.state.title = "Planned maintenance";
+      api.render();
+    },
+    async openBuildingMaintenance(buildingId) {
+      const api = hooks();
+      api.state.history.push({ screen: api.state.screen, ctx: Object.assign({}, api.state.ctx || {}), step: api.state.step, title: api.state.title });
+      await this.openMaintenancePlans(buildingId);
+    },
+    async loadMaintenancePlans(buildingId) {
+      const state = hooks().state;
+      if (!buildingId) return;
+      state.maintenancePlansByBuilding = state.maintenancePlansByBuilding || {};
+      const res = await call("GET", "/api/buildings/" + buildingId + "/maintenance-plans");
+      if (res.ok) state.maintenancePlansByBuilding[buildingId] = res.json.plans || [];
+    },
+    async addMaintenancePlan(buildingId) {
+      const api = hooks();
+      const draft = api.state.maintenancePlanDraft || {};
+      const res = await call("POST", "/api/buildings/" + buildingId + "/maintenance-plans", {
+        title: draft.title || "",
+        tradeId: draft.tradeId || "other",
+        intervalKind: draft.intervalKind || "yearly",
+        intervalDays: Number(draft.intervalDays) || 30,
+        firstDueOn: draft.firstDueOn || "",
+        prepareDays: Number(draft.prepareDays ?? 14),
+        notes: draft.notes || "",
+        locationId: draft.locationId || "",
+        assetId: draft.assetId || ""
+      });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The plan was not saved."); return; }
+      api.state.maintenancePlanDraft = { title: "", tradeId: "electrical", intervalKind: "yearly", intervalDays: 30, firstDueOn: "", prepareDays: 14, notes: "" };
+      await this.loadMaintenancePlans(buildingId);
+      api.toast("Plan saved.");
+      api.render();
+    },
+    async patchMaintenancePlan(id, body) {
+      const api = hooks();
+      const res = await call("PATCH", "/api/maintenance-plans/" + id, body);
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The plan was not updated."); return; }
+      const buildingId = res.json.plan && res.json.plan.buildingId;
+      if (buildingId) await this.loadMaintenancePlans(buildingId);
+      api.toast(body.status === "archived" ? "Plan archived." : body.status === "paused" ? "Plan paused." : "Plan updated.");
+      api.render();
+    },
+    async publishJob(id) {
+      const api = hooks();
+      const res = await call("POST", "/api/jobs/" + id + "/publish", {});
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The request was not posted."); return; }
+      await loadJobs();
+      api.toast("Quote request posted.");
+      api.state.screen = "job";
+      api.state.ctx = { id: id };
       api.render();
     },
     async openBuildingAssets(buildingId) {

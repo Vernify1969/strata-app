@@ -31,6 +31,7 @@ import { registerNeedsYouRoutes } from "./needs-you.js";
 import { registerBudgetCodeRoutes } from "./budget-codes.js";
 import { registerBuildingLocationRoutes } from "./building-locations.js";
 import { registerAssetRoutes } from "./assets.js";
+import { registerMaintenancePlanRoutes } from "./maintenance-plans.js";
 import { canUseAssetRegister } from "./assets-access.js";
 import { minCoverMillions } from "./documents.js";
 import { sanitizeTradeLicenceRules, tradeLicenceSettingsList } from "./trade-licence.js";
@@ -578,6 +579,7 @@ export async function createApp(config) {
   registerBudgetCodeRoutes(app, { db, sendError, requireUser, requireJson });
   registerBuildingLocationRoutes(app, { db, sendError, requireUser, requireJson });
   registerAssetRoutes(app, { db, config, sendError, requireUser, requireJson });
+  registerMaintenancePlanRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMapPinRoutes(app, { db, requireUser });
   registerReportPackRoutes(app, { db, config, mail, sendError, requireUser, requireJson });

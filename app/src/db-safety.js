@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 37;
+export const SAFETY_SCHEMA_VERSION = 38;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -290,6 +290,62 @@ const MIGRATIONS = [
       await db.exec("DROP TABLE IF EXISTS building_locations");
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(37);
       await db.exec("PRAGMA user_version = 36");
+    }
+  },
+  {
+    version: 38,
+    name: "maintenance_plans",
+    async up(db) {
+      await db.exec(`CREATE TABLE IF NOT EXISTS maintenance_plans (
+        id TEXT PRIMARY KEY,
+        building_id TEXT NOT NULL,
+        organisation_id TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        title TEXT NOT NULL,
+        trade_id TEXT NOT NULL DEFAULT 'other',
+        location_id TEXT NOT NULL DEFAULT '',
+        asset_id TEXT NOT NULL DEFAULT '',
+        interval_kind TEXT NOT NULL,
+        interval_days INTEGER NOT NULL DEFAULT 0,
+        first_due_on TEXT NOT NULL,
+        next_due_on TEXT NOT NULL,
+        prepare_days INTEGER NOT NULL DEFAULT 14,
+        notes TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active',
+        paused_at TEXT NOT NULL DEFAULT '',
+        archived_at TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`);
+      await db.exec("CREATE INDEX IF NOT EXISTS maintenance_plans_building ON maintenance_plans(building_id)");
+      await db.exec(`CREATE TABLE IF NOT EXISTS maintenance_plan_runs (
+        id TEXT PRIMARY KEY,
+        plan_id TEXT NOT NULL,
+        organisation_id TEXT NOT NULL,
+        due_on TEXT NOT NULL,
+        prepare_on TEXT NOT NULL,
+        draft_job_id TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        notified_at TEXT NOT NULL DEFAULT '',
+        last_error TEXT NOT NULL DEFAULT '',
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        UNIQUE(plan_id, due_on)
+      )`);
+      await db.exec("CREATE INDEX IF NOT EXISTS maintenance_plan_runs_plan ON maintenance_plan_runs(plan_id)");
+      const jobCols = (await db.prepare("PRAGMA table_info(jobs)").all()).map(row => row.name);
+      if (!jobCols.includes("maintenance_plan_id")) {
+        await db.exec("ALTER TABLE jobs ADD COLUMN maintenance_plan_id TEXT NOT NULL DEFAULT ''");
+      }
+      if (!jobCols.includes("maintenance_run_id")) {
+        await db.exec("ALTER TABLE jobs ADD COLUMN maintenance_run_id TEXT NOT NULL DEFAULT ''");
+      }
+    },
+    async down(db) {
+      await db.exec("DROP TABLE IF EXISTS maintenance_plan_runs");
+      await db.exec("DROP TABLE IF EXISTS maintenance_plans");
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(38);
+      await db.exec("PRAGMA user_version = 37");
     }
   }
 ];
