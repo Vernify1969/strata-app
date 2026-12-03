@@ -106,6 +106,8 @@
       committeeEmails: item.committeeEmails || "",
       ownerName: item.ownerName || "",
       ownerEmail: item.ownerEmail || "",
+      annualMaintenanceBudget: item.annualMaintenanceBudget == null ? null : item.annualMaintenanceBudget,
+      budgetYearStarts: item.budgetYearStarts || "",
       sample: false
     };
   }
@@ -845,6 +847,15 @@
           body.q3 = Number(building.q3);
           body.keepTiers = true;
         }
+        const mb = building.annualMaintenanceBudget;
+        const bs = building.budgetYearStarts || "";
+        if ((mb === "" || mb == null) && !bs) {
+          body.annualMaintenanceBudget = "";
+          body.budgetYearStarts = "";
+        } else if (mb !== "" && mb != null && Number(mb) > 0 && bs) {
+          body.annualMaintenanceBudget = Number(mb);
+          body.budgetYearStarts = bs;
+        }
       }
       const res = await call("PATCH", "/api/buildings/" + id, body);
       if (!res.ok) { api.toast((res.json && res.json.error) || "The building was not updated."); return; }
@@ -856,6 +867,8 @@
         building.q2 = res.json.building.q2;
         building.tier3 = res.json.building.tier3;
         building.q3 = res.json.building.q3;
+        building.annualMaintenanceBudget = res.json.building.annualMaintenanceBudget;
+        building.budgetYearStarts = res.json.building.budgetYearStarts || "";
         api.render({ keepScroll: true });
       }
     },

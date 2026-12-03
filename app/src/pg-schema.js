@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS buildings (
         archived INTEGER NOT NULL DEFAULT 0,
         region_id TEXT NOT NULL DEFAULT 'AU-VIC',
         created_at TEXT NOT NULL
-      , dep_cap INTEGER, emergency_emails TEXT NOT NULL DEFAULT '', building_use TEXT NOT NULL DEFAULT '', building_class TEXT NOT NULL DEFAULT '', payer TEXT NOT NULL DEFAULT 'accounts', payment_email TEXT NOT NULL DEFAULT '', payment_terms_days INTEGER NOT NULL DEFAULT 14, payments_paused INTEGER NOT NULL DEFAULT 0, committee_emails TEXT NOT NULL DEFAULT '', owner_name TEXT NOT NULL DEFAULT '', owner_email TEXT NOT NULL DEFAULT '');
+      , dep_cap INTEGER, emergency_emails TEXT NOT NULL DEFAULT '', building_use TEXT NOT NULL DEFAULT '', building_class TEXT NOT NULL DEFAULT '', payer TEXT NOT NULL DEFAULT 'accounts', payment_email TEXT NOT NULL DEFAULT '', payment_terms_days INTEGER NOT NULL DEFAULT 14, payments_paused INTEGER NOT NULL DEFAULT 0, committee_emails TEXT NOT NULL DEFAULT '', owner_name TEXT NOT NULL DEFAULT '', owner_email TEXT NOT NULL DEFAULT '', maintenance_budget_cents INTEGER, budget_year_starts_on TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS buildings_org ON buildings(organisation_id);
 CREATE TABLE IF NOT EXISTS building_assignments (
         user_id TEXT NOT NULL REFERENCES users(id),

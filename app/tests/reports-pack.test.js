@@ -66,9 +66,18 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     const committee = await alex("GET", "/api/buildings/" + buildingId + "/committee-report?month=" + month);
     assert.equal(committee.status, 200);
     assert.match(committee.text, /Monthly Maintenance Report/);
-    assert.match(committee.text, /Approved spend this month/);
+    assert.match(committee.text, /No budget entered yet/);
+    assert.match(committee.text, /Spend this month/);
+    assert.doesNotMatch(committee.text, /tier budget|Annual tier/i);
     assert.match(committee.text, /Platform fee GST/);
     assert.match(committee.text, /same job documents/);
+    const withBudget = await alex("PATCH", "/api/buildings/" + buildingId, { annualMaintenanceBudget: 50000, budgetYearStarts: "2026-01-01" });
+    assert.equal(withBudget.status, 200);
+  assert.equal(withBudget.json.building.annualMaintenanceBudget, 50000);
+    const committeeBudget = await alex("GET", "/api/buildings/" + buildingId + "/committee-report?month=" + month);
+    assert.match(committeeBudget.text, /Spend so far this budget year/);
+    assert.match(committeeBudget.text, /Annual maintenance budget/);
+    assert.match(committeeBudget.text, /Budget left this year/);
     const summary = await alex("GET", "/api/reports/summary?kind=monthly&month=" + month);
     assert.equal(summary.status, 200);
     assert.match(summary.text, /Monthly summary/);
@@ -162,7 +171,7 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     assert.equal((await alex("PATCH", "/api/me/report-schedule", { schedule: "monthly" })).status, 200);
     assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z"), server.config), 1);
     assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z"), server.config), 0);
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 30);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 31);
     db.close();
     const page = await (await fetch(server.base + "/")).text();
     assert.match(page, /Maintenance reports/);

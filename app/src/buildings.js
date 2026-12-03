@@ -5,6 +5,7 @@ import { locateAddress, locatePostcode } from "./geo.js";
 import { emailOk, newId } from "./ids.js";
 
 const MANAGER_WORLDS = { common: "common", private: "private" };
+const MAINTENANCE_BUDGET_ROLES = new Set(["building_manager", "oc_manager"]);
 
 export function registerBuildingRoutes(app, { db, config = {}, sendError, requireUser, requireJson }) {
   app.get("/api/area", requireUser, async (_req, res) => {
@@ -189,6 +190,14 @@ export function registerBuildingRoutes(app, { db, config = {}, sendError, requir
       next.payer || row.payer || "accounts", next.payment_email == null ? (row.payment_email || "") : next.payment_email, next.payment_terms_days == null ? (row.payment_terms_days || 14) : next.payment_terms_days,
       row.id, req.user.organisation_id
     );
+    if (body.annualMaintenanceBudget != null || body.budgetYearStarts != null) {
+      if (!MAINTENANCE_BUDGET_ROLES.has(req.user.role)) return sendError(res, 403, "Only a building manager can set the annual maintenance budget.");
+      if (row.world !== "common") return sendError(res, 400, "The annual maintenance budget is for a strata building.");
+      const budget = readMaintenanceBudget(body);
+      if (budget.error) return sendError(res, 400, budget.error);
+      await db.prepare("UPDATE buildings SET maintenance_budget_cents = ?, budget_year_starts_on = ? WHERE id = ?")
+        .run(budget.budgetCents, budget.yearStarts, row.id);
+    }
     if (body.committeeEmails != null || body.ownerName != null || body.ownerEmail != null) {
       let emails = row.committee_emails || "";
       if (body.committeeEmails != null) {
@@ -243,6 +252,23 @@ function dollarsToCents(value) {
   const number = Number(value);
   if (!Number.isFinite(number) || number <= 0) return null;
   return Math.round(number * 100);
+}
+
+function readMaintenanceBudget(body) {
+  const budgetGiven = body.annualMaintenanceBudget != null;
+  const dateGiven = body.budgetYearStarts != null;
+  if (!budgetGiven && !dateGiven) return { budgetCents: null, yearStarts: "" };
+  const budgetRaw = budgetGiven ? body.annualMaintenanceBudget : "";
+  const dateRaw = dateGiven ? body.budgetYearStarts : "";
+  const emptyBudget = budgetRaw === "" || budgetRaw == null;
+  const emptyDate = String(dateRaw || "").trim() === "";
+  if (emptyBudget && emptyDate) return { budgetCents: null, yearStarts: "" };
+  if (emptyBudget || emptyDate) return { error: "Add both the annual maintenance budget and the date the budget year starts, or leave both blank." };
+  const cents = dollarsToCents(budgetRaw);
+  if (cents == null) return { error: "The annual maintenance budget must be a positive amount." };
+  const date = String(dateRaw).trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "The budget year start is a date as YYYY-MM-DD." };
+  return { budgetCents: cents, yearStarts: date };
 }
 
 function readTiers(body, row) {
@@ -305,6 +331,8 @@ export async function publicBuilding(row, db) {
     committeeEmails: row.committee_emails || "",
     ownerName: row.owner_name || "",
     ownerEmail: row.owner_email || "",
+    annualMaintenanceBudget: row.maintenance_budget_cents == null ? null : dollars(row.maintenance_budget_cents),
+    budgetYearStarts: row.budget_year_starts_on || "",
     sample: false
   };
 }

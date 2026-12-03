@@ -10,19 +10,49 @@ export function platformFeeGstNote(gstOnFee) {
     : "Platform fee GST: not charged. The platform is not registered for GST on the fee yet, so the fee invoice is not a tax invoice.";
 }
 
-export function buildingBudgetCents(building) {
-  if (!building?.tiers_confirmed) return 0;
-  return Number(building.tier3_cents || building.tier2_cents || building.tier1_cents || 0);
+export function monthEndDay(monthValue) {
+  const [year, month] = String(monthValue || "").split("-").map(Number);
+  if (!year || !month) return "";
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 }
 
-export function budgetLines(building, spendCents) {
-  const budget = buildingBudgetCents(building);
-  if (!budget) return ["Building budgets are not confirmed yet, so spend is shown without a budget comparison."];
-  const left = budget - spendCents;
+export function budgetYearStartForMonth(budgetYearStartsOn, monthValue) {
+  const anchor = String(budgetYearStartsOn || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(anchor)) return "";
+  const startMonth = Number(anchor.slice(5, 7));
+  const startDay = anchor.slice(8, 10);
+  const [year, month] = String(monthValue || "").split("-").map(Number);
+  const startYear = month < startMonth ? year - 1 : year;
+  return `${startYear}-${String(startMonth).padStart(2, "0")}-${startDay}`;
+}
+
+export async function sumApprovedSpend(db, buildingId, fromDay, toDay) {
+  if (!fromDay || !toDay) return 0;
+  const row = await db.prepare(`SELECT COALESCE(SUM(approved_cents), 0) AS total FROM jobs
+    WHERE building_id = ? AND closed_at != '' AND substr(closed_at, 1, 10) BETWEEN ? AND ?`).get(buildingId, fromDay, toDay);
+  return Number(row?.total || 0);
+}
+
+export function maintenanceBudgetConfigured(building) {
+  const cents = building?.maintenance_budget_cents;
+  const starts = String(building?.budget_year_starts_on || "").slice(0, 10);
+  return cents != null && cents > 0 && /^\d{4}-\d{2}-\d{2}$/.test(starts);
+}
+
+export async function maintenanceBudgetLines(db, building, reportMonth, monthSpendCents) {
+  if (!maintenanceBudgetConfigured(building)) {
+    return ["No budget entered yet", "Spend this month: " + money(monthSpendCents)];
+  }
+  const budgetCents = Number(building.maintenance_budget_cents);
+  const yearStart = budgetYearStartForMonth(building.budget_year_starts_on, reportMonth);
+  const yearEnd = monthEndDay(reportMonth);
+  const yearSpend = await sumApprovedSpend(db, building.id, yearStart, yearEnd);
+  const left = budgetCents - yearSpend;
   return [
-    "Approved spend this month: " + money(spendCents),
-    "Annual tier budget (upper band): " + money(budget),
-    left >= 0 ? "Remaining against that band: " + money(left) : "Over the upper band by: " + money(-left)
+    "Spend this month: " + money(monthSpendCents),
+    "Spend so far this budget year: " + money(yearSpend),
+    "Annual maintenance budget: " + money(budgetCents),
+    left >= 0 ? "Budget left this year: " + money(left) : "Over budget this year by: " + money(-left)
   ];
 }
 

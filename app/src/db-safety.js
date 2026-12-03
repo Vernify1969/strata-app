@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 30;
+export const SAFETY_SCHEMA_VERSION = 31;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -75,8 +75,26 @@ const MIGRATIONS = [
         DROP TRIGGER IF EXISTS jobs_booking_integrity_update;
         DROP TABLE IF EXISTS database_backups;
       `);
-      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(SAFETY_SCHEMA_VERSION);
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(30);
       await db.exec("PRAGMA user_version = 29");
+    }
+  },
+  {
+    version: 31,
+    name: "building_maintenance_budget",
+    async up(db) {
+      const columns = (await db.prepare("PRAGMA table_info(buildings)").all()).map(row => row.name);
+      if (!columns.includes("maintenance_budget_cents")) {
+        await db.exec("ALTER TABLE buildings ADD COLUMN maintenance_budget_cents INTEGER");
+      }
+      if (!columns.includes("budget_year_starts_on")) {
+        await db.exec("ALTER TABLE buildings ADD COLUMN budget_year_starts_on TEXT NOT NULL DEFAULT ''");
+      }
+    },
+    async down(db) {
+      /* SQLite cannot drop columns safely here; leave columns in place on rollback */
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(31);
+      await db.exec("PRAGMA user_version = 30");
     }
   }
 ];

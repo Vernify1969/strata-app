@@ -2,7 +2,7 @@ import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { moneySettings } from "./payments.js";
 import { APP_NAME } from "./branding.js";
-import { budgetLines, invoiceGstSummary, jobDocumentLinks, money, platformFeeGstNote } from "./report-tax.js";
+import { invoiceGstSummary, jobDocumentLinks, maintenanceBudgetLines, money, platformFeeGstNote } from "./report-tax.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const KINDS = ["weekly", "fortnightly", "monthly", "quarterly"];
@@ -280,7 +280,7 @@ async function committeePack(db, config, user, buildingId, monthValue) {
     "Prepared by " + user.name,
     "Goes to: " + (building.committee_emails || "no committee emails yet"),
     "Jobs completed: " + completed.length,
-    ...budgetLines(building, spend),
+    ...(await maintenanceBudgetLines(db, building, month, spend)),
     platformFeeGstNote(settings.gstOnFee),
     "Contractor tax invoices: " + gstSummary.withGst + (gstSummary.gstCents ? " (GST total " + money(gstSummary.gstCents) + ")" : "")
   ];
