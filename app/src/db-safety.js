@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 39;
+export const SAFETY_SCHEMA_VERSION = 40;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -408,6 +408,60 @@ const MIGRATIONS = [
       await db.exec("DROP TABLE IF EXISTS organisation_contractor_favourites");
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(39);
       await db.exec("PRAGMA user_version = 38");
+    }
+  },
+  {
+    version: 40,
+    name: "support_dashboard_owner_approvals",
+    async up(db) {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS support_enquiries (
+          id TEXT PRIMARY KEY,
+          reference_number TEXT NOT NULL UNIQUE,
+          user_id TEXT NOT NULL,
+          organisation_id TEXT NOT NULL,
+          category TEXT NOT NULL,
+          description TEXT NOT NULL,
+          attachment_key TEXT NOT NULL DEFAULT '',
+          attachment_name TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'open',
+          owner_email_status TEXT NOT NULL DEFAULT 'pending',
+          ack_email_status TEXT NOT NULL DEFAULT 'pending',
+          owner_email_error TEXT NOT NULL DEFAULT '',
+          ack_email_error TEXT NOT NULL DEFAULT '',
+          owner_email_last_at TEXT NOT NULL DEFAULT '',
+          ack_email_last_at TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          resolved_at TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS support_enquiries_status ON support_enquiries(status);
+        CREATE TABLE IF NOT EXISTS property_owner_approvals (
+          id TEXT PRIMARY KEY,
+          organisation_id TEXT NOT NULL,
+          building_id TEXT NOT NULL,
+          job_id TEXT NOT NULL DEFAULT '',
+          quote_id TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL,
+          approved_amount_cents INTEGER,
+          approved_on TEXT NOT NULL DEFAULT '',
+          note TEXT NOT NULL DEFAULT '',
+          evidence_key TEXT NOT NULL DEFAULT '',
+          evidence_name TEXT NOT NULL DEFAULT '',
+          created_by TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS property_owner_approvals_building ON property_owner_approvals(building_id);
+      `);
+      const buildingCols = (await db.prepare("PRAGMA table_info(buildings)").all()).map(row => row.name);
+      if (!buildingCols.includes("owner_standing_limit_cents")) {
+        await db.exec("ALTER TABLE buildings ADD COLUMN owner_standing_limit_cents INTEGER");
+      }
+    },
+    async down(db) {
+      await db.exec("DROP TABLE IF EXISTS property_owner_approvals");
+      await db.exec("DROP TABLE IF EXISTS support_enquiries");
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(40);
+      await db.exec("PRAGMA user_version = 39");
     }
   }
 ];

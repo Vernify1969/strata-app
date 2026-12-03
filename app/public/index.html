@@ -2248,6 +2248,7 @@ const PHOTOS = {
       emergency: emergencyScreen,
       guide: guideScreen,
       help: helpScreen,
+      "owner-approval": ownerApprovalScreen,
       notify: notifyScreen,
       success: successScreen,
       welcome: authScreen,
@@ -2543,7 +2544,16 @@ const PHOTOS = {
     const query = "kind=" + encodeURIComponent(kind);
     const buildings = (state.buildings || []).map(building => {
       if (building.world === "private") {
-        return '<article class="card stack"><h2>' + esc(building.name) + '</h2><label class="field">Owner name<input data-field="ownerName.' + building.id + '" value="' + esc(building.ownerName || "") + '"></label><label class="field">Owner email<input data-field="ownerEmail.' + building.id + '" value="' + esc(building.ownerEmail || "") + '"></label><button class="btn btn-secondary" type="button" data-act="save-owner" data-id="' + building.id + '">Save owner</button><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement" target="_blank">Open the statement</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement.pdf" target="_blank">Download PDF</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement.csv" download>Download CSV</a><button class="btn btn-primary" type="button" data-act="send-statement" data-id="' + building.id + '">Email the statement</button><p class="small">Payment terms stay within the 14 day limit. Spend by budget code is included.</p></article>';
+        const limit = building.ownerStandingLimitCents != null ? (building.ownerStandingLimitCents / 100) : "";
+        const approvals = (state.ownerApprovals && state.ownerApprovals[building.id]) || [];
+        const approvalList = approvals.length ? "<ul class=\"clean\">" + approvals.map(a => "<li>" + esc(a.status) + (a.approvedAmountCents != null ? " · A$" + (a.approvedAmountCents / 100).toFixed(2) : "") + (a.approvedOn ? " · " + esc(a.approvedOn) : "") + "</li>").join("") + "</ul>" : "<p class=\"small\">No owner approval records yet.</p>";
+        return '<article class="card stack"><h2>' + esc(building.name) + '</h2><label class="field">Owner name<input data-field="ownerName.' + building.id + '" value="' + esc(building.ownerName || "") + '"></label><label class="field">Owner email<input data-field="ownerEmail.' + building.id + '" value="' + esc(building.ownerEmail || "") + '"></label><button class="btn btn-secondary" type="button" data-act="save-owner" data-id="' + building.id + '">Save owner</button>' +
+          '<label class="field">Owner standing spending limit (optional, from the agreement)<input type="number" min="0" step="1" data-field="ownerStandingLimit.' + building.id + '" value="' + esc(String(limit)) + '" placeholder="Leave blank if not set"></label>' +
+          '<button class="btn btn-secondary" type="button" data-act="save-standing-limit" data-id="' + building.id + '">Save standing limit</button>' +
+          '<p class="small">A blank limit is not unlimited authority. Record owner approval before you approve a quote.</p>' +
+          "<h3>Owner approval records</h3>" + approvalList +
+          '<button class="btn btn-secondary" type="button" data-act="open-owner-approval" data-id="' + building.id + '">Record owner approval</button>' +
+          '<a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement" target="_blank">Open the statement</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement.pdf" target="_blank">Download PDF</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/owner-statement.csv" download>Download CSV</a><button class="btn btn-primary" type="button" data-act="send-statement" data-id="' + building.id + '">Email the statement</button><p class="small">Payment terms stay within the 14 day limit. Spend by budget code is included.</p></article>';
       }
       return '<article class="card stack"><h2>' + esc(building.name) + '</h2><label class="field">Committee emails<input data-field="committee.' + building.id + '" value="' + esc(building.committeeEmails || "") + '" placeholder="one@example.com, two@example.com"></label><button class="btn btn-secondary" type="button" data-act="save-committee" data-id="' + building.id + '">Save committee</button><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/committee-report" target="_blank">Open the Monthly Maintenance Report</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/committee-report.pdf" target="_blank">Download PDF</a><a class="btn btn-secondary" href="/api/buildings/' + building.id + '/committee-report.csv" download>Download CSV</a><button class="btn btn-primary" type="button" data-act="submit-committee" data-id="' + building.id + '">Submit last month</button><p class="small">You can submit it once the month has ended. The sent copy stays as it was. Spend by budget code is included.</p></article>';
     }).join("");
@@ -2720,10 +2730,28 @@ const PHOTOS = {
   function officeScreen() {
     const data = state.officeData || {};
     const section = state.officeSection || "overview";
-    const names = [["overview", "overview"], ["users", "users"], ["buildings", "buildings"], ["jobs", "jobs"], ["payments", "payments"], ["overdue", "Overdue payments"], ["documents", "documents"], ["places", "places"], ["ai", "AI Assistant"], ["settings", "settings"], ["audit", "audit"]];
+    const names = [["dashboard", "Dashboard"], ["overview", "overview"], ["support", "Support"], ["users", "users"], ["buildings", "buildings"], ["jobs", "jobs"], ["payments", "payments"], ["overdue", "Overdue payments"], ["documents", "documents"], ["places", "places"], ["ai", "AI Assistant"], ["settings", "settings"], ["audit", "audit"]];
     const nav = names.map(name => '<button class="chip" type="button" data-act="office-section" data-section="' + name[0] + '" aria-pressed="' + (section === name[0] ? "true" : "false") + '">' + name[1] + "</button>").join("");
     let body = "<p>Choose a section.</p>";
-    if (section === "overview" && data.managers != null) {
+    if (section === "dashboard" && data.transactionValueCents != null) {
+      const dollars = (c) => "A$" + (Number(c || 0) / 100).toFixed(2);
+      const r = data.range || {};
+      body = '<div class="card stack"><p class="small">' + esc(r.start || "") + " to " + esc(r.end || "") + '</p>' +
+        "<p>Organisations: " + data.organisationsRegistered + " registered, " + data.organisationsActive + " active in range</p>" +
+        "<p>Buildings: " + data.buildingsCommon + " common · Properties " + data.buildingsPrivate + " private</p>" +
+        "<p>Verified contractors: " + data.verifiedContractors + "</p>" +
+        "<p>Jobs: " + data.openJobs + " open · " + data.activeJobs + " active · " + data.completedJobs + " completed in range</p>" +
+        "<p><strong>Transaction value (job payments):</strong> " + dollars(data.transactionValueCents) + "</p>" +
+        "<p><strong>Platform fee revenue (received):</strong> " + dollars(data.platformFeeRevenueCents) + "</p>" +
+        "<p>Outstanding contractor payments: " + dollars(data.outstandingContractorCents) + "</p>" +
+        "<p>Failed payments in range: " + data.failedPayments + " · Refunds " + dollars(data.refundsCents) + " · Open disputes " + data.openDisputes + "</p>" +
+        "<p>Verification queue: " + data.documentsPendingReview + " · Expiring documents " + data.documentsExpiring + "</p>" +
+        "<p>Open support enquiries: " + data.supportOpen + " · Email failures in range " + data.notificationFailures + "</p>" +
+        '<a class="btn btn-secondary" href="/api/owner/dashboard.csv?from=' + encodeURIComponent(r.start || "") + "&to=" + encodeURIComponent(r.end || "") + '">Download CSV</a></div>';
+    } else if (section === "support" && data.enquiries) {
+      body = (data.enquiries.length ? data.enquiries.map(row => '<article class="card stack"><h3>' + esc(row.reference) + " · " + esc(row.category) + "</h3><p>" + esc(row.userName) + " · " + esc(row.userRole) + "</p><p>" + esc(row.description) + '</p><p class="small">' + esc(row.createdAt) + (row.attachmentName ? " · " + esc(row.attachmentName) : "") + "</p>" +
+        (row.status === "open" ? '<button class="btn btn-secondary" type="button" data-act="office-resolve-support" data-id="' + esc(row.id) + '">Mark resolved</button>' : "<p>Resolved</p>") + "</article>").join("") : "<p>No enquiries.</p>");
+    } else if (section === "overview" && data.managers != null) {
       body = "<div class=\"card stack\"><p>Managers " + data.managers + " · Contractors " + data.contractors + " · Buildings " + data.buildings + "</p><p>Open jobs " + data.openJobs + " · Open reports " + data.openReports + "</p><p>Held " + data.moneyHeldCents + " cents · Released " + data.moneyReleasedCents + " cents · Fees " + data.feesEarnedCents + " cents</p><p>Documents expiring " + data.documentsExpiring + " · Waiting for review " + (data.documentsPendingReview || 0) + "</p><p>" + esc(data.refunds || "") + "</p></div>";
     } else if (section === "users" && data.users) {
       body = data.users.map(user => '<article class="card stack"><h2>' + esc(user.name) + "</h2><p>" + esc(user.email) + " · " + esc(user.role) + (user.suspended ? " · Suspended" : "") + "</p>" +
@@ -3662,8 +3690,11 @@ const PHOTOS = {
       "<p>Included:</p><ul class=\"clean\">" + q.scope.map(s => "<li>" + esc(s) + "</li>").join("") + "</ul>" +
       '<p class="summary-card">You pay the approved quote. No hidden fees. Your money is held until the job is done.</p>' +
       '<label class="check"><input type="checkbox" data-field="approve.consent"' + (state.approveConsent ? " checked" : "") + '> <span>I agree to pay this through Stripe. Stripe holds the money. ' + appName() + ' does not.</span></label>' +
+      (state.remote && state.account && state.account.role === "property_manager"
+        ? '<label class="check"><input type="checkbox" data-field="approve.ownerAuthority"' + (state.confirmOwnerAuthority ? " checked" : "") + "> <span>The property owner’s recorded approval (or standing limit) is enough authority for " + moneyShort(q.price) + ".</span></label>"
+        : "") +
       (over ? '<p role="alert">Needs committee approval before you can continue.</p>' : "") +
-      '<button class="btn btn-primary" type="button" data-act="approve-continue" data-id="' + q.id + '"' + ((!state.approveConsent || over) ? " disabled" : "") + ">Approve and continue to payment</button></div>";
+      '<button class="btn btn-primary" type="button" data-act="approve-continue" data-id="' + q.id + '"' + ((!state.approveConsent || over || (state.remote && state.account && state.account.role === "property_manager" && !state.confirmOwnerAuthority)) ? " disabled" : "") + ">Approve and continue to payment</button></div>";
   }
   function payScreen() {
     const job = jobById(state.ctx.id);
@@ -3954,20 +3985,47 @@ const PHOTOS = {
   function helpLinks() {
     return '<h2>Help and settings</h2><div class="card stack"><button class="btn btn-secondary" type="button" data-act="open-notify">Notification settings</button><button class="btn btn-secondary" type="button" data-act="open-help">Help and support</button></div>';
   }
+  function ownerApprovalScreen() {
+    const d = state.ownerApprovalDraft || { buildingId: "", status: "received", approvedAmount: "", approvedOn: "", note: "", jobId: "" };
+    const jobOpts = '<option value="">(optional) Link to a job</option>' + ownJobs().filter(j => j.buildingId === d.buildingId).map(j =>
+      '<option value="' + esc(j.id) + '"' + (j.id === d.jobId ? " selected" : "") + ">" + esc(j.title) + "</option>").join("");
+  const statuses = ["requested", "received", "declined"].map(s =>
+      '<option value="' + s + '"' + (d.status === s ? " selected" : "") + ">" + s + "</option>").join("");
+    return '<div class="stack"><h1>Record owner approval</h1><p class="small">Manual approvals received outside the app can be recorded here with evidence.</p>' +
+      '<form class="card stack" data-form="owner-approval">' +
+      '<label class="field">Status<select data-field="ownerApproval.status">' + statuses + "</select></label>" +
+      '<label class="field">Approved amount (A$)<input type="number" min="0" step="0.01" data-field="ownerApproval.approvedAmount" value="' + esc(String(d.approvedAmount || "")) + '"></label>' +
+      '<label class="field">Approval date<input type="date" data-field="ownerApproval.approvedOn" value="' + esc(d.approvedOn || "") + '"></label>' +
+      '<label class="field">Job<select data-field="ownerApproval.jobId">' + jobOpts + "</select></label>" +
+      areaField("Note (optional)", "ownerApproval.note", d.note || "", 500) +
+      '<label class="field">Evidence file (required when status is received)<input type="file" data-owner-approval-file accept="image/*,.pdf"></label>' +
+      '<button class="btn btn-primary" type="button" data-act="save-owner-approval">Save record</button></form></div>';
+  }
   function helpScreen() {
-    const questions = [
-      ["How do I send a request?", "On Home, tap a service, say where the problem is, add photos, choose when, then send. Contractors in the area can see it straight away."],
-      ["What does it cost?", "Managers pay nothing. Contractors pay a 15% fee on each job, taken from their payment. Stripe holds the money. " + appName() + " never holds it."],
-      ["What if the work is not right?", "You have 72 hours to accept the work or challenge it with photos. If the 72 hours end on a weekend or public holiday, the review stays open until 5 pm on the next working day. " + appName() + " keeps the evidence but does not decide who is right."],
-      ["Can I change a request?", "Yes, until the first quote arrives. After that, cancel it and send a new one, or ask the contractors a question in the messages."],
-      ["What if no one quotes?", "The request shows the date quotes are wanted by. You can extend it by two days."],
-      ["How do I stop being notified?", "Open Profile, then Notification settings. Urgent and emergency alerts always stay on, and always come by email."],
-      ["How do I get or delete my data?", "Open Profile, then My data and privacy. You can download what the app holds about you, or send a privacy request to get a copy, correct it or delete it. Some records must be kept, such as tax records and the other person’s side of a job."]
+    const help = state.help || {};
+    const questions = help.questions || [];
+    const draft = state.supportDraft || { category: "general", description: "" };
+    const cats = [
+      ["technical", "Technical"],
+      ["account", "Account"],
+      ["verification", "Verification"],
+      ["payment", "Payment (not disputes)"],
+      ["general", "General"],
+      ["feature_idea", "Feature idea"]
     ];
-    const email = (state.help && state.help.supportEmail) || "support@your-domain.example";
-    return '<div class="stack"><h1>Help and support</h1><div class="notice notice-bad"><strong>In an emergency call 000.</strong><p>' + appName() + ' is not an emergency service.</p></div>' +
-      '<div class="card stack"><h2>Contact us</h2><p>Email <strong>' + esc(email) + '</strong>. This address is a placeholder until the real support address exists. Please say which building or job you mean and what you were doing.</p></div><h2>Common questions</h2>' +
-      questions.map(item => '<details class="card"><summary>' + esc(item[0]) + '</summary><p>' + esc(item[1]) + "</p></details>").join("") + "</div>";
+    const catOpts = cats.map(c => '<option value="' + c[0] + '"' + (draft.category === c[0] ? " selected" : "") + ">" + esc(c[1]) + "</option>").join("");
+    const form = state.remote && state.account && state.account.role !== "platform_owner"
+      ? '<form class="card stack" data-form="support"><h2>Contact us</h2><p class="small">We save your message first and send a reference number. Do not send passwords or card details. Payment disputes use the existing dispute process.</p>' +
+        '<label class="field">Category<select data-field="support.category">' + catOpts + "</select></label>" +
+        areaField("What happened?", "support.description", draft.description, 2000) +
+        '<label class="field">Optional attachment (under 2 MB)<input type="file" data-support-attachment accept="image/*,.pdf,.doc,.docx"></label>' +
+        '<button class="btn btn-primary" type="submit" data-act="submit-support">Send message</button></form>'
+      : '<div class="card stack"><p class="small">Sign in as a manager or contractor to use the contact form.</p></div>';
+    const lastRef = state.supportLastReference ? '<div class="notice notice-ok"><strong>Saved as ' + esc(state.supportLastReference) + "</strong><p>We emailed you a confirmation if email is connected.</p></div>" : "";
+    return '<div class="stack"><h1>Help and support</h1>' + lastRef +
+      '<div class="notice notice-bad"><strong>In an emergency call 000.</strong><p>' + appName() + " is not an emergency service.</p><p>" + esc(help.emergency || "") + "</p></div>" +
+      form + "<h2>Common questions</h2>" +
+      questions.map(item => '<details class="card"><summary>' + esc(item.question) + "</summary><p>" + esc(item.answer) + "</p></details>").join("") + "</div>";
   }
   function notifyScreen() {
     const prefs = state.notify || { channels: { email: true, push: true }, events: {} };
@@ -4501,6 +4559,29 @@ const PHOTOS = {
       return true;
     }
     if (field === "approve.consent") { state.approveConsent = !!value; return true; }
+    if (field === "approve.ownerAuthority") { state.confirmOwnerAuthority = !!value; return true; }
+    if (field === "support.category") {
+      state.supportDraft = state.supportDraft || { category: "general", description: "" };
+      state.supportDraft.category = value;
+      return true;
+    }
+    if (field === "support.description") {
+      state.supportDraft = state.supportDraft || { category: "general", description: "" };
+      state.supportDraft.description = value;
+      return true;
+    }
+    if (field.indexOf("ownerStandingLimit.") === 0) {
+      const id = field.split(".")[1];
+      const building = state.buildings.find(b => b.id === id);
+      if (building) building.ownerStandingLimitDraft = value;
+      return true;
+    }
+    if (field.indexOf("ownerApproval.") === 0) {
+      state.ownerApprovalDraft = state.ownerApprovalDraft || {};
+      const key = field.split(".")[1];
+      if (key === "approvedAmount" || key === "jobId" || key === "status" || key === "approvedOn" || key === "note") state.ownerApprovalDraft[key] = value;
+      return true;
+    }
     if (field.indexOf("challenge.") === 0) {
       if (field === "challenge.note") state.challengeNote = value;
       else {
@@ -4773,7 +4854,7 @@ const PHOTOS = {
     if (act === "eta-arrive") { state.offer.eta = t.dataset.v; render({ keepScroll: true }); return; }
     if (act === "deposit-type") { if (state.offer) state.offer.depositType = t.dataset.v; render({ keepScroll: true }); return; }
     if (act === "send-offer") return sendOffer(t.dataset.id);
-    if (act === "approve") { state.approveConsent = false; push("approve", { quoteId: t.dataset.id }, "Approve quote"); return; }
+    if (act === "approve") { state.approveConsent = false; state.confirmOwnerAuthority = false; push("approve", { quoteId: t.dataset.id }, "Approve quote"); return; }
     if (act === "committee") {
       const q = quoteById(t.dataset.id); if (!q) return;
       q.committeeApproved = true;

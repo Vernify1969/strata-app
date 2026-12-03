@@ -20,6 +20,7 @@ import {
   favouritesForOrganisation,
   notifyFavouriteContractors
 } from "./contractor-relationships.js";
+import { ownerAuthorityForQuote } from "./property-approvals.js";
 
 // TODO(owner): the Strata administrator role is not defined, so it is not a role in this app.
 
@@ -336,6 +337,17 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
         ? "Set all three budgets and the quotes needed for this building before you approve a quote."
         : (decision.missing[0] ? "Needs " + decision.missing[0] + "." : "More quotes are needed, or type the reason for using fewer.");
       return sendError(res, 400, why);
+    }
+    if (req.user.role === "property_manager") {
+      if (!req.body?.confirmOwnerAuthority) {
+        return sendError(res, 400, "Confirm the property owner’s recorded approval is enough authority before you commit money.");
+      }
+      const authority = await ownerAuthorityForQuote(db, building, job.id, quote.price_cents);
+      if (!authority.ok) {
+        return sendError(res, 400, authority.needRecord
+          ? "Record the owner’s approval in Maintenance reports, or set their standing limit from the management agreement."
+          : "The approved amount or standing limit is not enough for this quote.");
+      }
     }
     const prepay = quote.deposit_type !== "none";
     const settings = await moneySettings(db, config);

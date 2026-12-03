@@ -118,8 +118,7 @@ test("job messages, help and notification settings stay with the person", async 
     const page = await (await fetch(server.base + "/")).text();
     const worker = await (await fetch(server.base + "/sw.js")).text();
     assert.match(page, /In an emergency call 000/);
-    assert.match(page, /support@your-domain\.example/);
-    assert.match(page, /placeholder until the real support address exists/);
+    assert.match(page, /data-act="open-help"/);
     assert.match(page, /Help and support/);
     assert.match(page, /Notification settings/);
     assert.match(page, /A new quote arrives/);
@@ -127,10 +126,6 @@ test("job messages, help and notification settings stay with the person", async 
     assert.match(page, /always by email/);
     assert.match(page, /Add notice/);
     assert.match(page, /Notices and updates on this job/);
-    for (const question of ["How do I send a request?", "What does it cost?", "What if the work is not right?", "Can I change a request?", "What if no one quotes?", "How do I stop being notified?", "How do I get or delete my data?"]) {
-      assert.match(page, new RegExp(question.replace(/[?]/g, "\\?")));
-    }
-    assert.match(page, /<details/);
     assert.match(worker, /showNotification/);
     assert.match(page, /server\.arcgisonline\.com/);
     assert.doesNotMatch(page, /tile\.openstreetmap\.org/);

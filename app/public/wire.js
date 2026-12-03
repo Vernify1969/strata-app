@@ -106,6 +106,7 @@
       committeeEmails: item.committeeEmails || "",
       ownerName: item.ownerName || "",
       ownerEmail: item.ownerEmail || "",
+      ownerStandingLimitCents: item.ownerStandingLimitCents == null ? null : item.ownerStandingLimitCents,
       annualMaintenanceBudget: item.annualMaintenanceBudget == null ? null : item.annualMaintenanceBudget,
       budgetYearStarts: item.budgetYearStarts || "",
       sample: false
@@ -569,6 +570,11 @@
       if (act === "toggle-favourite" && state.remote) { this.toggleFavourite(t.dataset.id); return true; }
       if (act === "save-favourite-note" && state.remote) { this.saveFavouriteNote(t.dataset.id); return true; }
       if (act === "send-invite" && state.remote) { this.sendInvite(); return true; }
+      if (act === "submit-support" && state.remote) { this.submitSupport(); return true; }
+      if (act === "office-resolve-support" && state.remote) { this.officeResolveSupport(t.dataset.id); return true; }
+      if (act === "save-standing-limit" && state.remote) { this.saveStandingLimit(t.dataset.id); return true; }
+      if (act === "open-owner-approval" && state.remote) { this.openOwnerApproval(t.dataset.id); return true; }
+      if (act === "save-owner-approval" && state.remote) { this.saveOwnerApproval(); return true; }
       return false;
     },
     scheduleProfile() {
@@ -733,12 +739,14 @@
       const api = hooks();
       api.state.screen = "office";
       api.state.title = "Back office";
-      await this.officeSection("overview");
+      await this.officeSection("dashboard");
     },
     async officeSection(section) {
       const api = hooks();
       const path = {
+        dashboard: "/api/owner/dashboard",
         overview: "/api/owner/overview",
+        support: "/api/owner/support-enquiries",
         users: "/api/owner/users",
         buildings: "/api/owner/buildings",
         jobs: "/api/owner/jobs",
@@ -1299,8 +1307,94 @@
       const api = hooks();
       const res = await call("GET", "/api/help");
       if (res.ok) api.state.help = res.json;
+      if (!api.state.supportDraft) api.state.supportDraft = { category: "general", description: "" };
       api.state.screen = "help";
       api.state.title = "Help and support";
+      api.render();
+    },
+    async submitSupport() {
+      const api = hooks();
+      const draft = api.state.supportDraft || {};
+      const input = document.querySelector("[data-support-attachment]");
+      let body = { category: draft.category || "general", description: draft.description || "" };
+      const file = input && input.files && input.files[0];
+      if (file) {
+        if (file.size > 2 * 1024 * 1024) { api.toast("Keep the attachment under 2 MB."); return; }
+        const data = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("read"));
+          reader.readAsDataURL(file);
+        });
+        body.attachment = data;
+        body.attachmentName = file.name;
+      }
+      const res = await call("POST", "/api/support-enquiries", body);
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The message was not saved."); return; }
+      api.state.supportLastReference = res.json.reference;
+      api.state.supportDraft = { category: "general", description: "" };
+      api.toast(res.json.message || "Message saved.");
+      api.render();
+    },
+    async officeResolveSupport(id) {
+      const api = hooks();
+      const res = await call("POST", "/api/owner/support-enquiries/" + id + "/resolve", {});
+      if (!res.ok) { api.toast((res.json && res.json.error) || "Not updated."); return; }
+      await this.officeSection("support");
+    },
+    async loadOwnerApprovals(buildingId) {
+      const api = hooks();
+      const res = await call("GET", "/api/buildings/" + buildingId + "/owner-approvals");
+      if (!res.ok) return;
+      api.state.ownerApprovals = api.state.ownerApprovals || {};
+      api.state.ownerApprovals[buildingId] = res.json.approvals || [];
+    },
+    async saveStandingLimit(id) {
+      const api = hooks();
+      const building = api.state.buildings.find(b => b.id === id);
+      const raw = building && (building.ownerStandingLimitDraft != null ? building.ownerStandingLimitDraft : (building.ownerStandingLimitCents != null ? building.ownerStandingLimitCents / 100 : ""));
+      const body = raw === "" || raw == null ? { ownerStandingLimit: null } : { ownerStandingLimit: Number(raw) };
+      const res = await call("PATCH", "/api/buildings/" + id + "/owner-standing-limit", body);
+      if (!res.ok) { api.toast((res.json && res.json.error) || "Limit not saved."); return; }
+      if (building) building.ownerStandingLimitCents = res.json.ownerStandingLimitCents;
+      api.toast("Standing limit saved.");
+      api.render({ keepScroll: true });
+    },
+    async openOwnerApproval(buildingId) {
+      const api = hooks();
+      api.state.ownerApprovalDraft = { buildingId: buildingId, status: "received", approvedAmount: "", approvedOn: "", note: "", jobId: "" };
+      api.state.screen = "owner-approval";
+      api.state.title = "Record owner approval";
+      api.render();
+    },
+    async saveOwnerApproval() {
+      const api = hooks();
+      const d = api.state.ownerApprovalDraft || {};
+      const input = document.querySelector("[data-owner-approval-file]");
+      let body = {
+        status: d.status || "received",
+        approvedAmount: d.approvedAmount,
+        approvedOn: d.approvedOn,
+        note: d.note || "",
+        jobId: d.jobId || ""
+      };
+      const file = input && input.files && input.files[0];
+      if (file) {
+        const data = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("read"));
+          reader.readAsDataURL(file);
+        });
+        body.evidenceData = data;
+        body.evidenceName = file.name;
+      }
+      const res = await call("POST", "/api/buildings/" + d.buildingId + "/owner-approvals", body);
+      if (!res.ok) { api.toast((res.json && res.json.error) || "Approval not saved."); return; }
+      await this.loadOwnerApprovals(d.buildingId);
+      api.state.screen = "reports";
+      api.state.title = "Reports";
+      api.toast("Owner approval recorded.");
       api.render();
     },
     async openNotify() {
@@ -1459,7 +1553,9 @@
       const api = hooks();
       const quote = api.state.quotes.find(item => item.id === quoteId);
       if (!quote) return;
-      const res = await call("POST", "/api/jobs/" + quote.jobId + "/approve", { quoteId: quoteId });
+      const body = { quoteId: quoteId };
+      if (api.state.account && api.state.account.role === "property_manager") body.confirmOwnerAuthority = !!api.state.confirmOwnerAuthority;
+      const res = await call("POST", "/api/jobs/" + quote.jobId + "/approve", body);
       if (!res.ok) { api.toast((res.json && res.json.error) || "The quote was not approved."); return; }
       await loadJobs();
       api.toast(res.json.stage === "approved" ? "Approved. The payment before the start is not paid yet." : "Approved. Nothing is paid before the work. Stripe has not been asked for money.");
@@ -1527,8 +1623,15 @@
       api.toast("Your data file has been downloaded.");
     },
     async loadReports() {
+      const api = hooks();
       await loadReportState();
-      hooks().render();
+      if (api.state.account && api.state.account.role === "property_manager") {
+        api.state.ownerApprovals = api.state.ownerApprovals || {};
+        for (const building of (api.state.buildings || []).filter(b => b.world === "private")) {
+          await this.loadOwnerApprovals(building.id);
+        }
+      }
+      api.render();
     },
     async saveReportSchedule(schedule) {
       const api = hooks();

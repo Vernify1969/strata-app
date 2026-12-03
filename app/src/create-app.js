@@ -43,6 +43,9 @@ import { sanitizeTradeLicenceRules, tradeLicenceSettingsList } from "./trade-lic
 import { DEMO_OWNER, ownerSetupProblem, seedDemo } from "./demo-seed.js";
 import { catchUpMaintenance, runDueTimers } from "./maintenance.js";
 import { registerAdminRoutes } from "./admin.js";
+import { registerSupportRoutes } from "./support.js";
+import { registerOwnerDashboardRoutes } from "./owner-dashboard.js";
+import { registerPropertyApprovalRoutes } from "./property-approvals.js";
 import { mapTiles } from "./config.js";
 import {
   appBranding,
@@ -599,6 +602,9 @@ export async function createApp(config) {
   registerAssetRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMaintenancePlanRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerContractorRelationshipRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerSupportRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerOwnerDashboardRoutes(app, { db, config, sendError, requireUser });
+  registerPropertyApprovalRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMapPinRoutes(app, { db, requireUser });
   registerReportPackRoutes(app, { db, config, mail, sendError, requireUser, requireJson });

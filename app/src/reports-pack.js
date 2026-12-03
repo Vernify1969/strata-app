@@ -1,5 +1,6 @@
 import { audit } from "./db.js";
 import { buildPdf } from "./pdf-export.js";
+import { approvalLinesForJobReport } from "./property-approvals.js";
 import { newId } from "./ids.js";
 import { moneySettings } from "./payments.js";
 import { APP_NAME } from "./branding.js";
@@ -361,6 +362,11 @@ async function statementPack(db, config, user, buildingId, monthValue) {
   const spendPack = await budgetSpendForBuilding(db, building, range, jobs);
   lines.push(...budgetSpendLines(building.name, month, spendPack));
   lines.push("Payment terms are limited to " + limit + " days after the final invoice so the contractor is paid on time.");
+  if (building.owner_standing_limit_cents != null) {
+    lines.push("Owner standing spending limit from the management agreement: $" + (building.owner_standing_limit_cents / 100).toFixed(2));
+  } else {
+    lines.push("Owner standing spending limit: not set in the app (no limit is not unlimited authority).");
+  }
   lines.push("This statement is for information. Payments are made in the app.");
   const csvRows = [["Job", "Budget code", "Agreed price"]];
   for (const job of completed) {
@@ -393,6 +399,9 @@ async function jobReportPack(db, config, user, jobId) {
     "Work order: " + links.workOrder,
     "Invoice document: " + links.invoice,
     "Managers and contractors open the same quote, work order and invoice from the job.",
+    "",
+    "Owner approval records",
+    ...(await approvalLinesForJobReport(db, job.building_id, job.id)),
     "",
     ...(await fixRequestReportLines(db, job, config.publicBaseUrl || "")),
     "This report was generated from the job record. Download or email it from Maintenance reports."

@@ -127,10 +127,14 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     assert.equal((await pat("GET", "/api/buildings/" + shopId + "/committee-report")).status, 400);
     assert.equal((await pat("PATCH", "/api/buildings/" + shopId, { ownerName: "Ada Owner", ownerEmail: "ada@owner.example" })).status, 200);
     const rentalJob = await pat("POST", "/api/jobs", { buildingId: shopId, title: "Shop tap", area: "Kitchen", tradeId: "plumbing" });
+    await pat("PATCH", "/api/buildings/" + shopId + "/owner-standing-limit", { ownerStandingLimit: 500 });
     const rentalQuote = await plumber("POST", "/api/jobs/" + rentalJob.json.job.id + "/quotes", {
       price: 90, scope: ["Replace the washer"], date: "2026-10-20", time: "11:00", depositType: "none"
     });
-    assert.equal((await pat("POST", "/api/jobs/" + rentalJob.json.job.id + "/approve", { quoteId: rentalQuote.json.quoteId })).status, 200);
+    assert.equal((await pat("POST", "/api/jobs/" + rentalJob.json.job.id + "/approve", {
+      quoteId: rentalQuote.json.quoteId,
+      confirmOwnerAuthority: true
+    })).status, 200);
     db.prepare("UPDATE jobs SET stage = 'released', approved_cents = 9000, closed_at = ? WHERE id = ?").run(month + "-20T00:00:00.000Z", rentalJob.json.job.id);
     db.prepare(`INSERT INTO job_invoices (id, job_id, number, amount_cents, gst, status, return_reason, stored_name, original_name, content_type, created_at)
       VALUES ('inv-shop', ?, 'INV-SHOP', 9000, 0, 'received', '', '', 'shop.pdf', 'application/pdf', ?)`).run(rentalJob.json.job.id, month + "-21T00:00:00.000Z");

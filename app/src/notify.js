@@ -201,10 +201,6 @@ export async function deliverNotice(db, mail, config, { userId, email, event, ur
 }
 
 export function registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson }) {
-  app.get("/api/help", (_req, res) => {
-    res.json(helpContent(config));
-  });
-
   app.get("/api/push/vapid", (_req, res) => {
     const keys = pushKeys(config);
     res.json({ configured: keys.configured, publicKey: keys.configured ? keys.publicKey : "" });

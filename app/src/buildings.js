@@ -331,6 +331,7 @@ export async function publicBuilding(row, db) {
     committeeEmails: row.committee_emails || "",
     ownerName: row.owner_name || "",
     ownerEmail: row.owner_email || "",
+    ownerStandingLimitCents: row.owner_standing_limit_cents == null ? null : row.owner_standing_limit_cents,
     annualMaintenanceBudget: row.maintenance_budget_cents == null ? null : dollars(row.maintenance_budget_cents),
     budgetYearStarts: row.budget_year_starts_on || "",
     sample: false

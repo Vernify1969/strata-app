@@ -8,6 +8,7 @@ import path from "node:path";
 import { APP_NAME } from "./branding.js";
 import { backupDatabase } from "./db-safety.js";
 import { processMaintenancePlans } from "./maintenance-plans.js";
+import { retryFailedSupportEmails } from "./support.js";
 
 function todayIn(timeZone, now) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -119,7 +120,8 @@ export async function runDueTimers(db, mail, config, now = new Date()) {
   const captures = await captureExpiringHolds(db, config, now);
   const overdue = await chaseOverdueRequests(db, mail, config, now);
   const invoices = await chaseMissingInvoices(db, mail, now);
-  return { maintenancePlans, alerts, ownerDocReminders, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, queuedPushes };
+  const supportEmails = await retryFailedSupportEmails(db, mail, config);
+  return { maintenancePlans, alerts, ownerDocReminders, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, queuedPushes, supportEmails };
 }
 
 export async function runMaintenance(db, mail, config, now = new Date()) {

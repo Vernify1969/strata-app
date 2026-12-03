@@ -23,6 +23,10 @@ test("other roles are refused on every owner endpoint", async () => {
     await signIn(manager, server, ownerBody);
     const paths = [
       ["GET", "/api/owner/overview"],
+      ["GET", "/api/owner/dashboard"],
+      ["GET", "/api/owner/dashboard.csv"],
+      ["GET", "/api/owner/support-enquiries"],
+      ["POST", "/api/owner/support-enquiries/x/resolve"],
       ["GET", "/api/owner/users"],
       ["GET", "/api/owner/users/x"],
       ["GET", "/api/owner/organisations"],

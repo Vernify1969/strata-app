@@ -140,6 +140,7 @@ test("work order, quote, fee and job report export as PDF", async () => {
     });
     const building = created.json.building;
     await alex("PATCH", "/api/buildings/" + building.id, { tier1: 999, tier2: 4999, tier3: 30000, q1: 1, q2: 2, q3: 3 });
+    await alex("PATCH", "/api/buildings/" + building.id + "/owner-standing-limit", { ownerStandingLimit: 500 });
     await signIn(plumber, server, {
       kind: "contractor", name: "Sam Okonkwo", businessName: "Sam Plumbing", email: "sam@plumbing.example",
       mobile: "0400222333", password: "Pipes123", confirm: "Pipes123", agree: true
@@ -149,7 +150,11 @@ test("work order, quote, fee and job report export as PDF", async () => {
     const quote = await plumber("POST", "/api/jobs/" + posted.json.job.id + "/quotes", {
       price: 180, scope: ["Replace the washer"], date: "2026-12-02", time: "09:00", depositType: "none"
     });
-    await alex("POST", "/api/jobs/" + posted.json.job.id + "/approve", { quoteId: quote.json.quoteId });
+    const approved = await alex("POST", "/api/jobs/" + posted.json.job.id + "/approve", {
+      quoteId: quote.json.quoteId,
+      confirmOwnerAuthority: true
+    });
+    assert.equal(approved.status, 200);
     const id = posted.json.job.id;
 
     const orderPdf = await alex("GET", "/api/jobs/" + id + "/documents/work-order.pdf");

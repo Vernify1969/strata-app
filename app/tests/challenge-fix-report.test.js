@@ -33,10 +33,14 @@ test("the property job report lists fix requests, 72-hour review, and manager ch
       mobile: "0400222333", password: "Pipes123", confirm: "Pipes123", agree: true
     });
     await plumber("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3181" });
+    await pat("PATCH", "/api/buildings/" + shopId + "/owner-standing-limit", { ownerStandingLimit: 500 });
     const quote = await plumber("POST", "/api/jobs/" + id + "/quotes", {
       price: 90, scope: ["Replace washer"], date: "2026-12-20", time: "11:00", depositType: "none"
     });
-    assert.equal((await pat("POST", "/api/jobs/" + id + "/approve", { quoteId: quote.json.quoteId })).status, 200);
+    assert.equal((await pat("POST", "/api/jobs/" + id + "/approve", {
+      quoteId: quote.json.quoteId,
+      confirmOwnerAuthority: true
+    })).status, 200);
 
     const db = server.app.locals.db;
     const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(shopId);
