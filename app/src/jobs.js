@@ -13,7 +13,8 @@ import { withTransaction } from "./db-safety.js";
 import { clampJobInsuranceMillions, jobInsuranceRequirementMillions } from "./job-insurance.js";
 import { minCoverMillions } from "./documents.js";
 import { locationLabel } from "./building-locations.js";
-import { assetForClient, resolveAssetForJob } from "./assets.js";
+import { assetForClient, equipmentPhotosForJob, resolveAssetForJob } from "./assets.js";
+import { readObject } from "./storage.js";
 
 // TODO(owner): the Strata administrator role is not defined, so it is not a role in this app.
 
@@ -37,6 +38,27 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
 
   app.get("/api/jobs", requireUser, async (req, res) => {
     res.json(await workspace(db, req.user, config, String(req.query.q || "")));
+  });
+
+  app.get("/api/jobs/:id/equipment-photos", requireUser, async (req, res) => {
+    const job = await visibleJob(db, req.user, req.params.id);
+    if (!job) return sendError(res, 404, "That job is not on your account.");
+    res.json({ photos: await equipmentPhotosForJob(db, req.user, config, job) });
+  });
+
+  app.get("/api/jobs/:id/equipment-photos/:photoId", requireUser, async (req, res) => {
+    const job = await visibleJob(db, req.user, req.params.id);
+    if (!job) return sendError(res, 404, "That job is not on your account.");
+    if (!job.asset_id) return sendError(res, 404, "This job has no equipment.");
+    if (req.user.role === "contractor" && job.contractor_user_id !== req.user.id) {
+      return sendError(res, 403, "Only the booked contractor can open equipment photos on this job.");
+    }
+    const photo = await db.prepare("SELECT * FROM building_asset_photos WHERE id = ? AND asset_id = ?").get(req.params.photoId, job.asset_id);
+    if (!photo) return sendError(res, 404, "That photo is not on this job.");
+    const bytes = await readObject(config, "photo", photo.stored_name);
+    if (!bytes) return sendError(res, 404, "That photo file is not stored.");
+    res.setHeader("Content-Type", photo.content_type || "image/jpeg");
+    res.send(bytes);
   });
 
   app.get("/api/jobs/:id", requireUser, async (req, res) => {
@@ -666,6 +688,7 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map(), co
     locationName: showAddress ? await locationLabel(db, job.location_id) : "",
     assetId: job.asset_id || "",
     asset: await assetForClient(db, user, config, job),
+    equipmentPhotos: await equipmentPhotosForJob(db, user, config, job),
     variations: (await db.prepare("SELECT * FROM job_variations WHERE job_id = ? ORDER BY created_at").all(job.id)).map(row => ({
       id: row.id, number: row.number, amount: row.amount_cents / 100, reason: row.reason, status: row.status, declineReason: row.decline_reason
     })),

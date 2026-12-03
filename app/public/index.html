@@ -431,6 +431,8 @@ textarea { min-height: 120px; resize: vertical; }
   background: hsl(var(--hue, 217) 28% 32%); color: white;
   display: flex; flex-direction: column; justify-content: flex-end; font-size: 12px; font-weight: 500;
 }
+.thumb.thumb-photo { padding: 0; overflow: hidden; display: block; }
+.thumb.thumb-photo img { width: 100%; height: 96px; object-fit: cover; display: block; }
 .tl { border-left: 1px solid var(--line); margin: 8px 0 0 6px; padding-left: 16px; }
 .tl .ev { position: relative; margin: 0 0 14px; }
 .tl .ev::before {
@@ -2830,12 +2832,25 @@ const PHOTOS = {
   }
   function assetScreen() {
     const asset = state.ctx && state.ctx.asset;
+    const assetId = state.ctx && state.ctx.id;
     if (!asset) return "<p>That equipment is not available.</p>";
+    const photos = state.assetPhotos || [];
+    const edit = state.assetEdit || { make: "", model: "", serialNumber: "", warrantyExpiresOn: "" };
+    const photoBlock = '<div class="card stack"><h2>Photos</h2><p class="small">Up to 5 photos. Each can be up to 8 MB. JPEG, PNG or WebP.</p>' +
+      (photos.length ? '<div class="thumbs">' + assetPhotoThumbs(assetId, photos) + "</div>" : '<p class="small muted">No photos yet.</p>') +
+      '<div class="row"><label class="btn btn-secondary auto">Take a photo<input class="sr" type="file" accept="image/*" capture="environment" data-asset-photo="' + esc(assetId) + '"' + (photos.length >= 5 ? " disabled" : "") + '></label>' +
+      '<label class="btn btn-secondary auto">Choose from gallery<input class="sr" type="file" accept="image/*" data-asset-photo="' + esc(assetId) + '"' + (photos.length >= 5 ? " disabled" : "") + "></label></div></div>";
     const history = (state.assetHistory || []).map(row =>
       '<p><strong>' + esc(row.title) + "</strong> · " + esc(row.status) + " · approved " + money(row.approvedCents / 100) +
       (row.contractorName ? " · " + esc(row.contractorName) : "") + "</p>").join("") || '<p class="small muted">No jobs linked yet.</p>';
     return '<div class="stack"><h1>' + esc(asset.name) + '</h1><p class="small">' + esc(asset.assetNumber) + "</p>" +
-      '<p>' + esc(asset.make) + " " + esc(asset.model) + "</p><h2>Service history</h2>" + history + "</div>";
+      '<div class="card stack"><h2>Details</h2><p class="small muted">Optional. Nothing is pre-filled.</p>' +
+      field("Make", "text", "assetEdit.make", edit.make) +
+      field("Model", "text", "assetEdit.model", edit.model) +
+      field("Serial number", "text", "assetEdit.serialNumber", edit.serialNumber) +
+      field("Warranty end date", "date", "assetEdit.warrantyExpiresOn", edit.warrantyExpiresOn) +
+      '<button class="btn btn-primary" type="button" data-act="save-asset" data-id="' + esc(assetId) + '">Save details</button></div>' +
+      photoBlock + "<h2>Service history</h2>" + history + "</div>";
   }
   function budgetCodesScreen() {
     const buildingId = (state.ctx && state.ctx.buildingId) || (state.buildings[0] && state.buildings[0].id);
@@ -3205,6 +3220,15 @@ const PHOTOS = {
   function mediaThumbs(items, hue) {
     return items.map(item => '<div class="thumb" style="--hue:' + (item.hue || hue || 168) + '"><span>' + (item.kind === "video" ? "Video" : "Photo") + "</span><span>" + esc(fmtStamp(item.at)) + (item.distanceM != null ? " · " + item.distanceM + " m" : "") + (item.seconds ? " · " + item.seconds + " seconds" : "") + "</span></div>").join("");
   }
+  function assetPhotoThumbs(assetId, photos) {
+    return (photos || []).map(p => '<a class="thumb thumb-photo" href="/api/assets/' + esc(assetId) + '/photos/' + p.id + '" target="_blank" rel="noopener"><img src="/api/assets/' + esc(assetId) + '/photos/' + p.id + '" alt="' + esc(p.originalName || "Equipment photo") + '"></a>').join("");
+  }
+  function jobEquipmentPhotoBlock(job) {
+    const photos = job.equipmentPhotos || [];
+    if (!job.assetId || !photos.length) return "";
+    return '<h3>Equipment photos</h3><p class="small">From the building equipment register for this job.</p><div class="thumbs">' +
+      photos.map(p => '<a class="thumb thumb-photo" href="/api/jobs/' + esc(job.id) + '/equipment-photos/' + p.id + '" target="_blank" rel="noopener"><img src="/api/jobs/' + esc(job.id) + '/equipment-photos/' + p.id + '" alt="' + esc(p.originalName || "Equipment photo") + '"></a>').join("") + "</div>";
+  }
   function yn(name, i, value) {
     return '<div class="row" role="group" aria-label="' + esc(name) + '"><button class="chip" type="button" data-act="safety" data-i="' + i + '" data-v="yes" aria-pressed="' + (value === "yes" ? "true" : "false") + '">Yes</button><button class="chip" type="button" data-act="safety" data-i="' + i + '" data-v="no" aria-pressed="' + (value === "no" ? "true" : "false") + '">No</button></div>';
   }
@@ -3413,6 +3437,7 @@ const PHOTOS = {
     const head = '<div class="card stack"><div class="row">' + (isEmergency(job) ? '<span class="pill pill-emergency">Emergency</span>' : "") + '<span class="pill pill-warn">' + esc(statusLabel(job)) + "</span>" + '<span class="pill pill-trade" style="--hue:' + tradeById(job.tradeId).hue + '">' + esc(tradeById(job.tradeId).name) + "</span></div>" +
       "<p><strong>" + esc(p.buildingName) + "</strong><br>" + esc(addressFull(job)) + "</p>" +
       "<p>Area: " + esc(job.area) + "</p>" +
+      (job.asset && job.asset.name ? "<p>Equipment: " + esc(job.asset.name) + (job.asset.number ? " · " + esc(job.asset.number) : "") + "</p>" : "") +
       (job.reference ? "<p>Reference: " + esc(job.reference) + "</p>" : "") +
       "<p>Requested time: " + esc(whenText(job)) + (job.flexible ? " · Flexible by a few days" : "") + "</p>" +
       "<p>Posted " + esc(ago(job.postedAt)) + "</p>" + safetyBlock(job) + "</div>";
@@ -3435,7 +3460,8 @@ const PHOTOS = {
     if (["paid", "onsite", "fix1", "fix2"].indexOf(job.stage) !== -1) stage += arrivalCard(job) + accessCard(job);
     if (job.stage === "review0" || job.stage === "review1") stage += reviewPanel(job);
     if (job.stage === "released") stage += releasedManager(job);
-    return '<div class="stack">' + head + stage + budgetCodeCard(job) +
+    const equipPhotos = jobEquipmentPhotoBlock(job);
+    return '<div class="stack">' + head + (equipPhotos ? '<div class="card stack">' + equipPhotos + "</div>" : "") + stage + budgetCodeCard(job) +
       '<button class="btn btn-secondary" type="button" data-act="open-evidence" data-id="' + job.id + '">View evidence record</button>' +
       documentsCard(job, "manager") +
       paymentsCard(job) +
@@ -3758,6 +3784,7 @@ const PHOTOS = {
       top += "<h2>" + esc(streetPublic(job)) + "</h2><p>" + esc(job.area) + "</p><p>" + kmText(jobKm(job)) + " from the CBD</p>";
     }
     top += "<p>Parking: " + esc(job.parking) + (job.parkingNote ? " · " + esc(job.parkingNote) : "") + "</p>";
+    top += jobEquipmentPhotoBlock(job);
     top += '<div class="thumbs">' + mediaThumbs(job.photos || [], tradeById(job.tradeId).hue) + (job.video ? mediaThumbs([job.video], tradeById(job.tradeId).hue) : "") + "</div>";
     top += "<h3>Instructions</h3><p>" + esc(job.instructions || "None") + "</p>" + safetyBlock(job);
     top += "<h3>Requirements</h3><ul class=\"clean\">" + requirementLines(job).map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>";
@@ -4241,6 +4268,11 @@ const PHOTOS = {
     if (field.indexOf("assetDraft.") === 0) {
       state.assetDraft = state.assetDraft || { name: "", assetNumber: "" };
       state.assetDraft[field.split(".")[1]] = value;
+      return false;
+    }
+    if (field.indexOf("assetEdit.") === 0) {
+      state.assetEdit = state.assetEdit || { make: "", model: "", serialNumber: "", warrantyExpiresOn: "" };
+      state.assetEdit[field.split(".")[1]] = value;
       return false;
     }
     if (field === "draft.locationId") {
@@ -4948,6 +4980,10 @@ const PHOTOS = {
     }
     if (el.dataset && el.dataset.capture && state.remote && window.StrataWire) {
       window.StrataWire.captureFile(el);
+      return;
+    }
+    if (el.dataset && el.dataset.assetPhoto && state.remote && window.StrataWire) {
+      window.StrataWire.uploadAssetPhoto(el);
       return;
     }
     if (el.dataset && el.dataset.challenge && state.remote && window.StrataWire) {

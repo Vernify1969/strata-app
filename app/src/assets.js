@@ -6,17 +6,16 @@ import { moneySettings } from "./payments.js";
 import { canUseAssetRegister } from "./assets-access.js";
 import { summarizeJobLedger } from "./budget-code-spend.js";
 import { fileIsSafe } from "./documents.js";
-function parseAssetPhoto(data) {
-  if (typeof data !== "string" || !data.startsWith("data:")) return { error: "Upload the photo file." };
-  const match = /^data:([^;]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(data.trim());
-  if (!match) return { error: "That file could not be read." };
-  const bytes = Buffer.from(match[2].replace(/\s/g, ""), "base64");
-  if (!bytes.length) return { error: "That file is empty." };
-  if (bytes.length > ASSET_PHOTO_MAX_BYTES) return { error: "That file is too large." };
-  return { mime: match[1], bytes };
-}
+import { EVIDENCE_MAX_BYTES, parseDataUrl } from "./evidence-media.js";
 
-export const ASSET_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+export const ASSET_PHOTO_MAX_BYTES = EVIDENCE_MAX_BYTES;
+
+function parseAssetPhoto(data) {
+  const parsed = parseDataUrl(data);
+  if (parsed.error) return parsed;
+  if (!fileIsSafe(parsed.bytes, parsed.mime)) return { error: "Upload a JPEG, PNG or WebP photo." };
+  return parsed;
+}
 export const ASSET_PHOTO_LIMIT = 5;
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
@@ -211,8 +210,7 @@ export function registerAssetRoutes(app, { db, config, sendError, requireUser, r
     if (count >= ASSET_PHOTO_LIMIT) return sendError(res, 400, "This asset already has five photos.");
     const parsed = parseAssetPhoto(req.body?.data);
     if (parsed.error) return sendError(res, 400, parsed.error);
-    if (parsed.bytes.length > ASSET_PHOTO_MAX_BYTES) return sendError(res, 400, "Each asset photo can be up to 10 MB.");
-    if (!fileIsSafe(parsed.bytes, parsed.mime)) return sendError(res, 400, "Upload a JPEG, PNG or WebP photo.");
+    if (parsed.bytes.length > ASSET_PHOTO_MAX_BYTES) return sendError(res, 400, "Each equipment photo can be up to 8 MB.");
     const id = newId();
     const ext = parsed.mime === "image/png" ? ".png" : parsed.mime === "image/webp" ? ".webp" : ".jpg";
     const stored = `assets/${row.id}/${id}${ext}`;
@@ -229,7 +227,7 @@ export function registerAssetRoutes(app, { db, config, sendError, requireUser, r
     if (!row) return sendError(res, 404, "That asset is not on your account.");
     const parsed = parseAssetPhoto(req.body?.data);
     if (parsed.error) return sendError(res, 400, parsed.error);
-    if (parsed.bytes.length > ASSET_PHOTO_MAX_BYTES) return sendError(res, 400, "Each document can be up to 10 MB.");
+    if (parsed.bytes.length > ASSET_PHOTO_MAX_BYTES) return sendError(res, 400, "Each document can be up to 8 MB.");
     const id = newId();
     const stored = `assets/${row.id}/doc-${id}.bin`;
     await saveObject(config, "document", stored, parsed.bytes, parsed.mime || "application/octet-stream");
@@ -250,14 +248,27 @@ export function registerAssetRoutes(app, { db, config, sendError, requireUser, r
   });
 }
 
+export async function listEquipmentPhotos(db, assetId) {
+  return (await db.prepare("SELECT id, original_name, created_at FROM building_asset_photos WHERE asset_id = ? ORDER BY created_at").all(assetId))
+    .map(p => ({ id: p.id, originalName: p.original_name, createdAt: p.created_at }));
+}
+
+export async function equipmentPhotosForJob(db, user, config, job) {
+  if (!job.asset_id) return [];
+  if (user.role === "contractor") {
+    if (String(job.contractor_user_id || "") !== String(user.id)) return [];
+    return listEquipmentPhotos(db, job.asset_id);
+  }
+  if (user.role === "property_manager") {
+    const settings = await moneySettings(db, config);
+    if (!canUseAssetRegister(user, settings)) return [];
+  }
+  return listEquipmentPhotos(db, job.asset_id);
+}
+
 async function visibleAsset(db, user, id, config) {
   const settings = await moneySettings(db, config);
-  if (user.role === "contractor") {
-    const job = await db.prepare(`SELECT jobs.id FROM jobs
-      WHERE jobs.asset_id = ? AND jobs.contractor_user_id = ? LIMIT 1`).get(id, user.id);
-    if (!job) return null;
-    return await db.prepare("SELECT * FROM building_assets WHERE id = ?").get(id);
-  }
+  if (user.role === "contractor") return null;
   if (!MANAGER.has(user.role)) return null;
   if (user.role === "property_manager" && !canUseAssetRegister(user, settings)) return null;
   return await db.prepare(`SELECT building_assets.* FROM building_assets

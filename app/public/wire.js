@@ -528,6 +528,7 @@
       if (act === "add-asset" && state.remote) { this.addAsset(t.dataset.building); return true; }
       if (act === "archive-asset" && state.remote) { this.archiveAsset(t.dataset.id); return true; }
       if (act === "open-asset" && state.remote) { this.openAsset(t.dataset.id); return true; }
+      if (act === "save-asset" && state.remote) { this.saveAsset(t.dataset.id); return true; }
       if (act === "office-save-property-assets" && state.remote) { this.officeSavePropertyAssets(); return true; }
       if (act === "save-committee" && state.remote) { this.saveCommittee(t.dataset.id); return true; }
       if (act === "submit-committee" && state.remote) { this.submitCommittee(t.dataset.id); return true; }
@@ -1603,12 +1604,55 @@
       const res = await call("GET", "/api/assets/" + id);
       if (!res.ok) { api.toast((res.json && res.json.error) || "That equipment is not available."); return; }
       const hist = await call("GET", "/api/assets/" + id + "/history");
+      const a = res.json.asset;
       api.state.assetHistory = hist.ok ? (hist.json.history || []) : [];
+      api.state.assetPhotos = res.json.photos || [];
+      api.state.assetEdit = {
+        make: a.make || "",
+        model: a.model || "",
+        serialNumber: a.serialNumber || "",
+        warrantyExpiresOn: a.warrantyExpiresOn || ""
+      };
       api.state.history.push({ screen: api.state.screen, ctx: Object.assign({}, api.state.ctx || {}), step: api.state.step, title: api.state.title });
-      api.state.ctx = { id: id, asset: res.json.asset };
+      api.state.ctx = { id: id, asset: a };
       api.state.screen = "asset";
-      api.state.title = res.json.asset.name;
+      api.state.title = a.name;
       api.render();
+    },
+    async saveAsset(id) {
+      const api = hooks();
+      const draft = api.state.assetEdit || {};
+      const res = await call("PATCH", "/api/assets/" + id, {
+        make: draft.make || "",
+        model: draft.model || "",
+        serialNumber: draft.serialNumber || "",
+        warrantyExpiresOn: draft.warrantyExpiresOn || ""
+      });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The details were not saved."); return; }
+      if (api.state.ctx && api.state.ctx.id === id) api.state.ctx.asset = res.json.asset;
+      api.toast("Equipment details saved.");
+      api.render();
+    },
+    uploadAssetPhoto(input) {
+      const file = input.files && input.files[0];
+      input.value = "";
+      if (!file) return;
+      const assetId = input.dataset.assetPhoto;
+      if (!assetId) return;
+      const reader = new FileReader();
+      const api = hooks();
+      reader.onload = async () => {
+        const res = await call("POST", "/api/assets/" + assetId + "/photos", { data: reader.result, filename: file.name });
+        if (!res.ok) { api.toast((res.json && res.json.error) || "The photo was not saved."); return; }
+        const view = await call("GET", "/api/assets/" + assetId);
+        if (view.ok) {
+          api.state.assetPhotos = view.json.photos || [];
+          if (api.state.ctx && api.state.ctx.id === assetId) api.state.ctx.asset = view.json.asset;
+        }
+        api.toast("Photo saved.");
+        api.render();
+      };
+      reader.readAsDataURL(file);
     },
     async loadBudgetCodes(buildingId) {
       const state = hooks().state;
