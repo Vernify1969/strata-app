@@ -139,6 +139,30 @@ export function reviewEndsAt(startMs, holidays, timeZone = "Australia/Melbourne"
   return { at: new Date(zonedTimeToMs(day, "17:00", timeZone)).toISOString(), extended: true, localDay: day };
 }
 
+export function nextChallengeStage(job) {
+  let rounds = [];
+  try {
+    rounds = JSON.parse(job.challenges || "[]");
+  } catch {
+    rounds = [];
+  }
+  if (!Array.isArray(rounds)) rounds = [];
+  if (rounds.length >= 2) {
+    return {
+      error: "This job already has one fix and a final fix. The platform does not run further challenges. Take any dispute up with the contractor outside the app."
+    };
+  }
+  if (job.stage === "review0") {
+    if (rounds.length > 0) return { error: "Wait for the contractor to hand in the first fix inside the app." };
+    return { stage: "fix1" };
+  }
+  if (job.stage === "review1") {
+    if (rounds.length !== 1) return { error: "The first fix must be reviewed before a final fix can be requested." };
+    return { stage: "fix2" };
+  }
+  return { error: "The work is not in review." };
+}
+
 export function depositAllowed(type, capPercent) {
   if (capPercent == null || capPercent === "") return true;
   const cap = Number(capPercent);

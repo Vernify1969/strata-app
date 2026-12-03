@@ -2779,15 +2779,23 @@ const PHOTOS = {
     const before = job.evidence.before || [];
     const after = job.evidence.after || [];
     const fix = job.stage === "review1" ? (job.evidence.fix1 || []) : [];
+    const fixesUsed = (job.challenges || []).length;
+    const canChallenge = (job.stage === "review0" && fixesUsed === 0) || (job.stage === "review1" && fixesUsed === 1);
+    const limitNote = job.stage === "review0"
+      ? "You can ask for one fix inside the app. After a final second fix the payment is released. " + appName() + " does not judge disputes—take any further concern up with the contractor outside the app."
+      : (fixesUsed >= 1
+        ? "You can ask for one final fix inside the app. After that, payment is released whether you are satisfied or not."
+        : "");
     return '<div class="card stack"><h2>' + (job.stage === "review0" ? "Review the work" : "Review the first fix") + "</h2>" +
       "<p>You have 72 hours (" + about + ") to accept or challenge. A reminder is sent when 24 hours are left. No response counts as acceptance.</p>" +
+      (limitNote ? "<p class=\"small\">" + esc(limitNote) + "</p>" : "") +
       "<h3>Before</h3><div class=\"thumbs\">" + (mediaThumbs(before, tradeById(job.tradeId).hue) || '<p class="muted">No before photos.</p>') + "</div>" +
       "<h3>After</h3><div class=\"thumbs\">" + (mediaThumbs(after, tradeById(job.tradeId).hue) || '<p class="muted">No after photos.</p>') + "</div>" +
       (job.stage === "review1" ? "<h3>First fix</h3><div class=\"thumbs\">" + (mediaThumbs(fix, 20) || "") + "</div>" : "") +
       "<h3>Agreed scope</h3>" + checks +
       areaField("Note for the contractor (optional)", "challenge.note", state.challengeNote || "") +
       '<button class="btn btn-primary" type="button" data-act="accept" data-id="' + job.id + '">Accept the work</button>' +
-      '<button class="btn btn-secondary" type="button" data-act="challenge" data-id="' + job.id + '">Challenge the selected items</button>' +
+      (canChallenge ? '<button class="btn btn-secondary" type="button" data-act="challenge" data-id="' + job.id + '">' + (job.stage === "review1" ? "Ask for the final fix" : "Ask for a fix") + "</button>" : "") +
       '<button class="btn btn-ghost" type="button" data-act="skip-48" data-id="' + job.id + '">End the review <span class="demo">Demo</span></button></div>';
   }
   function releasedManager(job) {

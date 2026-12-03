@@ -2,11 +2,11 @@ import { audit } from "./db.js";
 import { complianceBlock } from "./documents.js";
 import { centreOf } from "./area.js";
 import { abnOk, newId } from "./ids.js";
-import { moneySettings, requestCapture } from "./payments.js";
+import { moneySettings, releaseJobPayments, requestCapture } from "./payments.js";
 import { closeReady } from "./payment-requests.js";
 import { deliverNotice } from "./notify.js";
 import { takeNumber } from "./job-papers.js";
-import { approvalFor, depositAllowed, depositCents, hasContact, invoiceDecision, reviewEndsAt } from "./rules.js";
+import { approvalFor, depositAllowed, depositCents, hasContact, invoiceDecision, nextChallengeStage, reviewEndsAt } from "./rules.js";
 
 // TODO(owner): the Strata administrator role is not defined, so it is not a role in this app.
 
@@ -327,13 +327,14 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
   app.post("/api/jobs/:id/challenge", requireJson, requireUser, async (req, res) => {
     const job = await visibleJob(db, req.user, req.params.id);
     if (!job || job.organisation_id !== req.user.organisation_id) return sendError(res, 404, "That job is not on your account.");
-    if (job.stage !== "review0" && job.stage !== "review1") return sendError(res, 400, "The work is not in review.");
+    const allowed = nextChallengeStage(job);
+    if (allowed.error) return sendError(res, 400, allowed.error);
     if (!Array.isArray(req.body?.items) || !req.body.items.length) return sendError(res, 400, "Choose at least one item to challenge.");
     const items = req.body.items.map(item => String(item).slice(0, 200)).slice(0, 20);
     const note = String(req.body?.note || "").slice(0, 500);
     const rounds = JSON.parse(job.challenges || "[]");
     rounds.push({ items, note, at: new Date().toISOString() });
-    const next = job.stage === "review0" ? "fix1" : "fix2";
+    const next = allowed.stage;
     await db.prepare("UPDATE jobs SET stage = ?, challenges = ? WHERE id = ?").run(next, JSON.stringify(rounds), job.id);
     await addEvent(db, job.id, req.user.name, "Manager challenged: " + items.join(", ") + ".");
     res.json({ stage: next, round: rounds.length });
@@ -346,9 +347,11 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const missing = await evidenceGap(db, job);
     if (missing) return sendError(res, 400, missing);
     if (job.stage === "fix2") {
-      await db.prepare("UPDATE jobs SET stage = 'accepted' WHERE id = ?").run(job.id);
-      await addEvent(db, job.id, req.user.name, "The final fix was submitted. The work counts as accepted. The money is not released by this button.");
-      return res.json({ stage: "accepted", paid: false });
+      const held = await releaseJobPayments(db, config, job);
+      await db.prepare("UPDATE jobs SET stage = 'released' WHERE id = ?").run(job.id);
+      await addEvent(db, job.id, req.user.name,
+        "The final fix was submitted. Payment was released. The platform does not judge disputes—take any further concern up with the contractor outside the app.");
+      return res.json({ stage: "released", paid: held.length > 0, released: held.length });
     }
     const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
     const region = await regionOf(db, building);

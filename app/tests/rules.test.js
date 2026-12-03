@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { approvalFor, depositCents, feeOfCents, gstInCents, invoiceDecision, reviewEndsAt } from "../src/rules.js";
+import { approvalFor, depositCents, feeOfCents, gstInCents, invoiceDecision, nextChallengeStage, reviewEndsAt } from "../src/rules.js";
 
 const tiers = [
   { limitCents: 99900, quotes: 1 },
@@ -53,4 +53,10 @@ test("a review that lands on a weekend stays open until 5 pm on the next working
   const end = reviewEndsAt(fridayEvening, holidays, "Australia/Melbourne");
   assert.equal(end.extended, true);
   assert.equal(end.localDay, "2026-06-09");
+});
+
+test("re-clean rounds stop after one fix and a final fix", () => {
+  assert.equal(nextChallengeStage({ stage: "review0", challenges: "[]" }).stage, "fix1");
+  assert.equal(nextChallengeStage({ stage: "review1", challenges: JSON.stringify([{ items: ["a"] }]) }).stage, "fix2");
+  assert.ok(nextChallengeStage({ stage: "review1", challenges: JSON.stringify([{ items: ["a"] }, { items: ["b"] }]) }).error);
 });
