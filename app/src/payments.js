@@ -37,7 +37,8 @@ export async function moneySettings(db, config = {}) {
       tradeLicenceRules: (() => {
         try { return JSON.parse(row.trade_licence_rules || "{}"); } catch { return {}; }
       })(),
-      assetsEnabledProperty: row.assets_enabled_property === 1
+      assetsEnabledProperty: row.assets_enabled_property === 1,
+      invitedCommissionPercent: row.invited_commission_percent == null ? Number(row.commission_percent) : Number(row.invited_commission_percent)
     };
   }
   return {
@@ -62,8 +63,17 @@ export async function moneySettings(db, config = {}) {
     maxPayDays: Number(config.maxPayDays ?? 14),
     minCoverCents: Number(config.minCoverCents ?? 500000000),
     tradeLicenceRules: config.tradeLicenceRules || {},
-    assetsEnabledProperty: !!config.assetsEnabledProperty
+    assetsEnabledProperty: !!config.assetsEnabledProperty,
+    invitedCommissionPercent: Number(config.invitedCommissionPercent ?? config.commissionPercent ?? 15)
   };
+}
+
+export async function feePercentForJob(db, job, settings) {
+  if (job?.commission_percent != null && job.commission_percent >= 0) return job.commission_percent;
+  if (!job?.awarded_quote_id) return settings.commissionPercent;
+  const quote = await db.prepare("SELECT commission_percent FROM quotes WHERE id = ?").get(job.awarded_quote_id);
+  if (quote?.commission_percent != null) return quote.commission_percent;
+  return settings.commissionPercent;
 }
 
 export async function ensureMoneySettings(db, config = {}) {
@@ -94,7 +104,8 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     const jobPart = job.needs_prepay && paidSoFar === 0 ? (quote?.deposit_cents || job.approved_cents) : Math.max(0, (job.approved_cents || 0) - paidSoFar);
     if (!jobPart) return sendError(res, 400, "Nothing more is due on this job.");
     const urgent = (job.urgency === "urgent" || job.urgency === "after_hours") && paidSoFar === 0 ? settings.urgentFeeCents : 0;
-    const split = feeOfCents(jobPart, settings.commissionPercent, settings.gstOnFee);
+    const commissionPercent = await feePercentForJob(db, job, settings);
+    const split = feeOfCents(jobPart, commissionPercent, settings.gstOnFee);
     const fee = split.fee + urgent;
     const amount = jobPart + urgent;
     const net = amount - fee;

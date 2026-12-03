@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 38;
+export const SAFETY_SCHEMA_VERSION = 39;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -346,6 +346,68 @@ const MIGRATIONS = [
       await db.exec("DROP TABLE IF EXISTS maintenance_plans");
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(38);
       await db.exec("PRAGMA user_version = 37");
+    }
+  },
+  {
+    version: 39,
+    name: "contractor_favourites_invites",
+    async up(db) {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS organisation_contractor_favourites (
+          organisation_id TEXT NOT NULL,
+          contractor_user_id TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          created_by TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (organisation_id, contractor_user_id)
+        );
+        CREATE INDEX IF NOT EXISTS org_favourites_contractor ON organisation_contractor_favourites(contractor_user_id);
+        CREATE TABLE IF NOT EXISTS contractor_invitations (
+          id TEXT PRIMARY KEY,
+          organisation_id TEXT NOT NULL,
+          building_id TEXT NOT NULL DEFAULT '',
+          invited_by_user_id TEXT NOT NULL,
+          email TEXT NOT NULL,
+          invitee_name TEXT NOT NULL,
+          trade_id TEXT NOT NULL DEFAULT 'other',
+          mobile TEXT NOT NULL DEFAULT '',
+          token_hash TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          contractor_user_id TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          accepted_at TEXT NOT NULL DEFAULT '',
+          expires_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS contractor_invites_org ON contractor_invitations(organisation_id);
+        CREATE INDEX IF NOT EXISTS contractor_invites_email ON contractor_invitations(email);
+        CREATE TABLE IF NOT EXISTS contractor_invite_origins (
+          contractor_user_id TEXT PRIMARY KEY,
+          invitation_id TEXT NOT NULL,
+          organisation_id TEXT NOT NULL,
+          building_id TEXT NOT NULL DEFAULT '',
+          invited_by_user_id TEXT NOT NULL,
+          invited_at TEXT NOT NULL
+        );
+      `);
+      const settingsCols = (await db.prepare("PRAGMA table_info(platform_settings)").all()).map(row => row.name);
+      if (!settingsCols.includes("invited_commission_percent")) {
+        await db.exec("ALTER TABLE platform_settings ADD COLUMN invited_commission_percent INTEGER NOT NULL DEFAULT 15");
+      }
+      const quoteCols = (await db.prepare("PRAGMA table_info(quotes)").all()).map(row => row.name);
+      if (!quoteCols.includes("commission_percent")) {
+        await db.exec("ALTER TABLE quotes ADD COLUMN commission_percent INTEGER");
+      }
+      const jobCols = (await db.prepare("PRAGMA table_info(jobs)").all()).map(row => row.name);
+      if (!jobCols.includes("commission_percent")) {
+        await db.exec("ALTER TABLE jobs ADD COLUMN commission_percent INTEGER");
+      }
+    },
+    async down(db) {
+      await db.exec("DROP TABLE IF EXISTS contractor_invite_origins");
+      await db.exec("DROP TABLE IF EXISTS contractor_invitations");
+      await db.exec("DROP TABLE IF EXISTS organisation_contractor_favourites");
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(39);
+      await db.exec("PRAGMA user_version = 38");
     }
   }
 ];

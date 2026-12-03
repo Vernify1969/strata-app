@@ -32,6 +32,11 @@ import { registerBudgetCodeRoutes } from "./budget-codes.js";
 import { registerBuildingLocationRoutes } from "./building-locations.js";
 import { registerAssetRoutes } from "./assets.js";
 import { registerMaintenancePlanRoutes } from "./maintenance-plans.js";
+import {
+  completeInvitationAfterRegister,
+  contractorCommissionPercent,
+  registerContractorRelationshipRoutes
+} from "./contractor-relationships.js";
 import { canUseAssetRegister } from "./assets-access.js";
 import { minCoverMillions } from "./documents.js";
 import { sanitizeTradeLicenceRules, tradeLicenceSettingsList } from "./trade-licence.js";
@@ -279,7 +284,14 @@ export async function createApp(config) {
     const passwordError = passwordProblem(body.password, email);
     if (passwordError) return sendError(res, 400, passwordError);
     if (body.password !== body.confirm) return sendError(res, 400, "The two passwords do not match.");
-    if (await userByEmail(email)) return sendError(res, 400, "An account with that email already exists.");
+    const existingUser = await userByEmail(email);
+    const inviteToken = String(body.inviteToken || "");
+    if (existingUser) {
+      if (inviteToken && kind === "contractor" && existingUser.role === "contractor") {
+        return sendError(res, 400, "That email already has a contractor account. Sign in and open your invitation link again.");
+      }
+      return sendError(res, 400, "An account with that email already exists.");
+    }
     const orgId = newId();
     const userId = newId();
     const now = new Date().toISOString();
@@ -296,6 +308,7 @@ export async function createApp(config) {
       await db.exec("ROLLBACK");
       throw err;
     }
+    if (kind === "contractor") await completeInvitationAfterRegister(db, inviteToken, userId, email);
     const delivery = await sendToken(await userById(userId), "verify");
     res.status(201).json({
       ok: true,
@@ -424,6 +437,9 @@ export async function createApp(config) {
   app.get("/api/me", requireUser, async (req, res) => {
     const viewing = !!req.user.viewOnly;
     const settings = await moneySettings(db, config);
+    const platformFeePercent = req.user.role === "contractor"
+      ? await contractorCommissionPercent(db, req.user.id, settings)
+      : null;
     res.json({
       user: { ...publicUser(req.user), viewingAs: viewing },
       banner: viewing
@@ -434,7 +450,9 @@ export async function createApp(config) {
       designTheme: settings.designTheme,
       minCoverMillions: minCoverMillions(settings),
       assetsEnabled: canUseAssetRegister(req.user, settings),
-      assetsPropertyEnabled: settings.assetsEnabledProperty
+      assetsPropertyEnabled: settings.assetsEnabledProperty,
+      platformFeePercent,
+      platformGstOnFee: settings.gstOnFee
     });
   });
 
@@ -580,6 +598,7 @@ export async function createApp(config) {
   registerBuildingLocationRoutes(app, { db, sendError, requireUser, requireJson });
   registerAssetRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMaintenancePlanRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerContractorRelationshipRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMapPinRoutes(app, { db, requireUser });
   registerReportPackRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
@@ -604,6 +623,7 @@ export async function createApp(config) {
     const settings = await moneySettings(db, config);
     res.json({
       feePercent: settings.commissionPercent,
+      invitedFeePercent: settings.invitedCommissionPercent,
       gstOnFee: settings.gstOnFee,
       maxPayDays: settings.maxPayDays,
       reminderEveryDays: settings.reminderEveryDays,
@@ -634,6 +654,7 @@ export async function createApp(config) {
     if (req.user.role !== "platform_owner") return sendError(res, 403, "Only the platform owner can change these settings.");
     const current = await moneySettings(db, config);
     const commission = req.body?.commissionPercent == null ? current.commissionPercent : Number(req.body.commissionPercent);
+    const invitedCommission = req.body?.invitedCommissionPercent == null ? current.invitedCommissionPercent : Number(req.body.invitedCommissionPercent);
     const urgent = req.body?.urgentFeeCents == null ? current.urgentFeeCents : Number(req.body.urgentFeeCents);
     const apartment = req.body?.apartmentFeeCents == null ? current.apartmentFeeCents : Number(req.body.apartmentFeeCents);
     const enabled = req.body?.apartmentFeeEnabled == null ? current.apartmentFeeEnabled : !!req.body.apartmentFeeEnabled;
@@ -656,6 +677,9 @@ export async function createApp(config) {
     const assetsEnabledProperty = req.body?.assetsEnabledProperty == null ? current.assetsEnabledProperty : !!req.body.assetsEnabledProperty;
     if (req.body?.assistantName != null && !assistantName) return sendError(res, 400, "The assistant name is 1 to 20 letters and spaces.");
     if (!Number.isInteger(commission) || commission < 0 || commission > 30) return sendError(res, 400, "Commission is a whole number from 0 to 30.");
+    if (!Number.isInteger(invitedCommission) || invitedCommission < 0 || invitedCommission > 30) {
+      return sendError(res, 400, "The invited-contractor fee is a whole number from 0 to 30.");
+    }
     if (!Number.isInteger(urgent) || urgent < 0) return sendError(res, 400, "The urgent fee is a number of cents.");
     if (!Number.isInteger(apartment) || apartment < 0) return sendError(res, 400, "The apartment fee is a number of cents.");
     if (!Number.isInteger(depositHours) || depositHours < 1 || depositHours > 168) return sendError(res, 400, "The deposit time is a whole number of hours from 1 to 168.");
@@ -668,8 +692,8 @@ export async function createApp(config) {
     }
     if (!Number.isInteger(maxPayDays) || maxPayDays < 1 || maxPayDays > 90) return sendError(res, 400, "The longest payment terms are a whole number of days from 1 to 90.");
     if (!Number.isInteger(reminderEveryDays) || reminderEveryDays < 1 || reminderEveryDays > 60) return sendError(res, 400, "The reminder gap is a whole number of days from 1 to 60.");
-    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, deposit_arrival_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ?, trade_licence_rules = ?, assets_enabled_property = ? WHERE id = 'main'`)
-      .run(commission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, depositArrivalHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays, JSON.stringify(tradeLicenceRules), assetsEnabledProperty ? 1 : 0);
+    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, invited_commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, deposit_arrival_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ?, trade_licence_rules = ?, assets_enabled_property = ? WHERE id = 'main'`)
+      .run(commission, invitedCommission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, depositArrivalHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays, JSON.stringify(tradeLicenceRules), assetsEnabledProperty ? 1 : 0);
     const saved = await moneySettings(db, config);
     if (req.body?.tradeLicenceRules != null) {
       await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.trade_licence_rules", subjectType: "settings", subjectId: "main", detail: { tradeLicenceRules } });

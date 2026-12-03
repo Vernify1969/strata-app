@@ -33,6 +33,10 @@ test("migration 30 rolls back and reapplies, and bad money rows are refused", as
 
     await rollbackMigration(db, SAFETY_SCHEMA_VERSION);
     assert.equal((await db.prepare("PRAGMA user_version").get()).user_version, SAFETY_SCHEMA_VERSION - 1);
+    if (SAFETY_SCHEMA_VERSION >= 39) {
+      await rollbackMigration(db, 38);
+      assert.equal((await db.prepare("PRAGMA user_version").get()).user_version, 37);
+    }
     if (SAFETY_SCHEMA_VERSION >= 38) {
       await rollbackMigration(db, 37);
       assert.equal((await db.prepare("PRAGMA user_version").get()).user_version, 36);

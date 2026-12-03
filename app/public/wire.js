@@ -229,7 +229,29 @@
       }
     }
     state.contractors = people;
+    if (res.json.contractorFavourites) state.contractorFavourites = res.json.contractorFavourites;
     if (state.remote) await loadNeedsYou();
+  }
+
+  async function loadContractorDirectory() {
+    const state = hooks().state;
+    if (!state.account || state.account.role === "contractor" || state.account.role === "platform_owner") return;
+    const trade = state.peopleTrade && state.peopleTrade !== "all" ? state.peopleTrade : "";
+    const q = String(state.peopleQuery || "").trim();
+    const query = trade ? "?trade=" + encodeURIComponent(trade) + (q ? "&q=" + encodeURIComponent(q) : "") : (q ? "?q=" + encodeURIComponent(q) : "");
+    const res = await call("GET", "/api/me/contractor-directory" + query);
+    if (!res.ok) return;
+    const extra = res.json.contractors || [];
+    const seen = new Set(state.contractors.map(c => c.id));
+  for (const card of extra) {
+      if (!seen.has(card.id)) {
+        state.contractors.push(card);
+        seen.add(card.id);
+      } else {
+        const idx = state.contractors.findIndex(c => c.id === card.id);
+        if (idx >= 0) state.contractors[idx] = Object.assign({}, state.contractors[idx], card);
+      }
+    }
   }
 
   async function loadArea() {
@@ -338,6 +360,10 @@
       api.state.assetsEnabled = !!res.json.assetsEnabled;
       api.state.account = res.json.user;
       api.state.account.banner = res.json.banner;
+      if (res.json.platformFeePercent != null) {
+        api.state.account.platformFeePercent = res.json.platformFeePercent;
+        api.state.account.platformGstOnFee = res.json.platformGstOnFee;
+      }
       api.state.devices = res.json.devices || [];
       applyPreferences(res.json.preferences);
       if (res.json.user.role === "contractor") {
@@ -540,6 +566,9 @@
       if (act === "save-owner" && state.remote) { this.saveOwner(t.dataset.id); return true; }
       if (act === "send-statement" && state.remote) { this.sendStatement(t.dataset.id); return true; }
       if (act === "send-job-report" && state.remote) { this.sendJobReport(t.dataset.id); return true; }
+      if (act === "toggle-favourite" && state.remote) { this.toggleFavourite(t.dataset.id); return true; }
+      if (act === "save-favourite-note" && state.remote) { this.saveFavouriteNote(t.dataset.id); return true; }
+      if (act === "send-invite" && state.remote) { this.sendInvite(); return true; }
       return false;
     },
     scheduleProfile() {
@@ -1038,7 +1067,8 @@
         ownerApproval: !!draft.ownerApproval,
         locationId: draft.locationId || "",
         assetId: draft.assetId || "",
-        assetName: draft.assetName || ""
+        assetName: draft.assetName || "",
+        notifyFavourites: !!draft.notifyFavourites
       });
       if (!res.ok) { api.toast((res.json && res.json.error) || "The request was not sent."); return; }
       api.state.draft = null;
@@ -1776,6 +1806,55 @@
       const res = await call("POST", "/api/jobs/" + id + "/job-report/send", {});
       api.toast(res.ok ? "The job report was emailed to the owner." : (res.json.error || "The job report was not sent."));
       if (res.ok) await this.loadReports();
+    },
+    loadContractorDirectory,
+    async toggleFavourite(contractorUserId) {
+      const api = hooks();
+      const person = api.state.contractors.find(c => c.id === contractorUserId);
+      if (!person) return;
+      const noteField = api.state.favouriteNotes && api.state.favouriteNotes[contractorUserId];
+      const note = noteField != null ? String(noteField) : (person.favouriteNote || "");
+      const res = await call("PUT", "/api/me/contractor-favourites/" + contractorUserId, {
+        favourite: !person.favourite,
+        note: person.favourite ? "" : note
+      });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "Favourite not saved."); return; }
+      await loadJobs();
+      await loadContractorDirectory();
+      api.toast(res.json.favourite ? "Added to favourites." : "Removed from favourites.");
+      api.render();
+    },
+    async saveFavouriteNote(contractorUserId) {
+      const api = hooks();
+      const note = (api.state.favouriteNotes && api.state.favouriteNotes[contractorUserId]) != null
+        ? String(api.state.favouriteNotes[contractorUserId])
+        : "";
+      const res = await call("PUT", "/api/me/contractor-favourites/" + contractorUserId, { favourite: true, note: note });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "Note not saved."); return; }
+      await loadJobs();
+      await loadContractorDirectory();
+      api.toast("Private note saved.");
+      api.render();
+    },
+    async sendInvite() {
+      const api = hooks();
+      const d = api.state.inviteDraft || {};
+      const res = await call("POST", "/api/me/contractor-invitations", {
+        name: d.name,
+        email: d.email,
+        mobile: d.mobile || "",
+        tradeId: d.tradeId || "plumbing",
+        buildingId: d.buildingId || ""
+      });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "Invitation not sent."); return; }
+      const msg = res.json.emailSent ? "Invitation emailed." : (res.json.devLink ? "Email is off. Open the link shown in the server log or dev mailbox." : "Invitation saved.");
+      if (res.json.devLink) console.log("Invite link:", res.json.devLink);
+      api.toast(msg);
+      api.state.history = [];
+      api.state.screen = "contractors";
+      api.state.title = "";
+      await loadContractorDirectory();
+      api.render();
     },
     async privacy(kind) {
       const api = hooks();

@@ -15,6 +15,11 @@ import { minCoverMillions } from "./documents.js";
 import { locationLabel } from "./building-locations.js";
 import { assetForClient, equipmentPhotosForJob, resolveAssetForJob } from "./assets.js";
 import { readObject } from "./storage.js";
+import {
+  contractorCommissionPercent,
+  favouritesForOrganisation,
+  notifyFavouriteContractors
+} from "./contractor-relationships.js";
 
 // TODO(owner): the Strata administrator role is not defined, so it is not a role in this app.
 
@@ -119,7 +124,11 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
       req.body?.ownerApproval ? 1 : 0, JSON.stringify(payload), locationId, assetId, now
     );
     await addEvent(db, id, req.user.name, "Request posted.");
-    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.posted", subjectType: "job", subjectId: id, detail: { buildingId: building.id } });
+    if (req.body?.notifyFavourites) {
+      const posted = await jobById(db, id);
+      await notifyFavouriteContractors(db, mail, config, posted, req.user.organisation_id);
+    }
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.posted", subjectType: "job", subjectId: id, detail: { buildingId: building.id, notifyFavourites: !!req.body?.notifyFavourites } });
     res.status(201).json({ job: await clientJob(db, await jobById(db, id), req.user) });
   });
 
@@ -130,6 +139,10 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     if (job.stage !== "draft") return sendError(res, 400, "Only a draft request can be posted this way.");
     await db.prepare("UPDATE jobs SET stage = 'open' WHERE id = ?").run(job.id);
     await addEvent(db, job.id, req.user.name, "Draft posted as a quote request. Contractors can now quote.");
+    if (req.body?.notifyFavourites) {
+      const posted = await jobById(db, job.id);
+      await notifyFavouriteContractors(db, mail, config, posted, req.user.organisation_id);
+    }
     res.json({ job: await clientJob(db, await jobById(db, job.id), req.user, [], new Map(), config) });
   });
 
@@ -282,17 +295,19 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     if (!depositAllowed(depositType, building.dep_cap)) return sendError(res, 400, "That deposit is above what this building accepts.");
     const region = await regionOf(db, building);
     if (job.quote_deadline && job.quote_deadline < todayIn(region.timeZone)) return sendError(res, 400, "The quote deadline has passed.");
+    const settings = await moneySettings(db, config);
+    const commissionPercent = await contractorCommissionPercent(db, req.user.id, settings);
     const id = newId();
-    await db.prepare(`INSERT INTO quotes (id, job_id, contractor_user_id, price_cents, deposit_type, deposit_cents, start_date, start_time, duration, scope, note, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    await db.prepare(`INSERT INTO quotes (id, job_id, contractor_user_id, price_cents, deposit_type, deposit_cents, start_date, start_time, duration, scope, note, created_at, commission_percent)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, job.id, req.user.id, price, depositType, depositCents(price, depositType),
       String(req.body?.date || ""), String(req.body?.time || "09:00"), String(req.body?.duration || "2h"),
-      JSON.stringify(scope), String(req.body?.note || "").slice(0, 500), new Date().toISOString()
+      JSON.stringify(scope), String(req.body?.note || "").slice(0, 500), new Date().toISOString(), commissionPercent
     );
     await addEvent(db, job.id, req.user.name, "Offer sent for $" + (price / 100).toFixed(2) + ".");
     await notifyBuildingManagers(db, mail, config, job, "quote", "New quote: " + job.title,
       req.user.name + " quoted $" + (price / 100).toFixed(2) + " on \"" + job.title + "\".");
-    res.status(201).json({ quoteId: id });
+    res.status(201).json({ quoteId: id, commissionPercent, platformFeeShown: true });
   });
 
   app.post("/api/jobs/:id/approve", requireJson, requireUser, async (req, res) => {
@@ -329,10 +344,11 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const depositDue = prepay ? new Date(Date.now() + depositHours * 3600 * 1000).toISOString() : "";
   const workOrder = job.work_order || await takeNumber(db, "work-order", "WO-");
   const quoteNumber = quote.quote_number || await takeNumber(db, "quote", "Q-");
+    const lockedFee = quote.commission_percent != null ? quote.commission_percent : await contractorCommissionPercent(db, quote.contractor_user_id, settings);
     await withTransaction(db, async () => {
-      await db.prepare(`UPDATE jobs SET stage = 'approved', approved_cents = ?, awarded_quote_id = ?, contractor_user_id = ?, needs_prepay = ?, pay_after = ?, fewer_reason = ?, deposit_due_at = ?, deposit_reminded_at = '', work_order = ? WHERE id = ?`).run(
+      await db.prepare(`UPDATE jobs SET stage = 'approved', approved_cents = ?, awarded_quote_id = ?, contractor_user_id = ?, needs_prepay = ?, pay_after = ?, fewer_reason = ?, deposit_due_at = ?, deposit_reminded_at = '', work_order = ?, commission_percent = ? WHERE id = ?`).run(
         quote.price_cents, quote.id, quote.contractor_user_id, prepay ? 1 : 0, prepay ? 0 : 1,
-        String(req.body?.fewerReason || ""), depositDue, workOrder, job.id
+        String(req.body?.fewerReason || ""), depositDue, workOrder, lockedFee, job.id
       );
       await db.prepare("UPDATE quotes SET status = 'awarded', quote_number = ? WHERE id = ?").run(quoteNumber, quote.id);
       await addEvent(db, job.id, req.user.name, (prepay ? "Quote approved. Payment before the start is still unpaid. " : "Quote approved. Nothing is paid before the work. ") + "Work order " + workOrder + ".");
@@ -348,7 +364,7 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
       needsPrepay: prepay,
       urgent,
       urgentFeeCents: urgent ? settings.urgentFeeCents : 0,
-      commissionPercent: settings.commissionPercent,
+      commissionPercent: lockedFee,
       shownBeforeApproval: true
     });
   });
@@ -607,16 +623,25 @@ async function workspace(db, user, config = {}, query = "") {
   const quotes = [];
   const contractors = new Map();
   const clientJobs = [];
-  for (const job of jobs) clientJobs.push(await clientJob(db, job, user, quotes, contractors, config));
+  const favourites = MANAGER.has(user.role) ? await favouritesForOrganisation(db, user.organisation_id) : {};
+  for (const job of jobs) clientJobs.push(await clientJob(db, job, user, quotes, contractors, config, favourites));
   const people = [...contractors.values()];
+  for (const [contractorId, fav] of Object.entries(favourites)) {
+    if (contractors.has(contractorId)) {
+      const entry = contractors.get(contractorId);
+      entry.favourite = true;
+      entry.favouriteNote = fav.note || "";
+    }
+  }
   return {
     jobs: clientJobs,
     quotes,
-    contractors: user.role === "contractor" ? people.filter(person => person.id === user.id) : people
+    contractors: user.role === "contractor" ? people.filter(person => person.id === user.id) : people,
+    contractorFavourites: favourites
   };
 }
 
-async function clientJob(db, job, user, quotes = [], contractors = new Map(), config = {}) {
+async function clientJob(db, job, user, quotes = [], contractors = new Map(), config = {}, favourites = {}) {
   const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
   const booked = job.contractor_user_id && (user.role !== "contractor" || job.contractor_user_id === user.id);
   const showAddress = user.role !== "contractor" || (job.contractor_user_id === user.id && job.stage !== "open");
@@ -657,6 +682,11 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map(), co
       } else {
         entry.trades = JSON.parse(person.trades || "[]");
       }
+      const fav = favourites[person.id];
+      if (fav) {
+        entry.favourite = true;
+        entry.favouriteNote = fav.note || "";
+      }
       contractors.set(person.id, entry);
     }
     quotes.push({
@@ -674,7 +704,8 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map(), co
       depositType: quote.deposit_type,
       status: quote.status || "open",
       declineReason: quote.decline_reason || "",
-      number: quote.quote_number || ""
+      number: quote.quote_number || "",
+      commissionPercent: quote.commission_percent != null ? quote.commission_percent : null
     });
   }
   return {

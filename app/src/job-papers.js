@@ -1,6 +1,6 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
-import { moneySettings } from "./payments.js";
+import { feePercentForJob, moneySettings } from "./payments.js";
 import { feeOfCents, gstInCents } from "./rules.js";
 import { saveObject, readObject } from "./storage.js";
 import { APP_NAME } from "./branding.js";
@@ -257,14 +257,15 @@ async function invoicePage(db, job) {
 
 async function feePage(db, config, job) {
   const settings = await moneySettings(db, config);
-  const fee = feeOfCents(job.approved_cents || 0, settings.commissionPercent, settings.gstOnFee);
+  const commissionPercent = await feePercentForJob(db, job, settings);
+  const fee = feeOfCents(job.approved_cents || 0, commissionPercent, settings.gstOnFee);
   const number = "TS-" + String(job.work_order || "").replace(/^WO-/, "");
   const gstLine = settings.gstOnFee
     ? `<p>GST on the fee ${money(fee.gst)}. This is a tax invoice.</p>`
     : "<p>GST on the fee: not charged. The platform is not registered for GST, so this is not a tax invoice yet.</p>";
   return page(number, `<p class="muted">${APP_NAME}</p><h1>${settings.gstOnFee ? "Tax invoice" : "Invoice"} ${esc(number)}</h1>
 <p>Platform fee on ${esc(job.work_order)}</p><p>${esc(job.title)}</p>
-<p>Agreed price ${money(job.approved_cents)}</p><p>Platform fee (${settings.commissionPercent}%) ${money(fee.fee)}</p>
+<p>Agreed price ${money(job.approved_cents)}</p><p>Platform fee (${commissionPercent}%) ${money(fee.fee)}</p>
 ${gstLine}
 <p>The fee is taken from the contractor’s payout. The manager does not receive this invoice and pays no fee.</p>`);
 }
@@ -328,14 +329,15 @@ async function invoiceLines(db, job) {
 
 async function feeLines(db, config, job) {
   const settings = await moneySettings(db, config);
-  const fee = feeOfCents(job.approved_cents || 0, settings.commissionPercent, settings.gstOnFee);
+  const commissionPercent = await feePercentForJob(db, job, settings);
+  const fee = feeOfCents(job.approved_cents || 0, commissionPercent, settings.gstOnFee);
   const number = "TS-" + String(job.work_order || "").replace(/^WO-/, "");
   const lines = [
     settings.gstOnFee ? "Tax invoice " + number : "Invoice " + number,
     "Platform fee on " + job.work_order,
     job.title,
     "Agreed price " + money(job.approved_cents),
-    "Platform fee (" + settings.commissionPercent + "%) " + money(fee.fee)
+    "Platform fee (" + commissionPercent + "%) " + money(fee.fee)
   ];
   lines.push(settings.gstOnFee ? "GST on the fee " + money(fee.gst) : "GST on the fee: not charged");
   return lines;

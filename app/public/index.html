@@ -1206,6 +1206,12 @@ const PHOTOS = {
   function daysLabel(weekends) { return weekends ? "Every day" : "Mon to Fri"; }
 
   function effectiveFeePct() {
+    if (state.remote && state.account && state.account.role === "contractor" && state.account.platformFeePercent != null) {
+      const p = Number(state.account.platformFeePercent) || 0;
+      const gstOn = state.account.platformGstOnFee != null ? state.account.platformGstOnFee : state.owner.gstOnFee;
+      const e = gstOn ? p * 1.1 : p;
+      return Math.round(e * 10) / 10;
+    }
     const p = Number(state.owner.feePercent) || 0;
     const e = state.owner.gstOnFee ? p * 1.1 : p;
     return Math.round(e * 10) / 10;
@@ -1942,6 +1948,7 @@ const PHOTOS = {
     state.ctx = {};
     state.title = "";
     if (screen === "calendar" && state.remote && window.StrataWire) window.StrataWire.loadCalendar();
+    if (screen === "contractors" && state.remote && window.StrataWire) window.StrataWire.loadContractorDirectory();
     render();
   }
   function push(screen, ctx, title) {
@@ -1997,7 +2004,8 @@ const PHOTOS = {
       blockedAsbestos: false,
       locationId: "",
       assetId: "",
-      assetName: ""
+      assetName: "",
+      notifyFavourites: false
     };
   }
   function startRequest(preset) {
@@ -2226,6 +2234,7 @@ const PHOTOS = {
       pay: payScreen,
       evidence: evidenceScreen,
       person: personScreen,
+      "invite-contractor": inviteContractorScreen,
       owner: ownerScreen,
       "building-new": buildingNewScreen,
       reports: reportsScreen,
@@ -2670,6 +2679,8 @@ const PHOTOS = {
       field("Launch radius (km)", "number", "owner.radiusKm", o.radiusKm) +
       '<p class="small muted">Cover is a circle around Flinders Street Station. It is ' + esc(String(o.radiusKm)) + " km now.</p>" +
       field("Contractor fee percentage", "number", "owner.feePercent", o.feePercent) +
+      (state.remote ? field("Invited contractor fee percentage (owner only)", "number", "owner.invitedFeePercent", o.invitedFeePercent != null ? o.invitedFeePercent : o.feePercent) +
+        '<p class="small muted">Managers who invite their own contractors use this fee until you change it. Accepted quotes keep the fee shown when the quote was sent.</p>' : "") +
       '<label class="check"><input type="checkbox" data-field="owner.gstOnFee"' + (o.gstOnFee ? " checked" : "") + "> <span>Add GST on the fee</span></label>" +
       '<p class="small">The fee stays at ' + esc(String(o.feePercent)) + "% until this is on. When it is on, the fee is that percentage plus 10% of the fee" + (o.gstOnFee ? " (now " + feePhrase() + ")" : " (15% would become 16.5%)") + ".</p>" +
       '<p class="small">On a ' + moneyShort(example) + " job the fee is " + money(fee) + ", the contractor receives " + money(receives(example)) + ", and the manager pays " + moneyShort(example) + ".</p>" +
@@ -2990,8 +3001,10 @@ const PHOTOS = {
 
   function contractorsScreen() {
     const trade = state.peopleTrade || "all";
+    const favouritesOnly = !!state.peopleFavouritesOnly;
     const query = String(state.peopleQuery || "").trim().toLowerCase();
     const list = state.contractors.filter(c => {
+      if (favouritesOnly && !c.favourite) return false;
       if (trade !== "all" && !offersTrade(c, trade)) return false;
       if (!query) return true;
       const names = c.trades.map(id => tradeById(id).name).join(" ");
@@ -3006,19 +3019,26 @@ const PHOTOS = {
       const ins = insuranceExpired(c)
         ? "Public liability insurance expired"
         : "Insurance to " + fmtDateShort(c.insuranceUntil) + ", $" + c.cover + "m cover";
-      return '<article class="card stack person-card"><div class="between"><h2>' + esc(c.name) + "</h2>" + (managerLive ? badge : (insuranceExpired(c) ? '<span class="pill pill-warn">Check insurance</span>' : badge)) + "</div>" +
+      const favTag = c.favourite ? '<span class="pill pill-muted">Favourite</span>' : "";
+      return '<article class="card stack person-card"><div class="between"><h2>' + esc(c.name) + "</h2><div class=\"row\">" + favTag + (managerLive ? badge : (insuranceExpired(c) ? '<span class="pill pill-warn">Check insurance</span>' : badge)) + "</div></div>" +
         '<p><span class="pill pill-trade" style="--hue:' + tradeById(c.trades[0]).hue + '">' + esc(names) + "</span></p>" +
         (managerLive ? "" : '<p class="cred">' + esc(c.licence) + " · valid to " + fmtDateShort(c.licenceUntil) + "</p><p class=\"cred\">" + esc(ins) + "</p>") +
         (show ? "<p>" + esc(c.years) + " years in the trade</p><p>" + esc(c.description) + "</p>" : '<p class="muted">Profile hidden until the contractor agrees to share it.</p>') +
         '<div class="row"><button class="btn btn-secondary" type="button" data-act="open-person" data-id="' + c.id + '">View profile</button>' +
-        (state.role === "manager" ? '<button class="btn btn-primary" type="button" data-act="invite-contractor" data-id="' + c.id + '">Invite</button>' : "") +
+        (state.remote && state.role === "manager" ? '<button class="btn btn-secondary" type="button" data-act="toggle-favourite" data-id="' + c.id + '">' + (c.favourite ? "Remove favourite" : "Add favourite") + "</button>" : "") +
         "</div></article>";
     }).join("");
     const opts = '<option value="all"' + (trade === "all" ? " selected" : "") + ">All trades</option>" + ALL_TRADES.map(t => '<option value="' + t.id + '"' + (trade === t.id ? " selected" : "") + ">" + esc(t.name) + "</option>").join("");
     const tradeLine = trade !== "all" ? " in " + tradeById(trade).name : "";
     const demo = state.demo ? " Sample contractors are shown in demo mode." : "";
-    const head = '<div class="list-head"><div><h1>Contractors</h1><p class="muted">' + list.length + (list.length === 1 ? " contractor" : " contractors") + tradeLine + "." + demo + "</p></div>" +
-      '<label class="field list-filter" for="ppl-trade">Trade<select id="ppl-trade" data-field="people.trade">' + opts + "</select></label></div>";
+    const favFilter = state.remote && state.role === "manager"
+      ? '<button class="chip" type="button" data-act="people-favourites" aria-pressed="' + (favouritesOnly ? "true" : "false") + '">My favourites</button>'
+      : "";
+    const inviteBtn = state.remote && state.role === "manager"
+      ? '<button class="btn btn-primary" type="button" data-act="open-invite-contractor">Invite my contractor</button>'
+      : "";
+    const head = '<div class="list-head"><div><h1>Contractors</h1><p class="muted">' + list.length + (list.length === 1 ? " contractor" : " contractors") + tradeLine + "." + demo + "</p></div><div class=\"row\">" + inviteBtn + favFilter +
+      '<label class="field list-filter" for="ppl-trade">Trade<select id="ppl-trade" data-field="people.trade">' + opts + "</select></label></div></div>";
     const search = '<label class="field list-search" for="ppl-q">Search contractors<input id="ppl-q" type="search" data-field="peopleQuery" value="' + esc(state.peopleQuery || "") + '" placeholder="Name, trade or licence"></label>';
     const body = list.length
       ? '<div class="card-grid">' + cards + "</div>"
@@ -3026,9 +3046,27 @@ const PHOTOS = {
     return '<div class="stack">' + head + search + body + "</div>";
   }
 
+  function inviteContractorScreen() {
+    const d = state.inviteDraft || { name: "", email: "", tradeId: "plumbing", mobile: "", buildingId: state.preferredBuildingId || (state.buildings[0] && state.buildings[0].id) || "" };
+    const tradeOpts = ALL_TRADES.map(t => '<option value="' + t.id + '"' + (d.tradeId === t.id ? " selected" : "") + ">" + esc(t.name) + "</option>").join("");
+    const buildingOpts = state.buildings.map(b => '<option value="' + esc(b.id) + '"' + (d.buildingId === b.id ? " selected" : "") + ">" + esc(b.name) + "</option>").join("");
+    return '<form class="stack" data-form="invite"><div class="card stack"><h2>Invite my contractor</h2><p class="small">They register, complete verification, and quote like any other contractor. You can favourite them after they appear here.</p>' +
+      field("Name", "text", "invite.name", d.name) +
+      field("Email", "email", "invite.email", d.email) +
+      field("Mobile (optional)", "text", "invite.mobile", d.mobile) +
+      '<label class="field">Trade<select data-field="invite.tradeId">' + tradeOpts + "</select></label>" +
+      (buildingOpts ? '<label class="field">Building<select data-field="invite.buildingId">' + buildingOpts + "</select></label>" : "") +
+      '<button class="btn btn-primary" type="submit" data-act="send-invite">Send invitation</button></div></form>';
+  }
+
   function personScreen() {
     const c = person(state.ctx.id);
     if (!c) return "<p>That contractor is not available.</p>";
+    const favBlock = state.remote && state.role === "manager"
+      ? '<div class="card stack"><h3>Private note (your organisation only)</h3>' +
+        field("Note", "text", "favourite.note." + c.id, state.favouriteNotes && state.favouriteNotes[c.id] != null ? state.favouriteNotes[c.id] : (c.favouriteNote || "")) +
+        '<div class="row"><button class="btn btn-secondary" type="button" data-act="toggle-favourite" data-id="' + c.id + '">' + (c.favourite ? "Remove favourite" : "Add favourite") + '</button><button class="btn btn-primary" type="button" data-act="save-favourite-note" data-id="' + c.id + '">Save note</button></div></div>'
+      : "";
     const names = c.trades.map(id => tradeById(id).name).join(", ");
     const ins = insuranceExpired(c) ? "Public liability insurance has expired." : "Public liability insurance valid to " + fmtDateShort(c.insuranceUntil) + ".";
     return '<div class="stack"><div class="card stack"><div class="between"><h2>' + esc(c.name) + "</h2>" + (insuranceExpired(c) ? '<span class="pill pill-warn">Insurance expired</span>' : (contractorShowsVerified(c) ? '<span class="pill pill-verified">Verified</span>' : '<span class="pill pill-muted">' + esc(c.badge || "Awaiting check") + "</span>")) + "</div>" +
@@ -3038,7 +3076,7 @@ const PHOTOS = {
       "<p>Verified licence: " + esc(c.licence) + ", valid to " + fmtDateShort(c.licenceUntil) + ".</p>" +
       "<p>" + esc(ins) + " Cover shown as $" + c.cover + " million.</p>" +
       "<p>ABN " + esc(c.abn) + " checked. " + (c.gst ? "GST registered." : "Not registered for GST.") + "</p>" +
-      "<p>Warranties and insurance are agreed between the manager and the contractor.</p></div></div>";
+      "<p>Warranties and insurance are agreed between the manager and the contractor.</p></div>" + favBlock + "</div>";
   }
 
   function jobCardManager(job) {
@@ -3354,7 +3392,9 @@ const PHOTOS = {
       '<p>Licence required: ' + esc(tradeById(d.tradeId).req) + "</p>" +
       '<span class="field">Minimum public liability insurance</span><p class="small muted">Platform minimum $' + platformMinInsurance() + ' million. You can ask for more, not less.</p><div class="row">' + insuranceChipValues(d).map(n => '<button class="chip" type="button" data-act="insurance" data-v="' + n + '" aria-pressed="' + (String(d.insurance) === String(n) ? "true" : "false") + '">$' + n + " million</button>").join("") + "</div>" +
       '<label class="check"><input type="checkbox" data-field="draft.swms"' + (d.swms ? " checked" : "") + (d.safety[4] === "yes" ? " disabled" : "") + "> <span>Safe work method statement required</span></label>" +
-      '<span class="field">Notice to residents</span><div class="row">' + NOTICES.map(x => '<button class="chip" type="button" data-act="notice" data-v="' + x.id + '" aria-pressed="' + (d.notice === x.id ? "true" : "false") + '">' + esc(x.label) + "</button>").join("") + "</div></div></div>";
+      '<span class="field">Notice to residents</span><div class="row">' + NOTICES.map(x => '<button class="chip" type="button" data-act="notice" data-v="' + x.id + '" aria-pressed="' + (d.notice === x.id ? "true" : "false") + '">' + esc(x.label) + "</button>").join("") + "</div>" +
+      (state.remote && state.account && state.account.role !== "contractor" ? '<label class="check"><input type="checkbox" data-field="draft.notifyFavourites"' + (d.notifyFavourites ? " checked" : "") + "> <span>Also notify my favourite contractors to quote (the job still appears for everyone)</span></label>" : "") +
+      "</div></div>";
   }
   function bookingSummary(d, b) {
     if (!d.date && !d.timeMode && !d.exactTime) return "No date or time chosen yet.";
@@ -3589,8 +3629,10 @@ const PHOTOS = {
       const gst = c.gst ? "Includes GST " + money(gstPart(q.price)) : "No GST (contractor not registered)";
       const canApprove = !over || q.committeeApproved;
       const verify = contractorShowsVerified(c) ? '<span class="pill pill-verified">Verified</span>' : '<span class="pill pill-muted">' + esc(c.badge || "Awaiting check") + "</span>";
-      return '<article class="card stack quote"><div class="who">' + avatar(c) + '<div><h3>' + esc(c.name) + '</h3><p class="small muted">' + c.years + ' years in the trade</p><div class="row">' + verify + licenceChip(c) + "</div></div></div>" +
-        '<p class="price">' + money(q.price) + "</p><p class=\"small\">" + gst + "</p>" +
+      const feeLine = q.commissionPercent != null ? '<p class="small muted">Platform fee locked at ' + esc(String(q.commissionPercent)) + "% on this quote.</p>" : "";
+      const fav = c.favourite ? '<span class="pill pill-muted">Favourite</span>' : "";
+      return '<article class="card stack quote"><div class="who">' + avatar(c) + '<div><h3>' + esc(c.name) + '</h3><p class="small muted">' + c.years + ' years in the trade</p><div class="row">' + fav + verify + licenceChip(c) + "</div></div></div>" +
+        '<p class="price">' + money(q.price) + "</p><p class=\"small\">" + gst + "</p>" + feeLine +
         '<div class="quote-facts"><p>Start: ' + esc(fmtDateLong(q.date)) + " at " + esc(fmtTime(q.time)) + "</p>" +
         "<p>" + esc(durationById(q.duration).label) + ", ends " + esc(fmtTime(endOf(q.time, q.duration, p.open, p.close))) + (q.duration === "2d" ? " the next working day" : "") + "</p></div>" +
         "<p>Included:</p><ul class=\"clean\">" + q.scope.map(s => "<li>" + esc(s) + "</li>").join("") + "</ul>" +
@@ -4596,9 +4638,18 @@ const PHOTOS = {
     if (act === "needs-you") { openNeedsYou(t.dataset.key || ""); return; }
     if (act === "jobs-filter") { state.jobsFilter = t.dataset.filter || "all"; state.needsYouKey = ""; render({ keepScroll: true }); return; }
     if (act === "building-filter") { state.buildingFilter = t.dataset.filter || "all"; render({ keepScroll: true }); return; }
-    if (act === "invite-contractor") {
-      const person = state.contractors.find(c => c.id === t.dataset.id);
-      toast(person ? "Invite saved for " + person.name + " (demo). They will get an email when invites are live." : "Invite saved (demo).");
+    if (act === "open-invite-contractor") {
+      state.inviteDraft = { name: "", email: "", tradeId: "plumbing", mobile: "", buildingId: state.preferredBuildingId || (state.buildings[0] && state.buildings[0].id) || "" };
+      push("invite-contractor", {}, "Invite contractor");
+      return;
+    }
+    if (act === "people-favourites") {
+      state.peopleFavouritesOnly = !state.peopleFavouritesOnly;
+      render({ keepScroll: true });
+      return;
+    }
+    if (act === "toggle-favourite" || act === "save-favourite-note" || act === "send-invite") {
+      if (state.remote && window.StrataWire) window.StrataWire.handle(act, t);
       return;
     }
     if (act === "open-person") { push("person", { id: t.dataset.id }, "Contractor"); return; }

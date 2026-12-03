@@ -1,6 +1,6 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
-import { moneySettings, releaseJobPayments } from "./payments.js";
+import { feePercentForJob, moneySettings, releaseJobPayments } from "./payments.js";
 import { feeOfCents } from "./rules.js";
 import { liveKeyProblem } from "./security-gate.js";
 import { APP_NAME } from "./branding.js";
@@ -62,7 +62,8 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
     const fail = req.body?.outcome === "fail";
     const live = liveKeyProblem(config.stripeSecretKey, config.stripePublishableKey);
     if (live) return sendError(res, 400, live);
-    const split = feeOfCents(row.amount_cents, settings.commissionPercent, settings.gstOnFee);
+    const commissionPercent = await feePercentForJob(db, job, settings);
+    const split = feeOfCents(row.amount_cents, commissionPercent, settings.gstOnFee);
     const id = newId();
     const now = new Date().toISOString();
     const releaseOn = row.kind === "final" ? "complete" : "arrival";
