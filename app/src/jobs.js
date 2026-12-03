@@ -599,6 +599,8 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
     closeState: job.closed_at ? "closed" : (await closeReady(db, job)).ok ? "ready" : "",
     closedAt: job.closed_at || "",
     stage: job.stage,
+    reviewEndsAt: job.review_ends_at || "",
+    depositDueAt: job.deposit_due_at || "",
     postedAt: Date.parse(job.created_at) || Date.now(),
     access: showAddress ? building.access_note : "",
     phone: showAddress ? (payload.phone || "") : "",

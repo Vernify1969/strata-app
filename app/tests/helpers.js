@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import { createApp } from "../src/create-app.js";
+import { startServerTimers, stopServerTimers } from "../src/maintenance.js";
 
 export async function startApp(overrides = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "strata-"));
@@ -27,11 +28,15 @@ export async function startApp(overrides = {}) {
   const { port } = server.address();
   const listenBase = `http://127.0.0.1:${port}`;
   if (!overrides.publicBaseUrl) config.publicBaseUrl = listenBase;
+  const timers = overrides.serverTimers === false
+    ? null
+    : startServerTimers({ db: app.locals.db, mail: app.locals.mail, config });
   return {
     base: listenBase,
     config,
     app,
     async close() {
+      if (timers) stopServerTimers();
       await new Promise(resolve => server.close(resolve));
     }
   };

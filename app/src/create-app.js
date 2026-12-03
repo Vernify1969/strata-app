@@ -28,7 +28,7 @@ import { registerAssistantRoutes } from "./assistant.js";
 import { cleanAssistantName, registerChloeRoutes } from "./chloe.js";
 import { registerOwnerOffice } from "./owner-office.js";
 import { DEMO_OWNER, ownerSetupProblem, seedDemo } from "./demo-seed.js";
-import { catchUpMaintenance } from "./maintenance.js";
+import { catchUpMaintenance, runDueTimers } from "./maintenance.js";
 import { registerAdminRoutes } from "./admin.js";
 import { mapTiles } from "./config.js";
 import {
@@ -646,8 +646,9 @@ export async function createApp(config) {
   app.post("/api/cron/run", async (req, res) => {
     const provided = cronToken(req);
     if (!secretMatches(provided, config.cronSecret)) return sendError(res, 401, "The cron request was not accepted.");
+    const due = await runDueTimers(db, mail, config);
     const result = await catchUpMaintenance(db, mail, config);
-    res.json({ ok: true, days: result.days, runs: result.results.length });
+    res.json({ ok: true, due, days: result.days, runs: result.results.length });
   });
 
   app.use("/api", (req, res) => {

@@ -3247,7 +3247,8 @@ const PHOTOS = {
       '<button class="btn btn-ghost" type="button" data-act="release-slot" data-id="' + job.id + '">Release the unpaid slot <span class="demo">Demo</span></button></div>';
   }
   function reviewPanel(job) {
-    const leftMs = (job.reviewStartedAt || Date.now()) + 72 * 3600000 - Date.now();
+    const reviewEnd = job.reviewEndsAt ? Date.parse(job.reviewEndsAt) : ((job.reviewStartedAt || Date.now()) + 72 * 3600000);
+    const leftMs = reviewEnd - Date.now();
     const leftH = Math.max(0, leftMs / 3600000);
     const about = leftH <= 0 ? "the time has ended" : "about " + Math.max(1, Math.round(leftH)) + (Math.round(leftH) === 1 ? " hour" : " hours") + " left";
     const q = quoteById(job.awardedQuoteId);

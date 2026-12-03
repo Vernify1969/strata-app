@@ -99,7 +99,7 @@ export async function releaseDueArrivalDeposits(db, config, now = new Date()) {
   return released;
 }
 
-export async function runMaintenance(db, mail, config, now = new Date()) {
+export async function runDueTimers(db, mail, config, now = new Date()) {
   const alerts = await sendDueAlerts(db, mail, todayIn("Australia/Melbourne", now));
   const reviews = await remindOpenReviews(db, mail, now);
   const released = await releaseExpiredReviews(db, config, now);
@@ -108,6 +108,11 @@ export async function runMaintenance(db, mail, config, now = new Date()) {
   const captures = await captureExpiringHolds(db, config, now);
   const overdue = await chaseOverdueRequests(db, mail, config, now);
   const invoices = await chaseMissingInvoices(db, mail, now);
+  return { alerts, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices };
+}
+
+export async function runMaintenance(db, mail, config, now = new Date()) {
+  const due = await runDueTimers(db, mail, config, now);
   const reports = await sendScheduledReports(db, mail, now, config);
   let backup = null;
   if (!config.databaseUrl && config.databasePath && config.backupPath) {
@@ -115,7 +120,7 @@ export async function runMaintenance(db, mail, config, now = new Date()) {
     const dest = path.join(config.backupPath, `strata-${day}.db`);
     backup = await backupDatabase(db, dest);
   }
-  return { alerts, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, reports, backup };
+  return { ...due, reports, backup };
 }
 
 export function melbourneDay(now = new Date()) {
@@ -152,21 +157,44 @@ export async function catchUpMaintenance(db, mail, config, now = new Date()) {
   return { days, results };
 }
 
-export function startMaintenance({ db, mail, config }) {
-  const run = () => {
-    catchUpMaintenance(db, mail, config).catch(err => {
-      console.error("The daily check failed:", err instanceof Error ? err.message : "unknown error");
-    });
-  };
-  run();
-  const arm = () => {
-    moneySettings(db, config).then(settings => {
-      const hours = Math.min(168, Math.max(1, Number(settings.reminderCheckHours || 3)));
-      const timer = setTimeout(() => { run(); arm(); }, hours * 60 * 60 * 1000);
-      if (typeof timer.unref === "function") timer.unref();
-    }).catch(err => {
-      console.error("The daily check failed:", err instanceof Error ? err.message : "unknown error");
-    });
-  };
-  arm();
+let dueTimerHandle = null;
+let lastDailyMaintenanceDay = "";
+
+function timerTickMs(config) {
+  const ms = Number(config.timerTickMs || 60_000);
+  return Math.min(300_000, Math.max(15_000, ms));
 }
+
+export function stopServerTimers() {
+  if (dueTimerHandle) clearInterval(dueTimerHandle);
+  dueTimerHandle = null;
+  lastDailyMaintenanceDay = "";
+}
+
+export function startServerTimers({ db, mail, config }) {
+  stopServerTimers();
+  const log = (err) => console.error("The server timers failed:", err instanceof Error ? err.message : "unknown error");
+  lastDailyMaintenanceDay = melbourneDay();
+  const tick = async () => {
+    try {
+      await runDueTimers(db, mail, config);
+      const today = melbourneDay();
+      if (today !== lastDailyMaintenanceDay) {
+        lastDailyMaintenanceDay = today;
+        await catchUpMaintenance(db, mail, config);
+      }
+    } catch (err) {
+      log(err);
+    }
+  };
+  (async () => {
+    await catchUpMaintenance(db, mail, config);
+    await runDueTimers(db, mail, config);
+    dueTimerHandle = setInterval(() => { tick().catch(log); }, timerTickMs(config));
+    if (typeof dueTimerHandle.unref === "function") dueTimerHandle.unref();
+  })().catch(log);
+  return { stop: stopServerTimers };
+}
+
+/** @deprecated use startServerTimers */
+export const startMaintenance = startServerTimers;
