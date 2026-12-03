@@ -49,6 +49,9 @@ export function dayOffset(days) {
   return date.toISOString().slice(0, 10);
 }
 
+export const TINY_JPEG = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+export const MINIMAL_MP4 = "data:video/mp4;base64," + Buffer.from("000000186674797069736f6d0000020049736f6d69736f32617663316d703431", "hex").toString("base64");
+
 export function client(base, extraHeaders = {}) {
   const jar = new Map();
   return async function api(method, urlPath, body) {

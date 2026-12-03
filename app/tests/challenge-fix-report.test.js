@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { client, dayOffset, lastLink, startApp } from "./helpers.js";
+import { client, dayOffset, lastLink, startApp, TINY_JPEG, MINIMAL_MP4 } from "./helpers.js";
 import { fixRequestReportLines } from "../src/report-tax.js";
 
 async function signIn(api, server, details) {
@@ -10,8 +10,6 @@ async function signIn(api, server, details) {
   await api("GET", link.slice(link.indexOf("/api/")));
   assert.equal((await api("POST", "/api/login", { email: details.email, password: details.password })).status, 200);
 }
-
-const tinyPhoto = "data:image/png;base64," + Buffer.from("challenge-photo").toString("base64");
 
 test("the property job report lists fix requests, 72-hour review, and manager challenge photos", async () => {
   const server = await startApp();
@@ -46,13 +44,13 @@ test("the property job report lists fix requests, 72-hour review, and manager ch
     await plumber("POST", "/api/jobs/" + id + "/safety", { answers: ["yes", "yes", "yes", "yes", "yes"] });
     await plumber("POST", "/api/jobs/" + id + "/start", {});
     for (let n = 0; n < 3; n += 1) {
-      await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng });
-      await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "photo", lat: building.lat, lng: building.lng });
+      await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng, data: TINY_JPEG });
+      await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "photo", lat: building.lat, lng: building.lng, data: TINY_JPEG });
     }
-    await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "video", lat: building.lat, lng: building.lng });
+    await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "video", lat: building.lat, lng: building.lng, data: MINIMAL_MP4 });
     await plumber("POST", "/api/jobs/" + id + "/submit-work", {});
 
-    assert.equal((await pat("POST", "/api/jobs/" + id + "/challenge-evidence", { data: tinyPhoto })).status, 201);
+    assert.equal((await pat("POST", "/api/jobs/" + id + "/challenge-evidence", { data: TINY_JPEG })).status, 201);
     await pat("POST", "/api/jobs/" + id + "/challenge", { items: ["Replace washer"], note: "Still wet" });
     db.prepare("UPDATE jobs SET stage = 'released', approved_cents = 9000, closed_at = ? WHERE id = ?").run("2026-10-20T00:00:00.000Z", id);
 

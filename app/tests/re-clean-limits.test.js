@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { client, dayOffset, lastLink, startApp } from "./helpers.js";
+import { client, dayOffset, lastLink, startApp, TINY_JPEG, MINIMAL_MP4 } from "./helpers.js";
 
 async function signIn(api, server, details) {
   assert.equal((await api("POST", "/api/register", details)).status, 201);
@@ -15,26 +15,24 @@ async function onsiteToReview(plumber, alex, id, building) {
   await plumber("POST", "/api/jobs/" + id + "/safety", { answers: ["yes", "yes", "yes", "yes", "yes"] });
   await plumber("POST", "/api/jobs/" + id + "/start", {});
   for (let n = 0; n < 3; n += 1) {
-    await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng });
-    await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "photo", lat: building.lat, lng: building.lng });
+    await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng, data: TINY_JPEG });
+    await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "photo", lat: building.lat, lng: building.lng, data: TINY_JPEG });
   }
-  await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "video", lat: building.lat, lng: building.lng });
+  await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "video", lat: building.lat, lng: building.lng, data: MINIMAL_MP4 });
   const submitted = await plumber("POST", "/api/jobs/" + id + "/submit-work", {});
   assert.equal(submitted.json.stage, "review0");
 }
 
-const tinyPhoto = "data:image/png;base64," + Buffer.from("challenge-photo").toString("base64");
-
 async function challengePhoto(manager, id) {
-  const res = await manager("POST", "/api/jobs/" + id + "/challenge-evidence", { data: tinyPhoto });
+  const res = await manager("POST", "/api/jobs/" + id + "/challenge-evidence", { data: TINY_JPEG });
   assert.equal(res.status, 201);
 }
 
 async function fixEvidence(plumber, id, building, stage) {
   for (let n = 0; n < 2; n += 1) {
-    await plumber("POST", "/api/jobs/" + id + "/evidence", { stage, kind: "photo", lat: building.lat, lng: building.lng });
+    await plumber("POST", "/api/jobs/" + id + "/evidence", { stage, kind: "photo", lat: building.lat, lng: building.lng, data: TINY_JPEG });
   }
-  await plumber("POST", "/api/jobs/" + id + "/evidence", { stage, kind: "video", lat: building.lat, lng: building.lng });
+  await plumber("POST", "/api/jobs/" + id + "/evidence", { stage, kind: "video", lat: building.lat, lng: building.lng, data: MINIMAL_MP4 });
 }
 
 test("a job allows one fix and one final fix, then releases payment", async () => {

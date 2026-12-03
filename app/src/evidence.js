@@ -157,7 +157,8 @@ export function registerEvidenceRoutes(app, { db, config, mail, sendError, requi
     if (!STAGES.has(stage)) return sendError(res, 400, "Choose which part of the job this evidence is for.");
     const stageRows = await db.prepare("SELECT kind FROM job_evidence WHERE job_id = ? AND stage = ?").all(job.id, stage);
     if (kind === "video" && stageRows.some(row => row.kind === "video")) return sendError(res, 400, "You can add one video for this stage.");
-    const photoCount = (await db.prepare("SELECT COUNT(*) AS n FROM job_evidence WHERE job_id = ? AND kind = 'photo'").get(job.id)).n;
+    const photoCount = (await db.prepare(`SELECT COUNT(*) AS n FROM job_evidence
+      WHERE job_id = ? AND kind = 'photo' AND stage IN ('before', 'after', 'fix1', 'fix2')`).get(job.id)).n;
     if (kind === "photo" && photoCount >= JOB_PHOTO_LIMIT) return sendError(res, 400, "You can add up to 10 photos for this job.");
     const check = await distanceCheck(db, job, req.body);
     if (check.error) return sendError(res, 400, check.error);
@@ -193,7 +194,7 @@ export function registerEvidenceRoutes(app, { db, config, mail, sendError, requi
     const existing = await db.prepare("SELECT kind FROM job_evidence WHERE job_id = ? AND stage = ?").all(job.id, stage);
     if (existing.filter(row => row.kind === "photo").length >= 10) return sendError(res, 400, "You can add up to 10 photos for this challenge.");
     const id = newId();
-    const stored = await writeEvidence(config, id, "photo", req.body?.data);
+    const stored = await writeEvidence(config, job.id, id, "photo", req.body?.data);
     if (stored.error) return sendError(res, 400, stored.error);
     await db.prepare("INSERT INTO job_evidence (id, job_id, stage, kind, distance_m, stored_name, content_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
       id, job.id, stage, "photo", null, stored.name, stored.type, new Date().toISOString()

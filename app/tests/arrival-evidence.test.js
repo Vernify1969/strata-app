@@ -1,11 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { client, dayOffset, lastLink, startApp } from "./helpers.js";
+import { client, dayOffset, lastLink, startApp, TINY_JPEG, MINIMAL_MP4 } from "./helpers.js";
 import { remindOpenReviews } from "../src/maintenance.js";
-
-const tinyJpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
-const minimalMp4 = "data:video/mp4;base64," + Buffer.from("000000186674797069736f6d0000020049736f6d69736f32617663316d703431", "hex").toString("base64");
 
 async function signIn(api, server, details) {
   assert.equal((await api("POST", "/api/register", details)).status, 201);
@@ -55,20 +52,18 @@ test("arrival, evidence and a safety stop are saved, and the review reminder goe
     assert.equal((await plumber("POST", "/api/jobs/" + id + "/safety", { answers: ["yes", "yes", "yes", "yes", "yes"] })).status, 200);
     assert.equal((await plumber("POST", "/api/jobs/" + id + "/start", {})).json.stage, "onsite");
 
-    assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng, far: true, data: tinyJpeg })).status, 400);
+    assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng, far: true, data: TINY_JPEG })).status, 400);
     for (let n = 0; n < 3; n += 1) {
-      assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng, data: tinyJpeg })).status, 201);
-      assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "photo", lat: building.lat, lng: building.lng, data: tinyJpeg })).status, 201);
+      assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng, data: TINY_JPEG })).status, 201);
+      assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "photo", lat: building.lat, lng: building.lng, data: TINY_JPEG })).status, 201);
     }
-    const video = await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "video", lat: building.lat, lng: building.lng, data: minimalMp4 });
+    const video = await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "video", lat: building.lat, lng: building.lng, data: MINIMAL_MP4 });
     assert.equal(video.status, 201);
     const file = await plumber("GET", "/api/jobs/" + id + "/evidence/" + video.json.id);
     assert.equal(file.status, 200);
     const submitted = await plumber("POST", "/api/jobs/" + id + "/submit-work", {});
     assert.equal(submitted.json.stage, "review0");
-    assert.equal((await alex("POST", "/api/jobs/" + id + "/challenge-evidence", {
-      data: "data:image/png;base64," + Buffer.from("wet-tap").toString("base64")
-    })).status, 201);
+    assert.equal((await alex("POST", "/api/jobs/" + id + "/challenge-evidence", { data: TINY_JPEG })).status, 201);
     const challenged = await alex("POST", "/api/jobs/" + id + "/challenge", { items: ["Replace the washer"], note: "It still drips" });
     assert.equal(challenged.json.stage, "fix1");
     assert.equal((await alex("GET", "/api/jobs/" + id)).json.job.challenges[0].note, "It still drips");
