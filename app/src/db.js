@@ -3,6 +3,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { STARTING_POSTCODES } from "./area.js";
 import { holidaysForDatabase } from "./holidays.js";
+import { applyVersionedMigrations } from "./db-safety.js";
 
 export async function openDatabase(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -680,6 +681,7 @@ async function migrate(db) {
     }
     await db.exec("PRAGMA user_version = 29");
   }
+  await applyVersionedMigrations(db);
 }
 
 async function tableExists(db, name) {

@@ -99,6 +99,7 @@ test("the owner can pause a payout, review a document, disable a code, and expor
       kind: "contractor", name: "Sam Okonkwo", businessName: "Sam Plumbing", email: "sam@plumbing.example",
       mobile: "0400222333", password: "Pipes123", confirm: "Pipes123", agree: true
     });
+    await plumber("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
     const doc = await plumber("POST", "/api/documents", {
       kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
       dataBase64: Buffer.from("%PDF-1.4\n(Insurance policy POL-1 Expiry: 2027-06-01)\n%%EOF").toString("base64"),
@@ -107,7 +108,8 @@ test("the owner can pause a payout, review a document, disable a code, and expor
     const quote = await plumber("POST", "/api/jobs/" + job.json.job.id + "/quotes", {
       price: 400, scope: ["Replace the washer"], date: "2026-12-01", time: "09:00", depositType: "none"
     });
-    await manager("POST", "/api/jobs/" + job.json.job.id + "/approve", { quoteId: quote.json.quoteId });
+    const approved = await manager("POST", "/api/jobs/" + job.json.job.id + "/approve", { quoteId: quote.json.quoteId });
+    assert.equal(approved.status, 200);
     const db = server.app.locals.db;
     const org = db.prepare("SELECT organisation_id FROM jobs WHERE id = ?").get(job.json.job.id).organisation_id;
     db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at)

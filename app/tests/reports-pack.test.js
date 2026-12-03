@@ -147,7 +147,7 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     assert.equal((await alex("PATCH", "/api/me/report-schedule", { schedule: "monthly" })).status, 200);
     assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z")), 1);
     assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z")), 0);
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 29);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 30);
     db.close();
     const page = await (await fetch(server.base + "/")).text();
     assert.match(page, /Maintenance reports/);

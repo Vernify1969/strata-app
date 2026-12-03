@@ -1,4 +1,5 @@
 import { audit } from "./db.js";
+import { withTransaction } from "./db-safety.js";
 import { newId } from "./ids.js";
 import { feeOfCents } from "./rules.js";
 import { liveKeyProblem, securityGateOpen } from "./security-gate.js";
@@ -118,11 +119,13 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     }
     const status = "requires_payment";
     const authorizeExpires = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
-    await db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at, kind, urgent_fee_cents, authorize_expires_at, release_on)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, ?, ?, ?)`).run(
-      id, job.id, job.organisation_id, amount, fee, net, status, key, providerRef, now, kind, urgent, authorizeExpires, releaseOn
-    );
-    await audit(db, { actorId: req.user.id, organisationId: job.organisation_id, action: "payment.created", subjectType: "payment", subjectId: id, detail: { holder: "stripe", amount, kind, releaseOn } });
+    await withTransaction(db, async () => {
+      await db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at, kind, urgent_fee_cents, authorize_expires_at, release_on)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, ?, ?, ?)`).run(
+        id, job.id, job.organisation_id, amount, fee, net, status, key, providerRef, now, kind, urgent, authorizeExpires, releaseOn
+      );
+      await audit(db, { actorId: req.user.id, organisationId: job.organisation_id, action: "payment.created", subjectType: "payment", subjectId: id, detail: { holder: "stripe", amount, kind, releaseOn } });
+    });
     const body = publicPayment(await db.prepare("SELECT * FROM payments WHERE id = ?").get(id));
     res.status(201).json(body);
   });

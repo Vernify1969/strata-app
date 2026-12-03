@@ -38,6 +38,7 @@ export function loadConfig(overrides = {}) {
   const demoMode = overrides.demoMode ?? process.env.DEMO_MODE === "1";
   const publicBaseUrl = (overrides.publicBaseUrl ?? process.env.PUBLIC_BASE_URL ?? process.env.RENDER_EXTERNAL_URL ?? `http://127.0.0.1:${port}`).replace(/\/$/, "");
   const databasePath = overrides.databasePath || process.env.DATABASE_PATH || path.join(root, "var", "strata.db");
+  const backupPath = overrides.backupPath || process.env.BACKUP_PATH || path.join(root, "var", "backups");
   const cookieSecure = overrides.cookieSecure ?? (process.env.COOKIE_SECURE === "1" || publicBaseUrl.startsWith("https://"));
   return {
     root,
@@ -45,6 +46,7 @@ export function loadConfig(overrides = {}) {
     demoMode,
     publicBaseUrl,
     databasePath: path.isAbsolute(databasePath) ? databasePath : path.resolve(root, databasePath),
+    backupPath: path.isAbsolute(backupPath) ? backupPath : path.resolve(root, backupPath),
     outboxPath: overrides.outboxPath || path.join(root, "var", "outbox.jsonl"),
     devMailbox: demoMode || (overrides.devMailbox ?? process.env.DEV_MAILBOX === "1"),
     cookieSecure,

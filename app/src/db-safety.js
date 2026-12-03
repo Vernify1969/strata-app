@@ -1,0 +1,146 @@
+import fs from "node:fs";
+import path from "node:path";
+import { newId } from "./ids.js";
+
+export const SAFETY_SCHEMA_VERSION = 30;
+
+const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
+
+const MIGRATIONS = [
+  {
+    version: 30,
+    name: "money_and_job_integrity",
+    async up(db) {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+          version INTEGER PRIMARY KEY,
+          name TEXT NOT NULL,
+          applied_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS database_backups (
+          id TEXT PRIMARY KEY,
+          path TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          bytes INTEGER NOT NULL
+        );
+      `);
+      await db.exec(`
+        CREATE TRIGGER IF NOT EXISTS payments_money_integrity_insert BEFORE INSERT ON payments
+        BEGIN
+          SELECT RAISE(ABORT, 'Payment amount must equal fee plus net, and cannot be negative.')
+          WHERE NEW.amount_cents != NEW.fee_cents + NEW.net_cents
+            OR NEW.amount_cents < 0 OR NEW.fee_cents < 0 OR NEW.net_cents < 0;
+        END;
+        CREATE TRIGGER IF NOT EXISTS payments_money_integrity_update BEFORE UPDATE ON payments
+        BEGIN
+          SELECT RAISE(ABORT, 'Payment amount must equal fee plus net, and cannot be negative.')
+          WHERE NEW.amount_cents != NEW.fee_cents + NEW.net_cents
+            OR NEW.amount_cents < 0 OR NEW.fee_cents < 0 OR NEW.net_cents < 0;
+        END;
+        CREATE TRIGGER IF NOT EXISTS payments_provider_integrity_insert BEFORE INSERT ON payments
+        BEGIN
+          SELECT RAISE(ABORT, 'A payment in progress must have a provider reference.')
+          WHERE NEW.status IN ('requires_payment', 'requires_capture', 'succeeded')
+            AND (NEW.provider_ref IS NULL OR NEW.provider_ref = '');
+        END;
+        CREATE TRIGGER IF NOT EXISTS payments_provider_integrity_update BEFORE UPDATE ON payments
+        BEGIN
+          SELECT RAISE(ABORT, 'A payment in progress must have a provider reference.')
+          WHERE NEW.status IN ('requires_payment', 'requires_capture', 'succeeded')
+            AND (NEW.provider_ref IS NULL OR NEW.provider_ref = '');
+        END;
+        CREATE TRIGGER IF NOT EXISTS jobs_booking_integrity_insert BEFORE INSERT ON jobs
+        BEGIN
+          SELECT RAISE(ABORT, 'This job stage needs a contractor and an approved quote.')
+          WHERE NEW.stage IN (${BOOKED_STAGES})
+            AND (NEW.awarded_quote_id IS NULL OR NEW.awarded_quote_id = ''
+              OR NEW.contractor_user_id IS NULL OR NEW.contractor_user_id = '');
+        END;
+        CREATE TRIGGER IF NOT EXISTS jobs_booking_integrity_update BEFORE UPDATE ON jobs
+        BEGIN
+          SELECT RAISE(ABORT, 'This job stage needs a contractor and an approved quote.')
+          WHERE NEW.stage IN (${BOOKED_STAGES})
+            AND (NEW.awarded_quote_id IS NULL OR NEW.awarded_quote_id = ''
+              OR NEW.contractor_user_id IS NULL OR NEW.contractor_user_id = '');
+        END;
+      `);
+    },
+    async down(db) {
+      await db.exec(`
+        DROP TRIGGER IF EXISTS payments_money_integrity_insert;
+        DROP TRIGGER IF EXISTS payments_money_integrity_update;
+        DROP TRIGGER IF EXISTS payments_provider_integrity_insert;
+        DROP TRIGGER IF EXISTS payments_provider_integrity_update;
+        DROP TRIGGER IF EXISTS jobs_booking_integrity_insert;
+        DROP TRIGGER IF EXISTS jobs_booking_integrity_update;
+        DROP TABLE IF EXISTS database_backups;
+      `);
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(SAFETY_SCHEMA_VERSION);
+      await db.exec("PRAGMA user_version = 29");
+    }
+  }
+];
+
+export async function withTransaction(db, fn) {
+  await db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = await fn();
+    await db.exec("COMMIT");
+    return result;
+  } catch (err) {
+    try { await db.exec("ROLLBACK"); } catch { /* the connection may already be unusable */ }
+    throw err;
+  }
+}
+
+export async function applyVersionedMigrations(db) {
+  const version = Number((await db.prepare("PRAGMA user_version").get()).user_version || 0);
+  for (const migration of MIGRATIONS) {
+    if (version >= migration.version) continue;
+    await withTransaction(db, async () => {
+      await migration.up(db);
+      await db.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)")
+        .run(migration.version, migration.name, new Date().toISOString());
+      await db.exec(`PRAGMA user_version = ${migration.version}`);
+    });
+  }
+}
+
+export async function rollbackMigration(db, version) {
+  const migration = MIGRATIONS.find(row => row.version === version);
+  if (!migration) throw new Error("Unknown migration version " + version);
+  await withTransaction(db, async () => {
+    await migration.down(db);
+  });
+}
+
+export async function backupDatabase(db, destPath) {
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  await db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  const escaped = String(destPath).replace(/'/g, "''");
+  await db.exec(`VACUUM INTO '${escaped}'`);
+  const bytes = fs.statSync(destPath).size;
+  const row = { id: newId(), path: destPath, created_at: new Date().toISOString(), bytes };
+  try {
+    await db.prepare("INSERT INTO database_backups (id, path, created_at, bytes) VALUES (?, ?, ?, ?)")
+      .run(row.id, row.path, row.created_at, row.bytes);
+  } catch {
+    /* backup metadata table may not exist yet */
+  }
+  return row;
+}
+
+export function restoreDatabase(backupPath, livePath) {
+  if (!fs.existsSync(backupPath)) throw new Error("Backup file is missing.");
+  fs.mkdirSync(path.dirname(livePath), { recursive: true });
+  fs.copyFileSync(backupPath, livePath);
+  for (const suffix of ["-wal", "-shm"]) {
+    try { fs.unlinkSync(livePath + suffix); } catch { /* no wal sidecar */ }
+  }
+}
+
+export async function integrityTriggersPresent(db) {
+  const names = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger'").all())
+    .map(row => row.name);
+  return names.includes("payments_money_integrity_insert") && names.includes("jobs_booking_integrity_update");
+}

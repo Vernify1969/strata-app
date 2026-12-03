@@ -34,7 +34,7 @@ test("DATABASE_URL can use Postgres, including an in-memory server", async () =>
   await db.prepare("INSERT INTO organisations (id, name, world, created_at) VALUES (?, ?, 'common', ?)").run("org-1", "Harbour View", now);
   const row = await db.prepare("SELECT name FROM organisations WHERE id = ?").get("org-1");
   assert.equal(row.name, "Harbour View");
-  assert.equal((await db.prepare("SELECT version FROM schema_migrations").get()).version, 28);
+  assert.equal((await db.prepare("SELECT version FROM schema_migrations").get()).version, 30);
   await db.close();
 
   const server = await startApp({ databaseUrl: "pgmem://app", demoMode: true });

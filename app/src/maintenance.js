@@ -3,7 +3,9 @@ import { chaseOverdueRequests } from "./payment-requests.js";
 import { chaseMissingInvoices, sendScheduledReports } from "./reports-pack.js";
 import { applyTemplate } from "./mail.js";
 import { captureExpiringHolds, moneySettings, releaseJobPayments, tryReleaseArrivalDeposits } from "./payments.js";
+import path from "node:path";
 import { APP_NAME } from "./branding.js";
+import { backupDatabase } from "./db-safety.js";
 
 function todayIn(timeZone, now) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -107,7 +109,13 @@ export async function runMaintenance(db, mail, config, now = new Date()) {
   const overdue = await chaseOverdueRequests(db, mail, config, now);
   const invoices = await chaseMissingInvoices(db, mail, now);
   const reports = await sendScheduledReports(db, mail, now);
-  return { alerts, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, reports };
+  let backup = null;
+  if (!config.databaseUrl && config.databasePath && config.backupPath) {
+    const day = todayIn("Australia/Melbourne", now);
+    const dest = path.join(config.backupPath, `strata-${day}.db`);
+    backup = await backupDatabase(db, dest);
+  }
+  return { alerts, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, reports, backup };
 }
 
 export function melbourneDay(now = new Date()) {

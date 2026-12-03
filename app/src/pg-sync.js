@@ -61,7 +61,7 @@ export async function openPostgres(url, options = {}) {
     for (const statement of statements(POSTGRES_SCHEMA)) {
       await client.query(statement);
     }
-    await client.query("INSERT INTO schema_migrations (version) VALUES (28) ON CONFLICT DO NOTHING");
+    await client.query("INSERT INTO schema_migrations (version) VALUES (30) ON CONFLICT DO NOTHING");
   }
   return {
     prepare(sql) {
