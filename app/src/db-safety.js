@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 33;
+export const SAFETY_SCHEMA_VERSION = 34;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -140,6 +140,28 @@ const MIGRATIONS = [
       await db.exec("DROP TABLE IF EXISTS push_deliveries");
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(33);
       await db.exec("PRAGMA user_version = 32");
+    }
+  },
+  {
+    version: 34,
+    name: "queued_pushes",
+    async up(db) {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS queued_pushes (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          body TEXT NOT NULL,
+          deliver_at TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          sent_at TEXT NOT NULL DEFAULT ''
+        );
+      `);
+    },
+    async down(db) {
+      await db.exec("DROP TABLE IF EXISTS queued_pushes");
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(34);
+      await db.exec("PRAGMA user_version = 33");
     }
   }
 ];

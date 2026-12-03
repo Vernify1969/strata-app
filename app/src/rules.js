@@ -101,6 +101,14 @@ function addIsoDays(iso, days) {
   return date.toISOString().slice(0, 10);
 }
 
+export function calendarAddDays(iso, days) {
+  return addIsoDays(iso, days);
+}
+
+export function wallClockToUtc(isoDay, hm, timeZone) {
+  return new Date(zonedTimeToMs(isoDay, hm, timeZone)).toISOString();
+}
+
 function weekday(iso) {
   const [year, month, day] = iso.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay();

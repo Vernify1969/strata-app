@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { client, lastLink, startApp } from "./helpers.js";
-import { deliverNotice, quietHoursActive } from "../src/notify.js";
+import {
+  deliverNotice,
+  flushQueuedPushes,
+  genericPushText,
+  nextQuietPushAt,
+  quietHoursActive
+} from "../src/notify.js";
 
 async function signIn(api, server, details) {
   assert.equal((await api("POST", "/api/register", details)).status, 201);
@@ -10,7 +16,23 @@ async function signIn(api, server, details) {
   assert.equal((await api("POST", "/api/login", { email: details.email, password: details.password })).status, 200);
 }
 
-test("quotes, approvals, arrivals, review and expiry can trigger push deliveries", async () => {
+test("push copy is short and hides names, prices and job titles", () => {
+  const quote = genericPushText({ event: "quote", subject: "New quote: Kitchen tap" });
+  assert.equal(quote.title, "New quote received");
+  assert.equal(quote.body, "New quote received");
+  assert.doesNotMatch(quote.title + quote.body, /tap|kitchen|\$/i);
+
+  const msg = genericPushText({ event: "msg", subject: "New message on Boiler" });
+  assert.equal(msg.title, "Message received");
+
+  const review = genericPushText({ event: "review", subject: "Fix requested: Roof" });
+  assert.equal(review.title, "Challenge received");
+
+  const ends = genericPushText({ event: "review", subject: "24 hours left to review the work" });
+  assert.equal(ends.title, "Review ends soon");
+});
+
+test("quotes, approvals, arrivals, review and expiry use generic push deliveries", async () => {
   const server = await startApp({ securityGate: true });
   const manager = client(server.base);
   const plumber = client(server.base);
@@ -46,49 +68,75 @@ test("quotes, approvals, arrivals, review and expiry can trigger push deliveries
     });
     assert.equal(quote.status, 201);
     const db = server.app.locals.db;
-    let pushes = db.prepare("SELECT title FROM push_deliveries WHERE user_id = (SELECT id FROM users WHERE email = 'alex@harbour.example')").all();
-    assert.ok(pushes.some(row => row.title === "New quote: Tap"));
+    const managerId = db.prepare("SELECT id FROM users WHERE email = 'alex@harbour.example'").get().id;
+  let pushes = db.prepare("SELECT title, body FROM push_deliveries WHERE user_id = ?").all(managerId);
+    assert.ok(pushes.some(row => row.title === "New quote received"));
+    assert.ok(pushes.every(row => !/tap|sam|\$|400/i.test(row.title + row.body)));
+
+    const inApp = db.prepare("SELECT body FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 1").get(managerId);
+    assert.match(inApp.body, /Sam Okonkwo quoted \$400/i);
 
     const approved = await manager("POST", "/api/jobs/" + jobId + "/approve", { quoteId: quote.json.quoteId });
     assert.equal(approved.status, 200);
-    pushes = db.prepare("SELECT title FROM push_deliveries WHERE user_id = (SELECT id FROM users WHERE email = 'sam@plumbing.example')").all();
-    assert.ok(pushes.some(row => row.title === "Quote approved: Tap"));
+    const plumberId = db.prepare("SELECT id FROM users WHERE email = 'sam@plumbing.example'").get().id;
+    pushes = db.prepare("SELECT title FROM push_deliveries WHERE user_id = ?").all(plumberId);
+    assert.ok(pushes.some(row => row.title === "Quote approved"));
 
     db.prepare(`UPDATE jobs SET stage = 'approved', contractor_user_id = (SELECT contractor_user_id FROM quotes WHERE id = ?),
       awarded_quote_id = ?, arrival_status = '', needs_prepay = 0, pay_after = 1 WHERE id = ?`).run(quote.json.quoteId, quote.json.quoteId, jobId);
     const coords = db.prepare("SELECT buildings.lat, buildings.lng FROM buildings JOIN jobs ON jobs.building_id = buildings.id WHERE jobs.id = ?").get(jobId);
     const onWay = await plumber("POST", "/api/jobs/" + jobId + "/arrival", { status: "on_way", eta: 25 });
     assert.equal(onWay.status, 200);
-    pushes = db.prepare("SELECT title FROM push_deliveries WHERE user_id = (SELECT id FROM users WHERE email = 'alex@harbour.example') ORDER BY created_at DESC").all();
-    assert.ok(pushes.some(row => row.title === "On the way: Tap"));
+    pushes = db.prepare("SELECT title FROM push_deliveries WHERE user_id = ? ORDER BY created_at DESC").all(managerId);
+    assert.ok(pushes.some(row => row.title === "Contractor is on the way"));
 
     const arrived = await plumber("POST", "/api/jobs/" + jobId + "/arrival", { status: "arrived", lat: coords.lat, lng: coords.lng });
     assert.equal(arrived.status, 200);
-    pushes = db.prepare("SELECT title FROM push_deliveries WHERE user_id = (SELECT id FROM users WHERE email = 'alex@harbour.example')").all();
-    assert.ok(pushes.some(row => row.title === "Just arrived: Tap"));
+    pushes = db.prepare("SELECT title FROM push_deliveries WHERE user_id = ?").all(managerId);
+    assert.ok(pushes.some(row => row.title === "Contractor has arrived"));
 
     const noon = new Date("2026-06-15T03:00:00.000Z");
     const result = await deliverNotice(db, server.config.mail, server.config, {
-      userId: db.prepare("SELECT id FROM users WHERE email = 'alex@harbour.example'").get().id,
+      userId: managerId,
       event: "msg",
       subject: "Quiet hours test",
-      text: "Should still land in-app"
+      text: "Sam wrote on \"Tap\": Hello with details"
     }, noon);
     assert.equal(result.inApp, true);
     assert.equal(result.quietSkipped, false);
     assert.ok(result.pushed >= 1);
+    const daytimePush = db.prepare("SELECT title, body FROM push_deliveries ORDER BY created_at DESC LIMIT 1").get();
+    assert.equal(daytimePush.title, "Message received");
+    assert.doesNotMatch(daytimePush.body, /tap|sam|hello/i);
 
     const night = new Date("2026-06-15T13:30:00.000Z");
+    assert.ok(quietHoursActive(night));
     const quiet = await deliverNotice(db, server.config.mail, server.config, {
-      userId: db.prepare("SELECT id FROM users WHERE email = 'alex@harbour.example'").get().id,
+      userId: managerId,
       event: "msg",
       subject: "Night push",
-      text: "Push waits until morning"
+      text: "Full in-app text stays visible in Notices"
     }, night);
     assert.equal(quiet.quietSkipped, true);
     assert.equal(quiet.pushed, 0);
+    assert.equal(quiet.pushQueued, 1);
     assert.equal(quiet.inApp, true);
-    assert.ok(quietHoursActive(night));
+    const notice = db.prepare("SELECT body FROM notifications WHERE user_id = ? AND body = ?").get(
+      managerId, "Full in-app text stays visible in Notices"
+    );
+    assert.ok(notice);
+
+    const queued = db.prepare("SELECT title, body, deliver_at FROM queued_pushes WHERE user_id = ? AND sent_at = ''").all(managerId);
+    assert.equal(queued.length, 1);
+    assert.equal(queued[0].title, "Message received");
+    assert.equal(queued[0].deliver_at, nextQuietPushAt(night));
+
+    const morning = new Date(queued[0].deliver_at);
+    const flushed = await flushQueuedPushes(db, server.config, morning);
+    assert.ok(flushed.sent >= 1);
+    const afterMorning = db.prepare("SELECT title FROM push_deliveries WHERE user_id = ? ORDER BY created_at DESC LIMIT 1").get(managerId);
+    assert.equal(afterMorning.title, "Message received");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM queued_pushes WHERE sent_at = ''").get().n, 0);
   } finally {
     await server.close();
   }

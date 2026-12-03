@@ -1,6 +1,7 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { APP_NAME } from "./branding.js";
+import { calendarAddDays, wallClockToUtc } from "./rules.js";
 
 export const QUIET_HOURS_DEFAULT = { timeZone: "Australia/Melbourne", startHour: 22, endHour: 7 };
 
@@ -93,6 +94,53 @@ export function quietHoursActive(now = new Date(), quiet = QUIET_HOURS_DEFAULT) 
   return hour >= quiet.startHour && hour < quiet.endHour;
 }
 
+function localDateIso(now, timeZone) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+export function nextQuietPushAt(now = new Date(), quiet = QUIET_HOURS_DEFAULT) {
+  const hour = Number(new Intl.DateTimeFormat("en-AU", {
+    timeZone: quiet.timeZone,
+    hour: "numeric",
+    hour12: false
+  }).format(now));
+  const today = localDateIso(now, quiet.timeZone);
+  const day = hour >= quiet.startHour ? calendarAddDays(today, 1) : today;
+  const hm = String(quiet.endHour).padStart(2, "0") + ":00";
+  let deliverAt = wallClockToUtc(day, hm, quiet.timeZone);
+  if (Date.parse(deliverAt) <= now.getTime()) {
+    deliverAt = wallClockToUtc(calendarAddDays(day, 1), hm, quiet.timeZone);
+  }
+  return deliverAt;
+}
+
+export function genericPushText({ event, subject = "", urgent = false }) {
+  const topic = String(subject).toLowerCase();
+  if (event === "quote") return phrase("New quote received");
+  if (event === "offer") return phrase("Quote approved");
+  if (event === "msg") return phrase("Message received");
+  if (event === "expiry") return phrase("A document is expiring");
+  if (event === "arrival" || topic.includes("on the way") || topic.includes("running late") || topic.includes("arrived")) {
+    if (topic.includes("just arrived") || (topic.includes("arrived") && !topic.includes("on the way"))) {
+      return phrase("Contractor has arrived");
+    }
+    return phrase("Contractor is on the way");
+  }
+  if (event === "review" || topic.includes("review") || topic.includes("fix requested") || topic.includes("challenge")) {
+    if (topic.includes("fix requested") || topic.includes("challenge")) return phrase("Challenge received");
+    if (topic.includes("24 hours") || topic.includes("left to review") || topic.includes("ends soon")) {
+      return phrase("Review ends soon");
+    }
+    return phrase("Review window is open");
+  }
+  if (urgent) return phrase("Message received");
+  return phrase("Message received");
+}
+
+function phrase(line) {
+  return { title: line, body: line };
+}
+
 export async function alertScheduleApproved(db, config = {}) {
   if (config.alertScheduleApproved === true) return true;
   try {
@@ -101,6 +149,27 @@ export async function alertScheduleApproved(db, config = {}) {
   } catch {
     return false;
   }
+}
+
+async function queuePush(db, userId, payload, deliverAt, now = new Date()) {
+  await db.prepare(`INSERT INTO queued_pushes (id, user_id, title, body, deliver_at, created_at, sent_at)
+    VALUES (?, ?, ?, ?, ?, ?, '')`).run(
+    newId(), userId, payload.title, payload.body, deliverAt, now.toISOString()
+  );
+  return 1;
+}
+
+export async function flushQueuedPushes(db, config, now = new Date()) {
+  const due = await db.prepare(`SELECT * FROM queued_pushes WHERE sent_at = '' AND deliver_at <= ? ORDER BY deliver_at, created_at`).all(now.toISOString());
+  let sent = 0;
+  for (const row of due) {
+    const delivered = await sendPush(db, config, row.user_id, { title: row.title, body: row.body });
+    if (delivered) {
+      await db.prepare("UPDATE queued_pushes SET sent_at = ? WHERE id = ?").run(now.toISOString(), row.id);
+      sent += delivered;
+    }
+  }
+  return { due: due.length, sent };
 }
 
 export async function deliverNotice(db, mail, config, { userId, email, event, urgent = false, subject, text }, now = new Date()) {
@@ -116,14 +185,19 @@ export async function deliverNotice(db, mail, config, { userId, email, event, ur
   if (plan.inApp && userId) {
     await db.prepare("INSERT INTO notifications (id, user_id, body, created_at) VALUES (?, ?, ?, ?)").run(newId(), userId, text, now.toISOString());
   }
+  const pushCopy = genericPushText({ event, subject, urgent });
   let allowPush = plan.push;
-  let quietSkipped = false;
+  let quietDeferred = false;
+  let pushQueued = 0;
   if (allowPush && !urgent && !(await alertScheduleApproved(db, config)) && quietHoursActive(now)) {
     allowPush = false;
-    quietSkipped = true;
+    quietDeferred = true;
+    if (userId) {
+      pushQueued = await queuePush(db, userId, pushCopy, nextQuietPushAt(now), now);
+    }
   }
-  const pushed = allowPush ? await sendPush(db, config, userId, { title: subject, body: text }) : 0;
-  return { emailed, pushed, quietSkipped, inApp: plan.inApp };
+  const pushed = allowPush ? await sendPush(db, config, userId, pushCopy) : 0;
+  return { emailed, pushed, quietSkipped: quietDeferred, pushQueued, inApp: plan.inApp };
 }
 
 export function registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson }) {
