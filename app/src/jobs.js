@@ -12,6 +12,8 @@ import { approvalFor, depositAllowed, depositCents, hasContact, invoiceDecision,
 import { withTransaction } from "./db-safety.js";
 import { clampJobInsuranceMillions, jobInsuranceRequirementMillions } from "./job-insurance.js";
 import { minCoverMillions } from "./documents.js";
+import { locationLabel } from "./building-locations.js";
+import { assetForClient, resolveAssetForJob } from "./assets.js";
 
 // TODO(owner): the Strata administrator role is not defined, so it is not a role in this app.
 
@@ -62,6 +64,18 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const title = String(req.body?.title || "").trim();
     const area = String(req.body?.area || "").trim();
     if (title.length < 2 || area.length < 2) return sendError(res, 400, "Add a title and the place in the building.");
+    const locationId = String(req.body?.locationId || "").trim();
+    if (locationId) {
+      const loc = await db.prepare("SELECT id FROM building_locations WHERE id = ? AND building_id = ? AND organisation_id = ? AND archived_at = ''").get(locationId, building.id, req.user.organisation_id);
+      if (!loc) return sendError(res, 400, "That location is not on this building.");
+    }
+    let assetId = "";
+    try {
+      assetId = (await resolveAssetForJob(db, config, req.user, building, req.body)).assetId;
+    } catch (err) {
+      if (err.message === "ASSET_NOT_FOUND") return sendError(res, 400, "That asset is not on this building.");
+      throw err;
+    }
     const id = newId();
     const now = new Date().toISOString();
     const settings = await moneySettings(db, config);
@@ -75,12 +89,12 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
       phone: req.user.mobile || "",
       insurance: clampJobInsuranceMillions(platform, building, req.body?.insurance)
     };
-    await db.prepare(`INSERT INTO jobs (id, organisation_id, building_id, created_by, title, area, trade_id, instructions, urgency, quote_deadline, owner_approval, payload, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    await db.prepare(`INSERT INTO jobs (id, organisation_id, building_id, created_by, title, area, trade_id, instructions, urgency, quote_deadline, owner_approval, payload, location_id, asset_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, req.user.organisation_id, building.id, req.user.id, title, area,
       String(req.body?.tradeId || "other"), String(req.body?.instructions || "").slice(0, 500),
       String(req.body?.urgency || "standard").toLowerCase(), String(req.body?.deadline || ""),
-      req.body?.ownerApproval ? 1 : 0, JSON.stringify(payload), now
+      req.body?.ownerApproval ? 1 : 0, JSON.stringify(payload), locationId, assetId, now
     );
     await addEvent(db, id, req.user.name, "Request posted.");
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.posted", subjectType: "job", subjectId: id, detail: { buildingId: building.id } });
@@ -100,7 +114,22 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const tradeId = req.body?.tradeId == null ? job.trade_id : String(req.body.tradeId);
     const urgency = req.body?.urgency == null ? job.urgency : String(req.body.urgency).toLowerCase();
     const deadline = req.body?.deadline == null ? job.quote_deadline : String(req.body.deadline);
+    const locationId = req.body?.locationId == null ? job.location_id : String(req.body.locationId || "").trim();
     if (title.length < 2 || area.length < 2) return sendError(res, 400, "Add a title and the place in the building.");
+    if (locationId) {
+      const loc = await db.prepare("SELECT id FROM building_locations WHERE id = ? AND building_id = ? AND organisation_id = ? AND archived_at = ''").get(locationId, job.building_id, req.user.organisation_id);
+      if (!loc) return sendError(res, 400, "That location is not on this building.");
+    }
+    let assetId = job.asset_id || "";
+    if (req.body?.assetId != null || req.body?.assetName != null) {
+      const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
+      try {
+        assetId = (await resolveAssetForJob(db, config, req.user, building, req.body)).assetId;
+      } catch (err) {
+        if (err.message === "ASSET_NOT_FOUND") return sendError(res, 400, "That asset is not on this building.");
+        throw err;
+      }
+    }
     const payload = JSON.parse(job.payload || "{}");
     if (req.body?.date != null) payload.date = String(req.body.date);
     if (req.body?.insurance != null) {
@@ -108,8 +137,8 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
       const platform = minCoverMillions(await moneySettings(db, config));
       payload.insurance = clampJobInsuranceMillions(platform, building, req.body.insurance);
     }
-    await db.prepare(`UPDATE jobs SET title = ?, area = ?, trade_id = ?, instructions = ?, urgency = ?, quote_deadline = ?, payload = ? WHERE id = ?`).run(
-      title, area, tradeId, instructions, urgency, deadline || "", JSON.stringify(payload), job.id
+    await db.prepare(`UPDATE jobs SET title = ?, area = ?, trade_id = ?, instructions = ?, urgency = ?, quote_deadline = ?, payload = ?, location_id = ?, asset_id = ? WHERE id = ?`).run(
+      title, area, tradeId, instructions, urgency, deadline || "", JSON.stringify(payload), locationId, assetId, job.id
     );
     await addEvent(db, job.id, req.user.name, "Request edited by the manager.");
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.edited", subjectType: "job", subjectId: job.id, detail: {} });
@@ -633,6 +662,10 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map(), co
     quoteDeadline: job.quote_deadline || "",
     workOrder: job.work_order || "",
     budgetCodeId: job.budget_code_id || "",
+    locationId: showAddress ? (job.location_id || "") : "",
+    locationName: showAddress ? await locationLabel(db, job.location_id) : "",
+    assetId: job.asset_id || "",
+    asset: await assetForClient(db, user, config, job),
     variations: (await db.prepare("SELECT * FROM job_variations WHERE job_id = ? ORDER BY created_at").all(job.id)).map(row => ({
       id: row.id, number: row.number, amount: row.amount_cents / 100, reason: row.reason, status: row.status, declineReason: row.decline_reason
     })),

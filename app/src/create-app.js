@@ -29,6 +29,9 @@ import { cleanAssistantName, registerChloeRoutes } from "./chloe.js";
 import { registerOwnerOffice } from "./owner-office.js";
 import { registerNeedsYouRoutes } from "./needs-you.js";
 import { registerBudgetCodeRoutes } from "./budget-codes.js";
+import { registerBuildingLocationRoutes } from "./building-locations.js";
+import { registerAssetRoutes } from "./assets.js";
+import { canUseAssetRegister } from "./assets-access.js";
 import { minCoverMillions } from "./documents.js";
 import { sanitizeTradeLicenceRules, tradeLicenceSettingsList } from "./trade-licence.js";
 import { DEMO_OWNER, ownerSetupProblem, seedDemo } from "./demo-seed.js";
@@ -428,7 +431,9 @@ export async function createApp(config) {
       preferences: storedPreferences(req.user.preferences),
       devices: await deviceList(req, req.user),
       designTheme: settings.designTheme,
-      minCoverMillions: minCoverMillions(settings)
+      minCoverMillions: minCoverMillions(settings),
+      assetsEnabled: canUseAssetRegister(req.user, settings),
+      assetsPropertyEnabled: settings.assetsEnabledProperty
     });
   });
 
@@ -571,6 +576,8 @@ export async function createApp(config) {
   registerJobRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerNeedsYouRoutes(app, { db, config, sendError, requireUser });
   registerBudgetCodeRoutes(app, { db, sendError, requireUser, requireJson });
+  registerBuildingLocationRoutes(app, { db, sendError, requireUser, requireJson });
+  registerAssetRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMapPinRoutes(app, { db, requireUser });
   registerReportPackRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
@@ -616,6 +623,7 @@ export async function createApp(config) {
       minCoverMillions: Math.round(Number(settings.minCoverCents || 500000000) / 100_000_000),
       tradeLicenceRules: settings.tradeLicenceRules,
       tradeLicenceTrades: tradeLicenceSettingsList(settings),
+      assetsEnabledProperty: settings.assetsEnabledProperty,
       message: "These settings are stored for the platform owner only. The per-apartment fee is off, so nothing is charged. Managers and contractors cannot open this screen."
     });
   });
@@ -643,6 +651,7 @@ export async function createApp(config) {
     const tradeLicenceRules = req.body?.tradeLicenceRules == null
       ? current.tradeLicenceRules
       : sanitizeTradeLicenceRules(req.body.tradeLicenceRules);
+    const assetsEnabledProperty = req.body?.assetsEnabledProperty == null ? current.assetsEnabledProperty : !!req.body.assetsEnabledProperty;
     if (req.body?.assistantName != null && !assistantName) return sendError(res, 400, "The assistant name is 1 to 20 letters and spaces.");
     if (!Number.isInteger(commission) || commission < 0 || commission > 30) return sendError(res, 400, "Commission is a whole number from 0 to 30.");
     if (!Number.isInteger(urgent) || urgent < 0) return sendError(res, 400, "The urgent fee is a number of cents.");
@@ -657,8 +666,8 @@ export async function createApp(config) {
     }
     if (!Number.isInteger(maxPayDays) || maxPayDays < 1 || maxPayDays > 90) return sendError(res, 400, "The longest payment terms are a whole number of days from 1 to 90.");
     if (!Number.isInteger(reminderEveryDays) || reminderEveryDays < 1 || reminderEveryDays > 60) return sendError(res, 400, "The reminder gap is a whole number of days from 1 to 60.");
-    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, deposit_arrival_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ?, trade_licence_rules = ? WHERE id = 'main'`)
-      .run(commission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, depositArrivalHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays, JSON.stringify(tradeLicenceRules));
+    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, deposit_arrival_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ?, trade_licence_rules = ?, assets_enabled_property = ? WHERE id = 'main'`)
+      .run(commission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, depositArrivalHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays, JSON.stringify(tradeLicenceRules), assetsEnabledProperty ? 1 : 0);
     const saved = await moneySettings(db, config);
     if (req.body?.tradeLicenceRules != null) {
       await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.trade_licence_rules", subjectType: "settings", subjectId: "main", detail: { tradeLicenceRules } });
