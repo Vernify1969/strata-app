@@ -106,7 +106,20 @@ export function registerDocumentRoutes(app, { db, config, mail, sendError, requi
     if (!fileIsSafe(bytes, mime)) return sendError(res, 400, "That file does not match the type you named, or it is not a document.");
     const kind = req.body?.kind === "insurance" ? "insurance" : req.body?.kind === "licence" ? "licence" : "";
     if (!kind) return sendError(res, 400, "Say whether this is a licence or insurance.");
-    const suggestions = await readDocumentBytes(bytes, mime);
+    let suggestions;
+    try {
+      suggestions = await readDocumentBytes(bytes, mime);
+    } catch {
+      suggestions = {
+        textFound: false,
+        suggestedExpiry: "",
+        suggestedNumber: "",
+        suggestedKind: "",
+        note: "The reader hit an error on this file. It is still stored. Type the expiry and number yourself. A reader problem does not stop you from quoting or working.",
+        readerStatus: "error",
+        readerBlocksJobs: false
+      };
+    }
     const expiry = calendarDate(req.body?.expiry) || suggestions.suggestedExpiry;
     const number = String(req.body?.licenceNumber || suggestions.suggestedNumber || "").slice(0, 40);
     const id = newId();
