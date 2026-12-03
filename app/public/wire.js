@@ -487,6 +487,7 @@
       if (act === "office-pause" && state.remote) { this.officePause(t.dataset.id, t.dataset.on === "1"); return true; }
       if (act === "office-disable-code" && state.remote) { this.officeDisableCode(t.dataset.id); return true; }
       if (act === "office-doc-review" && state.remote) { this.officeDocReview(t.dataset.id, t.dataset.decision); return true; }
+      if (act === "office-trade-licence" && state.remote) { this.officeTradeLicence(t.dataset.trade, t.dataset.on === "1"); return true; }
       if (act === "create-code" && state.remote) { this.createCode(); return true; }
       if (act === "code-active" && state.remote) { this.setCodeActive(t.dataset.id, t.dataset.on === "1"); return true; }
       if (act === "code-replace" && state.remote) { this.replaceCode(t.dataset.id); return true; }
@@ -685,7 +686,10 @@
       if (!res.ok) { api.toast((res.json && res.json.error) || "That section is not available."); return; }
       if (section === "settings") {
         const money = await call("GET", "/api/owner/settings");
-        if (money.ok) api.state.owner.gstOnFee = !!money.json.gstOnFee;
+        if (money.ok) {
+          api.state.owner.gstOnFee = !!money.json.gstOnFee;
+          api.state.officeTradeLicence = money.json.tradeLicenceTrades || [];
+        }
       }
       api.state.officeSection = section;
       api.state.officeData = res.json;
@@ -715,6 +719,15 @@
       const res = await call("POST", "/api/owner/places/" + id + "/active", { active: false });
       if (!res.ok) { hooks().toast((res.json && res.json.error) || "That code was not changed."); return; }
       await this.officeSection("places");
+    },
+    async officeTradeLicence(tradeId, requires) {
+      const api = hooks();
+      const rules = {};
+      (api.state.officeTradeLicence || []).forEach(row => { rules[row.id] = row.id === tradeId ? requires : row.requiresLicence; });
+      const res = await call("PATCH", "/api/owner/settings", { tradeLicenceRules: rules });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "Those trade rules were not saved."); return; }
+      api.state.officeTradeLicence = res.json.tradeLicenceTrades || [];
+      api.render();
     },
     async officeDocReview(id, decision) {
       const note = window.prompt(decision === "rejected" ? "Short reason for the contractor" : "Note (optional)", decision === "checked" ? "Approved." : "") || "";

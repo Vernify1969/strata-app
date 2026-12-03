@@ -27,6 +27,7 @@ import { registerQrRoutes } from "./qr.js";
 import { registerAssistantRoutes } from "./assistant.js";
 import { cleanAssistantName, registerChloeRoutes } from "./chloe.js";
 import { registerOwnerOffice } from "./owner-office.js";
+import { sanitizeTradeLicenceRules, tradeLicenceSettingsList } from "./trade-licence.js";
 import { DEMO_OWNER, ownerSetupProblem, seedDemo } from "./demo-seed.js";
 import { catchUpMaintenance, runDueTimers } from "./maintenance.js";
 import { registerAdminRoutes } from "./admin.js";
@@ -603,6 +604,8 @@ export async function createApp(config) {
       assistantTone: settings.assistantTone,
       designTheme: settings.designTheme,
       minCoverCents: settings.minCoverCents,
+      tradeLicenceRules: settings.tradeLicenceRules,
+      tradeLicenceTrades: tradeLicenceSettingsList(settings),
       message: "These settings are stored for the platform owner only. The per-apartment fee is off, so nothing is charged. Managers and contractors cannot open this screen."
     });
   });
@@ -627,6 +630,9 @@ export async function createApp(config) {
     const gstOnFee = req.body?.gstOnFee == null ? current.gstOnFee : !!req.body.gstOnFee;
     const maxPayDays = req.body?.maxPayDays == null ? current.maxPayDays : Number(req.body.maxPayDays);
     const reminderEveryDays = req.body?.reminderEveryDays == null ? current.reminderEveryDays : Number(req.body.reminderEveryDays);
+    const tradeLicenceRules = req.body?.tradeLicenceRules == null
+      ? current.tradeLicenceRules
+      : sanitizeTradeLicenceRules(req.body.tradeLicenceRules);
     if (req.body?.assistantName != null && !assistantName) return sendError(res, 400, "The assistant name is 1 to 20 letters and spaces.");
     if (!Number.isInteger(commission) || commission < 0 || commission > 30) return sendError(res, 400, "Commission is a whole number from 0 to 30.");
     if (!Number.isInteger(urgent) || urgent < 0) return sendError(res, 400, "The urgent fee is a number of cents.");
@@ -639,9 +645,13 @@ export async function createApp(config) {
     if (!Number.isInteger(minCoverCents) || minCoverCents < 0) return sendError(res, 400, "The cover minimum is a whole number of cents.");
     if (!Number.isInteger(maxPayDays) || maxPayDays < 1 || maxPayDays > 90) return sendError(res, 400, "The longest payment terms are a whole number of days from 1 to 90.");
     if (!Number.isInteger(reminderEveryDays) || reminderEveryDays < 1 || reminderEveryDays > 60) return sendError(res, 400, "The reminder gap is a whole number of days from 1 to 60.");
-    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, deposit_arrival_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ? WHERE id = 'main'`)
-      .run(commission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, depositArrivalHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays);
-    res.json({ ...await moneySettings(db, config), apartmentFeeCharged: false });
+    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, deposit_arrival_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ?, trade_licence_rules = ? WHERE id = 'main'`)
+      .run(commission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, depositArrivalHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays, JSON.stringify(tradeLicenceRules));
+    const saved = await moneySettings(db, config);
+    if (req.body?.tradeLicenceRules != null) {
+      await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.trade_licence_rules", subjectType: "settings", subjectId: "main", detail: { tradeLicenceRules } });
+    }
+    res.json({ ...saved, tradeLicenceTrades: tradeLicenceSettingsList(saved), apartmentFeeCharged: false });
   });
 
   app.post("/api/cron/run", async (req, res) => {

@@ -31,6 +31,8 @@ export const REAL_ID_FEATURE = {
 };
 export const VERIFICATION_DISCLAIMER = "Verified means required documents are on file and approved by the platform owner. TaskSpeck does not guarantee the work.";
 const REMINDER_THRESHOLDS = [60, 30, 14, 7, 0];
+/** Managers with active jobs are told at these horizons only (contractors get the full list). */
+export const MANAGER_EXPIRY_ALERT_DAYS = new Set([14, 7, 0]);
 const RENEWAL_SOON_DAYS = 60;
 
 export function minCoverMillions(settings) {
@@ -492,14 +494,17 @@ export async function sendDueAlerts(db, mail, config, today) {
       const already = await db.prepare("SELECT 1 FROM document_alerts WHERE document_id = ? AND user_id = ? AND days_before = ?").get(doc.id, doc.user_id, days);
       if (already) continue;
 
-      if (days === 0) {
-        await flagContractorComplianceJobs(db, mail, config, doc.user_id, doc);
+      if (MANAGER_EXPIRY_ALERT_DAYS.has(days)) {
+        if (days === 0) await flagContractorComplianceJobs(db, mail, config, doc.user_id, doc);
         const managers = await managersWithActiveJobs(db, doc.user_id);
         for (const person of managers) {
           const mgrAlready = await db.prepare("SELECT 1 FROM document_alerts WHERE document_id = ? AND user_id = ? AND days_before = ?").get(doc.id, person.id, days);
           if (mgrAlready) continue;
-          const when = `has expired (${doc.expiry_on})`;
-          const note = await applyTemplate(db, "document-expiry", "A contractor document has expired", `${doc.name}'s ${doc.kind} ${when}. Review active jobs with this contractor.`, { name: doc.name, kind: doc.kind, when });
+          const when = days === 0
+            ? `has expired (${doc.expiry_on})`
+            : `expires on ${doc.expiry_on} (${left} days left)`;
+          const subject = days === 0 ? "A contractor document has expired" : "A contractor document is close to expiry";
+          const note = await applyTemplate(db, "document-expiry", subject, `${doc.name}'s ${doc.kind} ${when}. Review active jobs with this contractor.`, { name: doc.name, kind: doc.kind, when });
           await deliverNotice(db, mail, config, { userId: person.id, email: person.email, event: "expiry", subject: note.subject, text: note.text });
           await db.prepare("INSERT INTO document_alerts (document_id, user_id, days_before, sent_at) VALUES (?, ?, ?, ?)").run(doc.id, person.id, days, new Date().toISOString());
           sent += 1;
