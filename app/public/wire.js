@@ -163,7 +163,8 @@
       insurance: 20, swms: false, notice: "", lift: "", reference: "", otherTrade: "",
       safetyOnSite: [null, null, null, null, null], contractorAlert: false, alertSeen: false,
       paidAt: null, payMethod: null, releasedAt: null, reviewStartedAt: null, farDemo: false,
-      arrival: null, eta: null, arrivalAt: null, arrivalDistance: null, arrivalConfirmed: false
+      arrival: null, eta: null, arrivalAt: null, arrivalDistance: null, arrivalConfirmed: false,
+      arrivalReleaseDueAt: "", arrivalDisputed: false, arrivalDisputeReason: "", depositArrivalReleased: false
     }, job, {
       evidence: job.evidence || { before: [], after: [], fix1: [], fix2: [] },
       challenges: job.challenges || [],
@@ -391,7 +392,7 @@
       if (act === "late" && state.remote) { this.arrival(t.dataset.id, "late", t.dataset.v); return true; }
       if (act === "arrived" && state.remote) { this.arrival(t.dataset.id, "arrived"); return true; }
       if (act === "cannot" && state.remote) { this.arrival(t.dataset.id, "cannot_get_in"); return true; }
-      if (act === "confirm-arrival" && state.remote) { this.confirmArrival(t.dataset.id); return true; }
+      if (act === "dispute-arrival" && state.remote) { this.disputeArrival(t.dataset.id); return true; }
       if (act === "let-in" && state.remote) { this.letIn(t.dataset.id); return true; }
       if (act === "onsite" && state.remote) { this.answerSafety(t.dataset.i, t.dataset.v); return true; }
       if (act === "start-work" && state.remote) { this.startWork(t.dataset.id); return true; }
@@ -942,15 +943,20 @@
       });
       if (!res.ok) { api.toast((res.json && res.json.error) || "The arrival was not saved."); return; }
       await loadJobs();
+      await loadInAppNotifications();
       api.toast(status === "arrived" ? "Arrival saved. You were " + res.json.distanceM + " m from the building." : "The manager can see this update.");
       api.render();
     },
-    async confirmArrival(jobId) {
+    async disputeArrival(jobId) {
       const api = hooks();
-      const res = await call("POST", "/api/jobs/" + jobId + "/confirm-arrival", {});
-      if (!res.ok) { api.toast((res.json && res.json.error) || "The arrival was not confirmed."); return; }
+      const reason = String(api.state.arrivalDisputeReason || "").trim();
+      if (!reason) { api.toast("Write a short reason."); return; }
+      const res = await call("POST", "/api/jobs/" + jobId + "/dispute-arrival", { reason });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "That was not saved."); return; }
+      api.state.arrivalDisputeReason = "";
       await loadJobs();
-      api.toast("Arrival confirmed.");
+      await loadInAppNotifications();
+      api.toast("Recorded. The deposit payout is paused.");
       api.render();
     },
     async letIn(jobId) {

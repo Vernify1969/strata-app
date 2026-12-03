@@ -2,7 +2,7 @@ import { sendDueAlerts } from "./documents.js";
 import { chaseOverdueRequests } from "./payment-requests.js";
 import { chaseMissingInvoices, sendScheduledReports } from "./reports-pack.js";
 import { applyTemplate } from "./mail.js";
-import { captureExpiringHolds, moneySettings, releaseJobPayments } from "./payments.js";
+import { captureExpiringHolds, moneySettings, releaseJobPayments, tryReleaseArrivalDeposits } from "./payments.js";
 import { APP_NAME } from "./branding.js";
 
 function todayIn(timeZone, now) {
@@ -86,16 +86,28 @@ export async function remindOpenReviews(db, mail, now = new Date()) {
   return reminded;
 }
 
+export async function releaseDueArrivalDeposits(db, config, now = new Date()) {
+  const jobs = await db.prepare(`SELECT * FROM jobs
+    WHERE arrival_status = 'arrived' AND arrival_release_due_at != '' AND arrival_release_due_at <= ? AND arrival_dispute_at = ''`).all(now.toISOString());
+  let released = 0;
+  for (const job of jobs) {
+  const paid = await tryReleaseArrivalDeposits(db, config, job, now);
+    released += paid.length;
+  }
+  return released;
+}
+
 export async function runMaintenance(db, mail, config, now = new Date()) {
   const alerts = await sendDueAlerts(db, mail, todayIn("Australia/Melbourne", now));
   const reviews = await remindOpenReviews(db, mail, now);
   const released = await releaseExpiredReviews(db, config, now);
+  const arrivalDeposits = await releaseDueArrivalDeposits(db, config, now);
   const deposits = await watchDeposits(db, mail, config, now);
   const captures = await captureExpiringHolds(db, config, now);
   const overdue = await chaseOverdueRequests(db, mail, config, now);
   const invoices = await chaseMissingInvoices(db, mail, now);
   const reports = await sendScheduledReports(db, mail, now);
-  return { alerts, released, deposits, captures, reviews, overdue, invoices, reports };
+  return { alerts, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, reports };
 }
 
 export function melbourneDay(now = new Date()) {

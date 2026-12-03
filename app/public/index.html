@@ -1263,7 +1263,7 @@ const PHOTOS = {
     if (job.stage === "open" && n > 0) return true;
     if (job.stage === "approved") return true;
     if (job.stage === "review0" || job.stage === "review1") return true;
-    if (job.stage === "paid" && job.arrival === "arrived" && !job.arrivalConfirmed) return true;
+    if (job.stage === "paid" && job.arrival === "arrived" && jobNeedsArrivalDepositWindow(job)) return true;
     if (job.stage === "paid" && job.arrival === "cannot_get_in") return true;
     return false;
   }
@@ -1397,6 +1397,10 @@ const PHOTOS = {
     (job.safety || []).forEach((v, i) => { if (v === "yes") lines.push(SAFETY_YES[i]); });
     return lines;
   }
+  function jobNeedsArrivalDepositWindow(job) {
+    if (job.arrivalDisputed || job.depositArrivalReleased) return false;
+    return !!(job.needsPrepay || job.arrivalReleaseDueAt) && job.arrival === "arrived";
+  }
   function statusLabel(job) {
     if (job.contractorAlert && !job.alertSeen) return "Emergency alert";
     if (job.stage === "open") return quotesFor(job.id).length ? "Quotes to approve" : "Waiting for quotes";
@@ -1404,7 +1408,11 @@ const PHOTOS = {
     if (job.stage === "paid") {
       if (job.arrival === "on_way") return "On the way";
       if (job.arrival === "late") return "Running late";
-      if (job.arrival === "arrived") return job.arrivalConfirmed ? "Arrived" : "Confirm arrival";
+      if (job.arrival === "arrived") {
+        if (job.arrivalDisputed) return "Arrival disputed";
+        if (job.depositArrivalReleased) return "Arrived";
+        return jobNeedsArrivalDepositWindow(job) ? "Arrived — deposit window" : "Arrived";
+      }
       if (job.arrival === "cannot_get_in") return "Cannot get in";
       return "Booked";
     }
@@ -1419,7 +1427,14 @@ const PHOTOS = {
   function liveStatus(job) {
     if (job.arrival === "on_way") return "On the way, about " + job.eta + " minutes";
     if (job.arrival === "late") return "Running late, about " + job.eta + " minutes";
-    if (job.arrival === "arrived") return job.arrivalConfirmed ? "Arrived, and you have confirmed it" : "Arrived, waiting for you to confirm";
+    if (job.arrival === "arrived") {
+      if (job.arrivalDisputed) return "The manager reported you did not arrive" + (job.arrivalDisputeReason ? ": " + job.arrivalDisputeReason : "") + ". " + appName() + " does not decide who is right.";
+      if (job.depositArrivalReleased) return "Arrived. The deposit has been released to the contractor.";
+      if (jobNeedsArrivalDepositWindow(job) && job.arrivalReleaseDueAt) {
+        return "Arrived. If you do not report they did not arrive before " + esc(fmtStamp(job.arrivalReleaseDueAt)) + ", the deposit releases to the contractor automatically.";
+      }
+      return "Arrived.";
+    }
     if (job.arrival === "cannot_get_in") return "Cannot get in";
     if (job.stage === "onsite") return "Work in progress";
     if (job.stage === "fix1" || job.stage === "fix2") return "Fix in progress";
@@ -3158,7 +3173,13 @@ const PHOTOS = {
     const p = placeOf(job);
     const when = q ? rangeText(q.date, q.time, q.duration, p.open, p.close) : whenText(job);
     let actions = "";
-    if (job.arrival === "arrived" && !job.arrivalConfirmed) actions = '<button class="btn btn-primary" type="button" data-act="confirm-arrival" data-id="' + job.id + '">Confirm arrival</button>';
+    if (jobNeedsArrivalDepositWindow(job) && state.role === "manager") {
+      actions = '<p class="small">The contractor tapped <strong>I\'ve arrived</strong> and passed the location check. Stripe still holds the deposit.</p>' +
+        '<label class="field" for="arrival-dispute-' + job.id + '">Only if they did not arrive<input id="arrival-dispute-' + job.id + '" type="text" data-field="arrivalDisputeReason" value="' + esc(state.arrivalDisputeReason || "") + '" placeholder="Short reason"></label>' +
+        '<button class="btn btn-ghost" type="button" data-act="dispute-arrival" data-id="' + job.id + '">They did not arrive</button>' +
+        (job.arrivalReleaseDueAt ? '<p class="small muted">If you do nothing before ' + esc(fmtStamp(job.arrivalReleaseDueAt)) + ", the deposit releases to the contractor. The platform keeps 15% from the contractor only.</p>" : "");
+    }
+    if (job.arrivalDisputed) actions = '<div class="notice notice-warn"><strong>Release paused</strong><p>' + esc(job.arrivalDisputeReason || "The manager reported they did not arrive.") + "</p><p class=\"small\">" + appName() + " does not decide who is right.</p></div>";
     if (job.arrival === "cannot_get_in") actions = '<div class="notice notice-bad"><strong>The contractor cannot get in.</strong></div><button class="btn btn-primary" type="button" data-act="let-in" data-id="' + job.id + '">I have let them in</button>';
     return '<div class="card stack"><h2>Arrival</h2><p>Booked for ' + esc(when) + '.</p><p><strong>Live status: ' + esc(liveStatus(job)) + "</strong></p>" + actions + "</div>";
   }
@@ -4193,7 +4214,17 @@ const PHOTOS = {
     if (act === "pay-method") { state.payMethod = t.dataset.v; render({ keepScroll: true }); return; }
     if (act === "pay-hold") return doPay(t.dataset.id);
     if (act === "release-slot") return doReleaseSlot(t.dataset.id);
-    if (act === "confirm-arrival") return mutateJob(t.dataset.id, job => { job.arrivalConfirmed = true; log(job, "Manager confirmed the arrival."); toast("Arrival confirmed."); });
+    if (act === "dispute-arrival") {
+      const reason = String(state.arrivalDisputeReason || "").trim();
+      if (!reason) { toast("Write a short reason."); return; }
+      return mutateJob(t.dataset.id, job => {
+        job.arrivalDisputed = true;
+        job.arrivalDisputeReason = reason;
+        log(job, "The manager reported the contractor did not arrive: " + reason);
+        state.arrivalDisputeReason = "";
+        toast("Recorded. The deposit payout is paused.");
+      });
+    }
     if (act === "let-in") return mutateJob(t.dataset.id, job => { job.arrival = "arrived"; job.arrivalAt = Date.now(); log(job, "Manager let the contractor in."); toast("They can start the safety check."); });
     if (act === "seen-alert") return mutateJob(t.dataset.id, job => { job.alertSeen = true; log(job, "Manager has seen the emergency alert."); });
     if (act === "accept" || act === "skip-48") return mutateJob(t.dataset.id, job => release(job, act === "skip-48" ? "The 72 hours ended with no response, so the work was accepted. The money has been released." : "The manager accepted the work. The money has been released."));
@@ -4399,6 +4430,9 @@ const PHOTOS = {
     job.farMessage = "";
     job.arrival = "arrived";
     job.arrivalAt = Date.now();
+    job.arrivalReleaseDueAt = new Date(job.arrivalAt + 24 * 3600 * 1000).toISOString();
+    job.arrivalDisputed = false;
+    job.arrivalDisputeReason = "";
     job.arrivalDistance = Math.min(20, Math.max(1, p.captureM - 1));
     log(job, "Arrived, " + job.arrivalDistance + " m from the building at " + fmtClock(job.arrivalAt) + ".");
     toast("Arrival recorded. The site contact has been told (demo).");

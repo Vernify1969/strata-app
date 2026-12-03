@@ -667,6 +667,19 @@ async function migrate(db) {
     }
     await db.exec("PRAGMA user_version = 28");
   }
+  if (await userVersion(db) < 29) {
+    if (!await columnExists(db, "platform_settings", "deposit_arrival_hours")) {
+      await db.exec("ALTER TABLE platform_settings ADD COLUMN deposit_arrival_hours INTEGER NOT NULL DEFAULT 24");
+    }
+    if (!await columnExists(db, "jobs", "arrival_release_due_at")) {
+      await db.exec(`
+        ALTER TABLE jobs ADD COLUMN arrival_release_due_at TEXT NOT NULL DEFAULT '';
+        ALTER TABLE jobs ADD COLUMN arrival_dispute_at TEXT NOT NULL DEFAULT '';
+        ALTER TABLE jobs ADD COLUMN arrival_dispute_reason TEXT NOT NULL DEFAULT '';
+      `);
+    }
+    await db.exec("PRAGMA user_version = 29");
+  }
 }
 
 async function tableExists(db, name) {

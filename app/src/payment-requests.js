@@ -1,6 +1,6 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
-import { moneySettings, releaseJobPayments, releasePrepaidOnArrival } from "./payments.js";
+import { moneySettings, releaseJobPayments } from "./payments.js";
 import { feeOfCents } from "./rules.js";
 import { liveKeyProblem } from "./security-gate.js";
 import { APP_NAME } from "./branding.js";

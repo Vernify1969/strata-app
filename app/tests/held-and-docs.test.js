@@ -83,8 +83,10 @@ test("held money is not released before the job is complete, and the commission 
     const coords = server.app.locals.db.prepare("SELECT buildings.lat, buildings.lng FROM buildings JOIN jobs ON jobs.building_id = buildings.id WHERE jobs.id = ?").get(jobId);
     assert.equal((await sam2("POST", "/api/login", { email: "sam2@plumbing.example", password: plumberBody.password })).status, 200);
     assert.equal((await sam2("POST", "/api/jobs/" + jobId + "/arrival", { status: "arrived", lat: coords.lat, lng: coords.lng })).status, 200);
-    const confirmed = await manager("POST", "/api/jobs/" + jobId + "/confirm-arrival", {});
-    assert.equal(confirmed.status, 200);
+    const db = server.app.locals.db;
+    db.prepare("UPDATE jobs SET arrival_release_due_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), jobId);
+    const { releaseDueArrivalDeposits } = await import("../src/maintenance.js");
+    assert.equal(await releaseDueArrivalDeposits(db, server.config, new Date()), 1);
     const row = server.app.locals.db.prepare("SELECT transfer_ref, fee_cents, released_at FROM payments WHERE id = ?").get(first.json.id);
     assert.ok(row.released_at);
     assert.match(row.transfer_ref, /^tr_test_/);

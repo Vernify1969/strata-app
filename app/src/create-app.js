@@ -534,7 +534,7 @@ export async function createApp(config) {
   registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMapPinRoutes(app, { db, requireUser });
   registerReportPackRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
-  registerEvidenceRoutes(app, { db, config, sendError, requireUser, requireJson });
+  registerEvidenceRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerJobPaperRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerPaymentRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerPaymentRequestRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
@@ -564,6 +564,7 @@ export async function createApp(config) {
       apartmentFeeCharged: false,
       depositHours: settings.depositHours,
       urgentDepositHours: settings.urgentDepositHours,
+      depositArrivalHours: settings.depositArrivalHours,
       aiCapCents: settings.aiCapCents,
       contractorAiCapCents: settings.contractorAiCapCents,
       ownerAiUncapped: true,
@@ -585,6 +586,7 @@ export async function createApp(config) {
     const enabled = req.body?.apartmentFeeEnabled == null ? current.apartmentFeeEnabled : !!req.body.apartmentFeeEnabled;
     const depositHours = req.body?.depositHours == null ? current.depositHours : Number(req.body.depositHours);
     const urgentDepositHours = req.body?.urgentDepositHours == null ? current.urgentDepositHours : Number(req.body.urgentDepositHours);
+    const depositArrivalHours = req.body?.depositArrivalHours == null ? current.depositArrivalHours : Number(req.body.depositArrivalHours);
     const aiCapCents = req.body?.aiCapCents == null ? current.aiCapCents : Number(req.body.aiCapCents);
     const contractorAiCapCents = req.body?.contractorAiCapCents == null ? current.contractorAiCapCents : Number(req.body.contractorAiCapCents);
     const minCoverCents = req.body?.minCoverCents == null ? current.minCoverCents : Number(req.body.minCoverCents);
@@ -601,13 +603,14 @@ export async function createApp(config) {
     if (!Number.isInteger(apartment) || apartment < 0) return sendError(res, 400, "The apartment fee is a number of cents.");
     if (!Number.isInteger(depositHours) || depositHours < 1 || depositHours > 168) return sendError(res, 400, "The deposit time is a whole number of hours from 1 to 168.");
     if (!Number.isInteger(urgentDepositHours) || urgentDepositHours < 1 || urgentDepositHours > 168) return sendError(res, 400, "The urgent deposit time is a whole number of hours from 1 to 168.");
+    if (!Number.isInteger(depositArrivalHours) || depositArrivalHours < 1 || depositArrivalHours > 168) return sendError(res, 400, "The deposit-on-arrival time is a whole number of hours from 1 to 168.");
     if (!Number.isInteger(aiCapCents) || aiCapCents < 0 || aiCapCents > 100000) return sendError(res, 400, "The manager allowance is a whole number of cents.");
     if (!Number.isInteger(contractorAiCapCents) || contractorAiCapCents < 0 || contractorAiCapCents > 100000) return sendError(res, 400, "The contractor allowance is a whole number of cents.");
     if (!Number.isInteger(minCoverCents) || minCoverCents < 0) return sendError(res, 400, "The cover minimum is a whole number of cents.");
     if (!Number.isInteger(maxPayDays) || maxPayDays < 1 || maxPayDays > 90) return sendError(res, 400, "The longest payment terms are a whole number of days from 1 to 90.");
     if (!Number.isInteger(reminderEveryDays) || reminderEveryDays < 1 || reminderEveryDays > 60) return sendError(res, 400, "The reminder gap is a whole number of days from 1 to 60.");
-    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ? WHERE id = 'main'`)
-      .run(commission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays);
+    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, deposit_arrival_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ? WHERE id = 'main'`)
+      .run(commission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, depositArrivalHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays);
     res.json({ ...await moneySettings(db, config), apartmentFeeCharged: false });
   });
 

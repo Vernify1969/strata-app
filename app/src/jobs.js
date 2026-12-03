@@ -579,6 +579,10 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
     arrivalAt: job.arrival_at ? Date.parse(job.arrival_at) : null,
     arrivalDistance: job.arrival_distance_m,
     arrivalConfirmed: job.arrival_confirmed === 1,
+    arrivalReleaseDueAt: job.arrival_release_due_at || "",
+    arrivalDisputed: !!job.arrival_dispute_at,
+    arrivalDisputeReason: job.arrival_dispute_reason || "",
+    depositArrivalReleased: !!(await db.prepare("SELECT 1 AS ok FROM payments WHERE job_id = ? AND release_on = 'arrival' AND status = 'succeeded' AND released_at != ''").get(job.id)),
     safetyOnSite: safetyAnswers(job.safety_answers),
     stoppedUnsafe: job.stopped_unsafe === 1,
     place: {

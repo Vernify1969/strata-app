@@ -179,8 +179,12 @@ test("payment requests can be sent, retried, released, closed, refunded and paus
     assert.equal(depositPaid.json.paid, false);
     await confirmPayment(server, depositPaid.json.id, "pi_dep_1");
     assert.equal(db.prepare("SELECT released_at FROM payments WHERE idempotency_key = 'deposit-key-1'").get().released_at, "");
-    db.prepare("UPDATE jobs SET arrival_status = 'arrived' WHERE id = ?").run(depositJob.json.job.id);
-    assert.equal((await alex("POST", "/api/jobs/" + depositJob.json.job.id + "/confirm-arrival", {})).status, 200);
+    const depJobId = depositJob.json.job.id;
+    const coords = db.prepare("SELECT buildings.lat, buildings.lng FROM buildings JOIN jobs ON jobs.building_id = buildings.id WHERE jobs.id = ?").get(depJobId);
+    assert.equal((await plumber("POST", "/api/jobs/" + depJobId + "/arrival", { status: "arrived", lat: coords.lat, lng: coords.lng })).status, 200);
+    db.prepare("UPDATE jobs SET arrival_release_due_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), depJobId);
+    const { releaseDueArrivalDeposits } = await import("../src/maintenance.js");
+    assert.equal(await releaseDueArrivalDeposits(db, server.config, new Date()), 1);
     assert.ok(db.prepare("SELECT released_at FROM payments WHERE idempotency_key = 'deposit-key-1'").get().released_at);
 
     const lateJob = await alex("POST", "/api/jobs", { buildingId, title: "Garden tap", area: "Garden", tradeId: "plumbing" });
