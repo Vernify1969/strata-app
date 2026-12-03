@@ -845,6 +845,18 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 button.stat { cursor: pointer; }
 .stat-k { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .stat-v { margin: 2px 0; font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1.7rem; font-weight: 500; letter-spacing: -0.02em; }
+.needs-you-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.needs-you-chip {
+  flex: 0 0 auto; min-width: 7.2rem; max-width: 9.5rem; text-align: left;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px;
+  cursor: pointer; color: inherit; font: inherit;
+}
+.needs-you-chip.quiet { opacity: 0.92; }
+.needs-you-chip.quiet .needs-you-v { color: var(--muted); font-weight: 500; }
+.needs-you-chip.urgent { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.needs-you-chip.emphasis .needs-you-v { color: var(--warn); font-weight: 700; }
+.needs-you-k { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); line-height: 1.25; }
+.needs-you-v { margin: 4px 0 0; font-size: 1.35rem; font-weight: 600; letter-spacing: -0.02em; }
 .ring { width: 64px; height: 64px; flex: none; }
 .ring-bg { fill: none; stroke: var(--line); stroke-width: 6; }
 .ring-fg { fill: none; stroke: var(--brand); stroke-width: 6; stroke-linecap: round; }
@@ -1289,6 +1301,122 @@ const PHOTOS = {
     return null;
   }
   function needsContractorCount() { return state.jobs.filter(j => contractorBucket(j) === "needs").length; }
+
+  const NEEDS_YOU_MANAGER = [
+    ["quotesWaiting", "Quotes to approve"],
+    ["jobsOverdue", "Overdue payments"],
+    ["urgentReports", "Resident reports"],
+    ["waitingAttend", "Waiting to attend"],
+    ["reviewWindow", "72-hour review"],
+    ["contractorDocs", "Contractor documents"],
+    ["unreadUpdates", "Unread updates"],
+    ["openDisputes", "Open disputes"],
+    ["plannedMaintenance", "Planned maintenance"]
+  ];
+  const NEEDS_YOU_CONTRACTOR = [
+    ["quoteRequests", "Quote requests"],
+    ["attendToday", "Attend today"],
+    ["needsUpdate", "Needs your update"],
+    ["unreadMessages", "Unread messages"],
+    ["docsExpiring", "Documents expiring"]
+  ];
+
+  function needsYouLabel(key, role) {
+    const list = role === "contractor" ? NEEDS_YOU_CONTRACTOR : NEEDS_YOU_MANAGER;
+    const row = list.find(item => item[0] === key);
+    return row ? row[1] : key;
+  }
+
+  function renderNeedsYouRow() {
+    const pack = state.needsYou;
+    if (!pack || !pack.counters || !state.remote) return "";
+    const role = pack.role || (state.role === "contractor" ? "contractor" : "manager");
+    let keys = role === "contractor" ? NEEDS_YOU_CONTRACTOR : NEEDS_YOU_MANAGER;
+    if (role === "manager" && state.manager && state.manager.role === "property") {
+      keys = keys.filter(item => item[0] !== "urgentReports");
+    }
+    const chips = keys.map(([key, label]) => {
+      const item = pack.counters[key] || { count: 0, quiet: true };
+      const count = Number(item.count || 0);
+      const classes = ["needs-you-chip"];
+      if (item.quiet || count === 0) classes.push("quiet");
+      if (item.urgent) classes.push("urgent");
+      if (item.emphasis) classes.push("emphasis");
+      return '<button type="button" class="' + classes.join(" ") + '" data-act="needs-you" data-key="' + esc(key) + '" aria-label="' + esc(label) + ": " + count + '"><p class="needs-you-k">' + esc(label) + '</p><p class="needs-you-v" aria-hidden="true">' + count + "</p></button>";
+    }).join("");
+    return '<section class="stack" aria-label="Needs you"><h2 class="sr">Needs you</h2><div class="needs-you-row" role="group">' + chips + "</div></section>";
+  }
+
+  function jobMatchesNeedsYou(job, key) {
+    if (!key) return true;
+    const today = todayISO();
+    if (key === "quotesWaiting") return job.owned && job.stage === "open" && quotesFor(job.id).length > 0;
+    if (key === "overdue" || key === "jobsOverdue") {
+      return job.owned && (job.paymentRequests || []).some(row => row.status === "sent" && row.dueOn && row.dueOn < today);
+    }
+    if (key === "waitingAttend") {
+      if (!job.owned || !job.awardedTo) return false;
+      const q = quoteById(job.awardedQuoteId);
+      const start = (q && q.date) || job.date;
+      const stageOk = job.stage === "approved" || job.stage === "paid";
+      const arrival = job.arrival;
+      return stageOk && start && start <= today && arrival !== "arrived" && arrival !== "on_way";
+    }
+    if (key === "reviewWindow") return job.owned && (job.stage === "review0" || job.stage === "review1");
+    if (key === "contractorDocs") return job.owned && job.complianceReview;
+    if (key === "openDisputes") return job.owned && (job.arrival === "cannot_get_in" || job.arrivalDisputed);
+    return true;
+  }
+
+  function contractorMatchesNeedsYou(job, key) {
+    if (!key) return true;
+    const today = todayISO();
+    if (key === "quoteRequests") return job.stage === "open" && offerState(job) === "offer";
+    if (key === "attendToday") {
+      if (job.awardedTo !== state.meId) return false;
+      const q = quoteById(job.awardedQuoteId);
+      return (job.stage === "approved" || job.stage === "paid") && q && q.date === today && job.arrival !== "arrived";
+    }
+    if (key === "needsUpdate") return contractorBucket(job) === "needs";
+    return true;
+  }
+
+  function openNeedsYou(key) {
+    if (!key) return;
+    state.needsYouKey = key;
+    if (key === "unreadUpdates" || key === "unreadMessages") {
+      state.noticeFilter = "unread";
+      state.screen = "home";
+      state.title = "";
+      render();
+      return;
+    }
+    if (key === "urgentReports") {
+      state.reportFilter = "NEW";
+      if (window.StrataWire) window.StrataWire.openReports();
+      else { state.screen = "reports"; render(); }
+      return;
+    }
+    if (key === "plannedMaintenance") {
+      state.screen = "pack";
+      render();
+      return;
+    }
+    if (key === "docsExpiring") {
+      state.screen = "profile";
+      render();
+      return;
+    }
+    if (state.role === "contractor") {
+      if (key === "quoteRequests") { state.screen = "find"; render(); return; }
+      state.screen = key === "attendToday" ? "active" : "active";
+      render();
+      return;
+    }
+    state.screen = "jobs";
+    state.jobsFilter = "all";
+    render();
+  }
 
   function openJobs() {
     return state.jobs.filter(j => j.stage === "open" && inRadius(placeOf(j).lat, placeOf(j).lng));
@@ -2336,6 +2464,7 @@ const PHOTOS = {
       (state.account && state.account.role === "platform_owner" ? '<button class="btn btn-secondary" type="button" data-act="open-office">Back office</button><a class="btn btn-secondary" href="/admin">Admin console</a>' : "") +
       (state.manager.role === "property" ? "" : '<button class="btn btn-secondary" type="button" data-act="open-reports">Resident reports</button>') +
       '<button class="btn btn-secondary" type="button" data-act="open-pack">Maintenance reports</button>' +
+      renderNeedsYouRow() +
       stats +
       '<div class="trade-grid">' + tiles + "</div>" +
       '<h2>More services</h2><div class="more-row">' + more + "</div></div>";
@@ -2610,7 +2739,9 @@ const PHOTOS = {
         '<button class="btn btn-ghost" type="button" data-act="code-replace" data-id="' + esc(code.id) + '">Make a new code</button>' +
         '<p class="small muted">A new code switches this one off. Printing a label sheet stays off.</p></article>';
     }).join("") || emptyState("No QR codes yet.", "Add a place, then print its code.");
-    const reports = (state.residentReports || []).map(item => {
+    const reportFilter = state.reportFilter || "all";
+    const reportList = (state.residentReports || []).filter(item => reportFilter === "all" || item.status === reportFilter);
+    const reports = reportList.map(item => {
       const open = state.reportOpenId === item.id && state.reportDetail && state.reportDetail.id === item.id;
       const detail = open
         ? '<p>Name: ' + esc(state.reportDetail.reporterName || "Not given") + "</p><p>Unit: " + esc(state.reportDetail.unit || "Not given") + "</p><p>Contact: " + esc(state.reportDetail.reporterContact || "Not given") + "</p>"
@@ -2795,10 +2926,18 @@ const PHOTOS = {
         body += items.length ? '<div class="card-grid">' + items.map(jobCardManager).join("") + "</div>" : emptyState("Nothing in this group.", "Post a job from Home when you are ready.");
       });
     } else {
-      const items = owned.filter(j => managerBucket(j) === filter);
+      let items = owned.filter(j => managerBucket(j) === filter);
+      if (state.needsYouKey) items = items.filter(j => jobMatchesNeedsYou(j, state.needsYouKey));
       body = items.length
         ? '<div class="card-grid">' + items.map(jobCardManager).join("") + "</div>"
         : emptyState("Nothing in this group.", "Post a job from Home when you are ready.");
+    }
+    if (state.needsYouKey && filter === "all" && !query) {
+      const filtered = owned.filter(j => jobMatchesNeedsYou(j, state.needsYouKey));
+      const label = needsYouLabel(state.needsYouKey, "manager");
+      body = (filtered.length
+        ? '<p class="small muted">Filtered: ' + esc(label) + '</p><div class="card-grid">' + filtered.map(jobCardManager).join("") + "</div>"
+        : emptyState("Nothing matches this counter.", "The list updates when job statuses change."));
     }
     return '<div class="stack">' + head + search + toolbar + body + "</div>";
   }
@@ -3319,6 +3458,7 @@ const PHOTOS = {
     const list = sortFound(opens).slice(0, 6).map(contractorCard).join("");
     const emergencies = opens.some(isEmergency);
     return '<div class="stack"><section class="hero"><p class="eyebrow">For contractors</p><h1>Find work</h1><p class="hero-stat"><strong>' + opens.length + "</strong> open " + (opens.length === 1 ? "job" : "jobs") + "</p></section>" +
+      renderNeedsYouRow() +
       '<p class="small">Ask Chloe from the top of the page, or the Ask tab on a phone. Drafts only.</p>' +
       (emergencies ? '<button class="notice notice-bad" type="button" data-act="tab" data-screen="find" style="text-align:left"><strong>An emergency job is open.</strong><span class="small">Contractors have been alerted. <span class="demo">Demo</span></span></button>' : "") +
       '<label class="field" for="home-q">Search jobs<input id="home-q" type="text" data-field="find.q" value="' + esc(state.find.q) + '" placeholder="Try leak, light, old sofa"></label>' +
@@ -3771,7 +3911,17 @@ const PHOTOS = {
   }
   function activeJobs() {
     const groups = [["needs", "Needs you"], ["waiting", "Waiting for the manager"], ["done", "Done"]];
-    let html = '<div class="stack"><h1>Active</h1>' + (needsContractorCount() ? "" : '<div class="notice notice-ok"><strong>Nothing needs you right now</strong></div>');
+    const filterKey = state.needsYouKey;
+    let html = '<div class="stack"><h1>Active</h1>';
+    if (filterKey) {
+      const label = needsYouLabel(filterKey, "contractor");
+      const filtered = state.jobs.filter(j => contractorMatchesNeedsYou(j, filterKey));
+      html += filtered.length
+        ? '<p class="small muted">Filtered: ' + esc(label) + '</p>' + filtered.map(j => '<article class="card job-card stack"><h3>' + esc(j.title) + "</h3><p>" + esc(statusLabel(j)) + '</p><button class="btn btn-secondary" type="button" data-act="open-job" data-id="' + j.id + '">Open</button></article>').join("")
+        : emptyState("Nothing matches this counter.", "The list updates when job statuses change.");
+      return html + "</div>";
+    }
+    html += needsContractorCount() ? "" : '<div class="notice notice-ok"><strong>Nothing needs you right now</strong></div>';
     groups.forEach(g => {
       const items = state.jobs.filter(j => contractorBucket(j) === g[0]);
       html += "<h2>" + g[1] + "</h2>";
@@ -4149,7 +4299,8 @@ const PHOTOS = {
     if (act === "set-manager-role") { state.manager.role = t.dataset.value; render({ keepScroll: true }); return; }
     if (act === "set-manager-pay") { state.manager.payment = t.dataset.value; render({ keepScroll: true }); return; }
     if (act === "people-trade") { state.peopleTrade = t.dataset.trade; render({ keepScroll: true }); return; }
-    if (act === "jobs-filter") { state.jobsFilter = t.dataset.filter || "all"; render({ keepScroll: true }); return; }
+    if (act === "needs-you") { openNeedsYou(t.dataset.key || ""); return; }
+    if (act === "jobs-filter") { state.jobsFilter = t.dataset.filter || "all"; state.needsYouKey = ""; render({ keepScroll: true }); return; }
     if (act === "building-filter") { state.buildingFilter = t.dataset.filter || "all"; render({ keepScroll: true }); return; }
     if (act === "invite-contractor") {
       const person = state.contractors.find(c => c.id === t.dataset.id);
@@ -4656,7 +4807,7 @@ const PHOTOS = {
   loadColorMode();
   applyTheme();
   if (window.StrataWire) {
-    window.StrataWire.boot({ state: state, render: render, toast: toast, seed: seed, seedNotes: seedNotes });
+    window.StrataWire.boot({ state: state, render: render, toast: toast, seed: seed, seedNotes: seedNotes, openNeedsYou: openNeedsYou });
   } else {
     seed();
     seedNotes();

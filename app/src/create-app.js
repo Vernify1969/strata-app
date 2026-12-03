@@ -27,6 +27,7 @@ import { registerQrRoutes } from "./qr.js";
 import { registerAssistantRoutes } from "./assistant.js";
 import { cleanAssistantName, registerChloeRoutes } from "./chloe.js";
 import { registerOwnerOffice } from "./owner-office.js";
+import { registerNeedsYouRoutes } from "./needs-you.js";
 import { sanitizeTradeLicenceRules, tradeLicenceSettingsList } from "./trade-licence.js";
 import { DEMO_OWNER, ownerSetupProblem, seedDemo } from "./demo-seed.js";
 import { catchUpMaintenance, runDueTimers } from "./maintenance.js";
@@ -562,6 +563,7 @@ export async function createApp(config) {
   registerBuildingRoutes(app, { db, config, sendError, requireUser, requireJson });
   await ensureMoneySettings(db, config);
   registerJobRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerNeedsYouRoutes(app, { db, sendError, requireUser });
   registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMapPinRoutes(app, { db, requireUser });
   registerReportPackRoutes(app, { db, config, mail, sendError, requireUser, requireJson });

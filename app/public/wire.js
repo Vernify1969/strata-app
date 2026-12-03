@@ -186,6 +186,16 @@
     }
   }
 
+  async function loadNeedsYou() {
+    const state = hooks().state;
+    if (!state.account || state.account.role === "platform_owner") {
+      state.needsYou = null;
+      return;
+    }
+    const res = await call("GET", "/api/needs-you");
+    state.needsYou = res.ok ? res.json : null;
+  }
+
   async function loadJobs() {
     const state = hooks().state;
     const res = await call("GET", "/api/jobs");
@@ -218,6 +228,7 @@
       }
     }
     state.contractors = people;
+    if (state.remote) await loadNeedsYou();
   }
 
   async function loadArea() {
@@ -455,6 +466,7 @@
         api.toast("Only the platform owner can open these settings.");
         return true;
       }
+      if (act === "needs-you" && state.remote) { this.openNeedsYou(t.dataset.key); return true; }
       if (act === "open-reports" && state.remote) { this.openReports(); return true; }
       if (act === "save-look" && state.remote) { this.saveLook(t.dataset.look); return true; }
       if (act === "decline-quote" && state.remote) { this.declineQuote(t.dataset.id); return true; }
@@ -762,6 +774,10 @@
         state.title = "Resident reports";
       }
       api.render();
+    },
+    openNeedsYou(key) {
+      const api = hooks();
+      if (typeof api.openNeedsYou === "function") api.openNeedsYou(key);
     },
     async createCode() {
       const api = hooks();
