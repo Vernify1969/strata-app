@@ -1,4 +1,5 @@
 import { audit } from "./db.js";
+import { buildPdf } from "./pdf-export.js";
 import { newId } from "./ids.js";
 import { moneySettings } from "./payments.js";
 import { APP_NAME } from "./branding.js";
@@ -473,28 +474,3 @@ function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
-function buildPdf(lines) {
-  const text = lines.filter(line => line).slice(0, 42).map((line, index) => "BT /F1 11 Tf 50 " + (800 - index * 16) + " Td (" + pdfSafe(line) + ") Tj ET").join("\n");
-  const objects = [
-    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
-    "2 0 obj << /Type /Pages /Count 1 /Kids [3 0 R] >> endobj\n",
-    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
-    "4 0 obj << /Length " + text.length + " >> stream\n" + text + "\nendstream endobj\n",
-    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n"
-  ];
-  let out = "%PDF-1.4\n";
-  const offsets = [0];
-  for (const object of objects) {
-    offsets.push(out.length);
-    out += object;
-  }
-  const xref = out.length;
-  out += "xref\n0 6\n0000000000 65535 f \n";
-  for (let i = 1; i <= 5; i += 1) out += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
-  out += "trailer << /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF";
-  return Buffer.from(out);
-}
-
-function pdfSafe(value) {
-  return String(value).replace(/[^\x20-\x7E]/g, " ").replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-}
