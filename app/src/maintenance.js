@@ -1,4 +1,4 @@
-import { sendDueAlerts } from "./documents.js";
+import { sendDueAlerts, sendOwnerPendingDocumentReminders } from "./documents.js";
 import { deliverNotice, flushQueuedPushes } from "./notify.js";
 import { chaseOverdueRequests } from "./payment-requests.js";
 import { chaseMissingInvoices, sendScheduledReports } from "./reports-pack.js";
@@ -109,6 +109,7 @@ export async function releaseDueArrivalDeposits(db, config, now = new Date()) {
 export async function runDueTimers(db, mail, config, now = new Date()) {
   const queuedPushes = await flushQueuedPushes(db, config, now);
   const alerts = await sendDueAlerts(db, mail, config, todayIn("Australia/Melbourne", now));
+  const ownerDocReminders = await sendOwnerPendingDocumentReminders(db, mail, config, now);
   const reviews = await remindOpenReviews(db, mail, config, now);
   const released = await releaseExpiredReviews(db, config, now);
   const arrivalDeposits = await releaseDueArrivalDeposits(db, config, now);
@@ -116,7 +117,7 @@ export async function runDueTimers(db, mail, config, now = new Date()) {
   const captures = await captureExpiringHolds(db, config, now);
   const overdue = await chaseOverdueRequests(db, mail, config, now);
   const invoices = await chaseMissingInvoices(db, mail, now);
-  return { alerts, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, queuedPushes };
+  return { alerts, ownerDocReminders, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, queuedPushes };
 }
 
 export async function runMaintenance(db, mail, config, now = new Date()) {

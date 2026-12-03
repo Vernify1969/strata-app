@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 34;
+export const SAFETY_SCHEMA_VERSION = 35;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -162,6 +162,36 @@ const MIGRATIONS = [
       await db.exec("DROP TABLE IF EXISTS queued_pushes");
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(34);
       await db.exec("PRAGMA user_version = 33");
+    }
+  },
+  {
+    version: 35,
+    name: "contractor_verification_18a",
+    async up(db) {
+      const docCols = (await db.prepare("PRAGMA table_info(contractor_documents)").all()).map(row => row.name);
+      if (!docCols.includes("owner_submit_notified_at")) {
+        await db.exec("ALTER TABLE contractor_documents ADD COLUMN owner_submit_notified_at TEXT NOT NULL DEFAULT ''");
+      }
+      if (!docCols.includes("owner_pending_reminded_at")) {
+        await db.exec("ALTER TABLE contractor_documents ADD COLUMN owner_pending_reminded_at TEXT NOT NULL DEFAULT ''");
+      }
+      const jobCols = (await db.prepare("PRAGMA table_info(jobs)").all()).map(row => row.name);
+      if (!jobCols.includes("compliance_review")) {
+        await db.exec("ALTER TABLE jobs ADD COLUMN compliance_review INTEGER NOT NULL DEFAULT 0");
+      }
+      const buildingCols = (await db.prepare("PRAGMA table_info(buildings)").all()).map(row => row.name);
+      if (!buildingCols.includes("min_insurance_millions")) {
+        await db.exec("ALTER TABLE buildings ADD COLUMN min_insurance_millions INTEGER");
+      }
+      const settingsCols = (await db.prepare("PRAGMA table_info(platform_settings)").all()).map(row => row.name);
+      if (!settingsCols.includes("trade_licence_rules")) {
+        await db.exec("ALTER TABLE platform_settings ADD COLUMN trade_licence_rules TEXT NOT NULL DEFAULT '{}'");
+      }
+    },
+    async down(db) {
+      /* SQLite cannot drop columns safely on all deployments; restore from backup if needed. */
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(35);
+      await db.exec("PRAGMA user_version = 34");
     }
   }
 ];

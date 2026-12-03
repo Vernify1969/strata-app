@@ -2537,7 +2537,7 @@ const PHOTOS = {
     const nav = names.map(name => '<button class="chip" type="button" data-act="office-section" data-section="' + name[0] + '" aria-pressed="' + (section === name[0] ? "true" : "false") + '">' + name[1] + "</button>").join("");
     let body = "<p>Choose a section.</p>";
     if (section === "overview" && data.managers != null) {
-      body = "<div class=\"card stack\"><p>Managers " + data.managers + " · Contractors " + data.contractors + " · Buildings " + data.buildings + "</p><p>Open jobs " + data.openJobs + " · Open reports " + data.openReports + "</p><p>Held " + data.moneyHeldCents + " cents · Released " + data.moneyReleasedCents + " cents · Fees " + data.feesEarnedCents + " cents</p><p>Documents expiring " + data.documentsExpiring + "</p><p>" + esc(data.refunds || "") + "</p></div>";
+      body = "<div class=\"card stack\"><p>Managers " + data.managers + " · Contractors " + data.contractors + " · Buildings " + data.buildings + "</p><p>Open jobs " + data.openJobs + " · Open reports " + data.openReports + "</p><p>Held " + data.moneyHeldCents + " cents · Released " + data.moneyReleasedCents + " cents · Fees " + data.feesEarnedCents + " cents</p><p>Documents expiring " + data.documentsExpiring + " · Waiting for review " + (data.documentsPendingReview || 0) + "</p><p>" + esc(data.refunds || "") + "</p></div>";
     } else if (section === "users" && data.users) {
       body = data.users.map(user => '<article class="card stack"><h2>' + esc(user.name) + "</h2><p>" + esc(user.email) + " · " + esc(user.role) + (user.suspended ? " · Suspended" : "") + "</p>" +
         '<button class="btn btn-secondary" type="button" data-act="office-suspend" data-id="' + esc(user.id) + '" data-on="' + (user.suspended ? "0" : "1") + '">' + (user.suspended ? "Reactivate" : "Suspend") + "</button>" +
@@ -2549,6 +2549,16 @@ const PHOTOS = {
     } else if (section === "payments" && data.payments) {
       body = '<p>' + esc(data.refunds || "") + "</p>" + data.payments.map(row => '<article class="card"><p>' + esc(row.ledger) + " · " + row.amount_cents + " cents · fee " + row.fee_cents + "</p>" +
         (row.released_at ? "" : '<button class="btn btn-secondary" type="button" data-act="office-pause" data-id="' + esc(row.id) + '" data-on="' + (row.payout_paused ? "0" : "1") + '">' + (row.payout_paused ? "Resume payout" : "Pause payout") + "</button>") + "</article>").join("");
+    } else if (section === "documents" && data.documents) {
+      const pending = Number(data.pendingReview || 0);
+      body = '<div class="card stack"><h2>Verification queue</h2><p>' + pending + " document" + (pending === 1 ? "" : "s") + ' waiting. Extracted fields are unverified until you approve.</p></div>' +
+        data.documents.slice(0, 40).map(doc => '<article class="card stack"><div class="between"><h3>' + esc(doc.contractorName) + " · " + esc(doc.kind) + "</h3><span class=\"pill pill-muted\">" + esc(doc.ownerCheck || "pending") + "</span></div>" +
+        "<p>" + esc(doc.filename) + (doc.expiry ? " · expiry " + esc(doc.expiry) : "") + "</p>" +
+        (doc.suggestedNumber ? "<p class=\"small\">Suggested number (unverified): " + esc(doc.suggestedNumber) + "</p>" : "") +
+        (doc.coverMillions ? "<p class=\"small\">Cover (unverified): $" + esc(String(doc.coverMillions)) + "m</p>" : "") +
+        '<a class="btn btn-secondary" href="' + esc(doc.fileUrl) + '" target="_blank" rel="noopener">Open document</a>' +
+        (doc.ownerCheck ? "<p class=\"small\">" + esc(doc.ownerNote || "") + "</p>" : '<div class="row"><button class="btn btn-primary" type="button" data-act="office-doc-review" data-id="' + esc(doc.id) + '" data-decision="checked">Approve</button><button class="btn btn-secondary" type="button" data-act="office-doc-review" data-id="' + esc(doc.id) + '" data-decision="rejected">Reject</button></div>') +
+        "</article>").join("");
     } else if (section === "places" && data.places) {
       body = data.places.map(place => '<article class="card"><p>' + esc(place.buildingName) + " · " + esc(place.name) + (place.active ? "" : " · Off") + "</p>" +
         (place.active ? '<button class="btn btn-secondary" type="button" data-act="office-disable-code" data-id="' + esc(place.id) + '">Disable code</button>' : "") + "</article>").join("");
@@ -2690,16 +2700,17 @@ const PHOTOS = {
       const hay = (c.name + " " + names + " " + (c.description || "") + " " + (c.licence || "")).toLowerCase();
       return hay.indexOf(query) !== -1;
     }).sort((a, b) => a.name.localeCompare(b.name));
+    const managerLive = state.remote && state.account && state.account.role !== "contractor" && state.account.role !== "platform_owner";
     const cards = list.map(c => {
       const names = c.trades.map(id => tradeById(id).name).join(", ");
       const show = c.consentPublic;
+      const badge = contractorShowsVerified(c) ? '<span class="pill pill-verified">Verified</span>' : (managerLive ? "" : '<span class="pill pill-muted">' + esc(c.badge || "Awaiting check") + "</span>");
       const ins = insuranceExpired(c)
         ? "Public liability insurance expired"
         : "Insurance to " + fmtDateShort(c.insuranceUntil) + ", $" + c.cover + "m cover";
-      return '<article class="card stack person-card"><div class="between"><h2>' + esc(c.name) + "</h2>" + (insuranceExpired(c) ? '<span class="pill pill-warn">Check insurance</span>' : (contractorShowsVerified(c) ? '<span class="pill pill-verified">Verified</span>' : '<span class="pill pill-muted">' + esc(c.badge || "Awaiting check") + "</span>")) + "</div>" +
+      return '<article class="card stack person-card"><div class="between"><h2>' + esc(c.name) + "</h2>" + (managerLive ? badge : (insuranceExpired(c) ? '<span class="pill pill-warn">Check insurance</span>' : badge)) + "</div>" +
         '<p><span class="pill pill-trade" style="--hue:' + tradeById(c.trades[0]).hue + '">' + esc(names) + "</span></p>" +
-        '<p class="cred">' + esc(c.licence) + " · valid to " + fmtDateShort(c.licenceUntil) + "</p>" +
-        '<p class="cred">' + esc(ins) + "</p>" +
+        (managerLive ? "" : '<p class="cred">' + esc(c.licence) + " · valid to " + fmtDateShort(c.licenceUntil) + "</p><p class=\"cred\">" + esc(ins) + "</p>") +
         (show ? "<p>" + esc(c.years) + " years in the trade</p><p>" + esc(c.description) + "</p>" : '<p class="muted">Profile hidden until the contractor agrees to share it.</p>') +
         '<div class="row"><button class="btn btn-secondary" type="button" data-act="open-person" data-id="' + c.id + '">View profile</button>' +
         (state.role === "manager" ? '<button class="btn btn-primary" type="button" data-act="invite-contractor" data-id="' + c.id + '">Invite</button>' : "") +
@@ -3773,10 +3784,12 @@ const PHOTOS = {
     const missing = contractorProfileMissing();
     const head = '<div class="list-head"><div><h1>Profile</h1><p class="muted">' + (missing.length ? "Complete your profile to make offers." : "Your contractor profile is ready.") + "</p></div></div>";
     const liveDocs = state.remote && state.compliance ? (
-      '<div class="card stack"><h2>' + esc(state.compliance.badge || "Documents") + "</h2>" +
-      "<p>Licence on file" + (c.licenceUntil ? ", valid to " + fmtDateShort(c.licenceUntil) : ", expiry not set yet") + ".</p>" +
+      '<div class="card stack"><h2>' + esc(state.compliance.status || state.compliance.badge || "Documents") + "</h2>" +
+      (state.compliance.checklist && state.compliance.checklist.length ? "<ul class=\"clean\">" + state.compliance.checklist.map(item => "<li>" + (item.done ? "✓ " : "○ ") + esc(item.label) + "</li>").join("") + "</ul>" : "") +
+      (state.compliance.needsLicence === false ? "<p>No trade licence is required for your selected trades.</p>" : "<p>Licence on file" + (c.licenceUntil ? ", valid to " + fmtDateShort(c.licenceUntil) : ", expiry not set yet") + ".</p>") +
       "<p>Public liability insurance" + (c.insuranceUntil ? " valid to " + fmtDateShort(c.insuranceUntil) : "") + (c.cover ? ", $" + c.cover + " million cover" : "") + ".</p>" +
-      "<p class=\"small\">Uploads are checked by the platform owner. Real ID checks stay off until a provider is chosen. Public licence registers are not connected.</p>" +
+      "<p class=\"small\">" + esc(state.compliance.disclaimer || "Uploads are owner-checked. TaskSpeck does not guarantee the work.") + "</p>" +
+      "<p class=\"small\">Real ID checks stay off until a provider is chosen. Public licence registers are not connected.</p>" +
       '<label class="btn btn-secondary">Upload licence<input class="sr" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx" data-doc-kind="licence"></label>' +
       '<label class="btn btn-secondary">Upload insurance<input class="sr" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx" data-doc-kind="insurance"></label>' +
       '<label class="field">Cover ($ million)<input type="number" min="5" step="1" data-field="doc.coverMillions" value="' + esc(String(state.docCoverMillions || 5)) + '"></label>' +

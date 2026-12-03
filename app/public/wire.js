@@ -163,11 +163,15 @@
     state.contractorDocs = res.json.documents || [];
     state.compliance = {
       badge: res.json.badge,
+      status: res.json.status,
       verified: res.json.verified,
+      checklist: res.json.checklist || [],
+      disclaimer: res.json.disclaimer,
       minCoverMillions: res.json.minCoverMillions,
       coverMillions: res.json.coverMillions,
       licenceUntil: res.json.licenceUntil,
       insuranceUntil: res.json.insuranceUntil,
+      needsLicence: res.json.needsLicence,
       realId: res.json.realId,
       register: res.json.register
     };
@@ -482,6 +486,7 @@
       if (act === "office-reset" && state.remote) { this.officeReset(t.dataset.id); return true; }
       if (act === "office-pause" && state.remote) { this.officePause(t.dataset.id, t.dataset.on === "1"); return true; }
       if (act === "office-disable-code" && state.remote) { this.officeDisableCode(t.dataset.id); return true; }
+      if (act === "office-doc-review" && state.remote) { this.officeDocReview(t.dataset.id, t.dataset.decision); return true; }
       if (act === "create-code" && state.remote) { this.createCode(); return true; }
       if (act === "code-active" && state.remote) { this.setCodeActive(t.dataset.id, t.dataset.on === "1"); return true; }
       if (act === "code-replace" && state.remote) { this.replaceCode(t.dataset.id); return true; }
@@ -710,6 +715,14 @@
       const res = await call("POST", "/api/owner/places/" + id + "/active", { active: false });
       if (!res.ok) { hooks().toast((res.json && res.json.error) || "That code was not changed."); return; }
       await this.officeSection("places");
+    },
+    async officeDocReview(id, decision) {
+      const note = window.prompt(decision === "rejected" ? "Short reason for the contractor" : "Note (optional)", decision === "checked" ? "Approved." : "") || "";
+      if (decision === "rejected" && note.trim().length < 3) { hooks().toast("Add a short reason."); return; }
+      const res = await call("POST", "/api/owner/documents/" + id + "/review", { decision: decision, note: note.trim() });
+      if (!res.ok) { hooks().toast((res.json && res.json.error) || "That document was not reviewed."); return; }
+      hooks().toast(res.json.contractorBadge || "Saved.");
+      await this.officeSection("documents");
     },
     async openReports() {
       const api = hooks();

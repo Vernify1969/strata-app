@@ -193,10 +193,13 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
 
   app.post("/api/jobs/:id/quotes", requireJson, requireUser, async (req, res) => {
     if (req.user.role !== "contractor") return sendError(res, 403, "Only a contractor can make an offer.");
-    const blocked = await complianceBlock(db, req.user.id, new Date().toISOString().slice(0, 10), config);
-    if (blocked) return sendError(res, 403, blocked);
     const job = await jobById(db, req.params.id);
     if (!job || job.stage !== "open") return sendError(res, 404, "That job is not open for offers.");
+    const blocked = await complianceBlock(db, req.user.id, new Date().toISOString().slice(0, 10), config, {
+      jobTradeId: job.trade_id,
+      buildingId: job.building_id
+    });
+    if (blocked) return sendError(res, 403, blocked);
     const trades = JSON.parse(req.user.trades || "[]");
     if (!trades.includes(job.trade_id) && job.trade_id !== "other") return sendError(res, 403, "This job is outside your licence.");
     const price = Math.round(Number(req.body?.price) * 100);
@@ -555,26 +558,34 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map(), co
     if (!contractors.has(person.id)) {
       const home = centreOf(person.base_postcode || "");
       const status = await contractorVerification(db, person.id, config);
-      contractors.set(person.id, {
+      const managerView = ["building_manager", "oc_manager", "property_manager"].includes(user.role);
+      const entry = {
         id: person.id,
         name: person.name,
-        trades: JSON.parse(person.trades || "[]"),
-        years: 0,
-        gst: !!person.gst_registered,
-        abn: person.abn,
-        licence: status.licenceLabel,
-        licenceUntil: status.licenceExpiry || "",
-        insuranceUntil: status.insuranceExpiry || "",
-        cover: status.coverMillions || 0,
         verified: status.verified,
-        badge: status.badge,
+        badge: managerView ? (status.verified ? "Verified" : "") : status.badge,
         description: person.business_name,
-        postcode: person.base_postcode || "",
-        lat: home ? home.lat : null,
-        lng: home ? home.lng : null,
+        years: 0,
         consentPublic: true,
         sample: false
-      });
+      };
+      if (!managerView) {
+        Object.assign(entry, {
+          trades: JSON.parse(person.trades || "[]"),
+          gst: !!person.gst_registered,
+          abn: person.abn,
+          licence: status.licenceLabel,
+          licenceUntil: status.licenceExpiry || "",
+          insuranceUntil: status.insuranceExpiry || "",
+          cover: status.coverMillions || 0,
+          postcode: person.base_postcode || "",
+          lat: home ? home.lat : null,
+          lng: home ? home.lng : null
+        });
+      } else {
+        entry.trades = JSON.parse(person.trades || "[]");
+      }
+      contractors.set(person.id, entry);
     }
     quotes.push({
       id: quote.id,
@@ -633,6 +644,7 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map(), co
     closeState: job.closed_at ? "closed" : (await closeReady(db, job)).ok ? "ready" : "",
     closedAt: job.closed_at || "",
     stage: job.stage,
+    complianceReview: !!job.compliance_review,
     reviewEndsAt: job.review_ends_at || "",
     depositDueAt: job.deposit_due_at || "",
     postedAt: Date.parse(job.created_at) || Date.now(),

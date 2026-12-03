@@ -33,7 +33,10 @@ export async function moneySettings(db, config = {}) {
       reminderEveryDays: row.reminder_every_days == null ? 7 : Number(row.reminder_every_days),
       maintenanceRanOn: row.maintenance_ran_on || "",
       maxPayDays: row.max_pay_days == null ? 14 : Number(row.max_pay_days),
-      minCoverCents: row.min_cover_cents == null ? 500000000 : Number(row.min_cover_cents)
+      minCoverCents: row.min_cover_cents == null ? 500000000 : Number(row.min_cover_cents),
+      tradeLicenceRules: (() => {
+        try { return JSON.parse(row.trade_licence_rules || "{}"); } catch { return {}; }
+      })()
     };
   }
   return {
@@ -56,7 +59,8 @@ export async function moneySettings(db, config = {}) {
     reminderEveryDays: Number(config.reminderEveryDays ?? 7),
     maintenanceRanOn: "",
     maxPayDays: Number(config.maxPayDays ?? 14),
-    minCoverCents: Number(config.minCoverCents ?? 500000000)
+    minCoverCents: Number(config.minCoverCents ?? 500000000),
+    tradeLicenceRules: config.tradeLicenceRules || {}
   };
 }
 

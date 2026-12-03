@@ -34,7 +34,7 @@ test("Verified badge needs owner-approved licence and insurance at $5m or more",
       kind: "licence", mime: "application/pdf", filename: "licence.pdf",
       dataBase64: pdf("Licence PL-1 Expiry: " + expiry), declaration: true, expiry
     });
-    assert.equal(licence.json.badge, "Documents checked (self-declared)");
+    assert.equal(licence.json.badge, "Waiting for owner check");
     const insurance = await plumber("POST", "/api/documents", {
       kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
       dataBase64: pdf("Insurance POL-1 Expiry: " + expiry), declaration: true, expiry, coverMillions: 10
