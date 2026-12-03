@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { openDatabase, audit } from "./db.js";
 import { openPostgres } from "./pg-sync.js";
 import { applyTemplate, createMailer } from "./mail.js";
-import { hashPassword, verifyPassword, passwordProblem, dummyPasswordHash } from "./passwords.js";
+import { hashPassword, verifyPassword, passwordProblem, dummyPasswordHash, isScryptHash } from "./passwords.js";
+import { rateLimitHit } from "./rate-limit.js";
+import { MAX_UPLOAD_JSON_BYTES } from "./upload-limits.js";
 import {
   abnOk, clearSessionCookie, emailOk, hashToken, mobileOk, newId, newToken,
   normalEmail, publicUser, readCookie, sessionCookie
@@ -106,7 +108,7 @@ export async function createApp(config) {
       req.path === "/api/public/reports" || req.path === "/api/documents" ||
       req.path.endsWith("/evidence") || req.path.endsWith("/invoice-file")
     );
-    return express.json({ limit: upload ? "20mb" : "1mb" })(req, res, next);
+    return express.json({ limit: upload ? MAX_UPLOAD_JSON_BYTES : "1mb" })(req, res, next);
   });
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -182,13 +184,23 @@ export async function createApp(config) {
 
   async function issueSession(req, res, user, keep) {
     const token = newToken();
+    const tokenHash = hashToken(token);
     const hours = keep ? 24 * 30 : 12;
     const expires = new Date(Date.now() + hours * 3600 * 1000).toISOString();
     const now = new Date().toISOString();
     await db.prepare(`INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, label, last_seen_at, keep_signed_in)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(newId(), user.id, hashToken(token), expires, now, deviceLabel(req.get("user-agent")), now, keep ? 1 : 0);
+      .run(newId(), user.id, tokenHash, expires, now, deviceLabel(req.get("user-agent")), now, keep ? 1 : 0);
+    await pruneSessions(db, user.id, tokenHash);
     res.setHeader("Set-Cookie", sessionCookie(token, { keep, secure: config.cookieSecure }));
+  }
+
+  async function pruneSessions(dbConn, userId, keepHash) {
+    const rows = await dbConn.prepare("SELECT id, token_hash FROM sessions WHERE user_id = ? ORDER BY created_at DESC").all(userId);
+    const drop = rows.filter(row => row.token_hash !== keepHash).slice(24);
+    for (const row of drop) {
+      await dbConn.prepare("DELETE FROM sessions WHERE id = ?").run(row.id);
+    }
   }
 
   async function deviceList(req, user) {
@@ -236,6 +248,9 @@ export async function createApp(config) {
   });
 
   app.post("/api/register", requireJson, async (req, res) => {
+    const ip = clientIp(req);
+    const limited = await rateLimitHit(db, "register", ip, { max: 20, lockMs: 15 * 60 * 1000 });
+    if (limited.blocked) return sendError(res, 429, limited.message);
     const body = req.body || {};
     const kind = body.kind === "contractor" ? "contractor" : body.kind === "manager" ? "manager" : "";
     if (!kind) return sendError(res, 400, "Choose manager or contractor.");
@@ -296,6 +311,8 @@ export async function createApp(config) {
   });
 
   app.post("/api/resend-verification", requireJson, async (req, res) => {
+    const limited = await rateLimitHit(db, "resend-verify", clientIp(req), { max: 10, lockMs: 15 * 60 * 1000 });
+    if (limited.blocked) return sendError(res, 429, limited.message);
     const email = normalEmail(req.body?.email);
     const user = emailOk(email) ? await userByEmail(email) : null;
     let devLink = "";
@@ -329,6 +346,10 @@ export async function createApp(config) {
       return sendError(res, 429, "That sign-in is paused for a minute. Try again then.");
     }
     const user = email ? await userByEmail(email) : null;
+    if (user && !isScryptHash(user.password_hash)) {
+      await audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.login_blocked", subjectType: "user", subjectId: user.id, detail: { reason: "invalid_password_storage" } });
+      return sendError(res, 401, same);
+    }
     const hash = user ? user.password_hash : await dummyPasswordHash();
     const match = await verifyPassword(password, hash);
     if (!user || !match) {
@@ -362,6 +383,8 @@ export async function createApp(config) {
   });
 
   app.post("/api/forgot-password", requireJson, async (req, res) => {
+    const limited = await rateLimitHit(db, "forgot-password", clientIp(req), { max: 10, lockMs: 15 * 60 * 1000 });
+    if (limited.blocked) return sendError(res, 429, limited.message);
     const email = normalEmail(req.body?.email);
     const user = emailOk(email) ? await userByEmail(email) : null;
     if (user && user.email_verified_at) await sendToken(user, "reset");
@@ -477,8 +500,14 @@ export async function createApp(config) {
     if (problem) return sendError(res, 400, problem);
     if (req.body?.password !== req.body?.confirm) return sendError(res, 400, "The two passwords do not match.");
     await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(await hashPassword(req.body.password), user.id);
+    const current = hashToken(readCookie(req, "strata_session"));
+    if (current) {
+      await db.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").run(user.id, current);
+    } else {
+      await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
+    }
     await audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.password_changed", subjectType: "user", subjectId: user.id, detail: {} });
-    res.json({ ok: true, message: "Password changed. The old password no longer works for a new sign-in. Other devices stay signed in until they sign out." });
+    res.json({ ok: true, message: "Password changed. The old password no longer works. Every other device was signed out." });
   });
 
   app.get("/api/me/export", requireUser, async (req, res) => {

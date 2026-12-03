@@ -6,6 +6,7 @@ import { newId } from "./ids.js";
 import { securityGateOpen } from "./security-gate.js";
 import { saveObject } from "./storage.js";
 import { APP_NAME } from "./branding.js";
+import { MAX_UPLOAD_BYTES } from "./upload-limits.js";
 
 const KINDS = ["plumbing", "electrical", "lift", "doors", "cleaning", "rubbish", "fire", "aircon", "roof", "other", "unsure"];
 const recent = [];
@@ -67,7 +68,7 @@ export function registerQrRoutes(app, { db, config, mail, sendError, requireUser
     const reference = "RP-" + String(count).padStart(4, "0");
     const now = new Date().toISOString();
     const photoBytes = stored.reduce((sum, bytes) => sum + bytes.length, 0);
-    if (photoBytes > 8 * 1024 * 1024) return sendError(res, 400, "The photographs together are larger than 8 MB.");
+    if (photoBytes > MAX_UPLOAD_BYTES) return sendError(res, 400, "The photographs together are larger than 8 MB.");
     await db.prepare(`INSERT INTO reports (id, building_id, organisation_id, place_id, reference, kind, description, emergency, status, reporter_name, reporter_contact, unit_number, idempotency_key, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?, ?, ?, ?)`).run(
       id, place.building_id, place.organisation_id, place.id, reference, kind, description.slice(0, 2000),

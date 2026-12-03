@@ -5,7 +5,9 @@ import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { applyTemplate } from "./mail.js";
 
-const MAX_BYTES = 8 * 1024 * 1024;
+import { MAX_UPLOAD_BYTES, dataUrlByteLength } from "./upload-limits.js";
+
+const MAX_BYTES = MAX_UPLOAD_BYTES;
 const TYPES = {
   "application/pdf": ".pdf",
   "image/jpeg": ".jpg",

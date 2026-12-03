@@ -4,6 +4,7 @@ import { moneySettings } from "./payments.js";
 import { feeOfCents } from "./rules.js";
 import { saveObject, readObject } from "./storage.js";
 import { APP_NAME } from "./branding.js";
+import { MAX_UPLOAD_BYTES, dataUrlByteLength } from "./upload-limits.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 
@@ -145,7 +146,11 @@ async function storeFile(config, data, fileName) {
   const match = /^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/.exec(data);
   if (!match) return { error: "That file could not be read." };
   const bytes = Buffer.from(match[2], "base64");
-  if (!bytes.length || bytes.length > 8 * 1024 * 1024) return { error: "That file is empty or too large." };
+  if (!bytes.length) return { error: "That file is empty or too large." };
+  if (typeof data === "string" && data.startsWith("data:") && dataUrlByteLength(data) > MAX_UPLOAD_BYTES) {
+    return { error: "That file is empty or too large." };
+  }
+  if (bytes.length > MAX_UPLOAD_BYTES) return { error: "That file is empty or too large." };
   const id = newId();
   const name = "invoice-" + id;
   await saveObject(config, "photo", name, bytes, match[1]);

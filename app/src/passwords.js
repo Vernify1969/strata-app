@@ -12,13 +12,18 @@ export async function hashPassword(password) {
 }
 
 export async function verifyPassword(password, stored) {
-  const parts = String(stored || "").split("$");
-  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  if (!isScryptHash(stored)) return false;
+  const parts = String(stored).split("$");
   const salt = Buffer.from(parts[1], "base64url");
   const expected = Buffer.from(parts[2], "base64url");
   const key = Buffer.from(await scrypt(password, salt, expected.length, SCRYPT));
   if (key.length !== expected.length) return false;
   return timingSafeEqual(key, expected);
+}
+
+export function isScryptHash(stored) {
+  const parts = String(stored || "").split("$");
+  return parts.length === 3 && parts[0] === "scrypt" && parts[1].length > 0 && parts[2].length > 0;
 }
 
 export function passwordProblem(password, email) {
