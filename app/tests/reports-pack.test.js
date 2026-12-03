@@ -62,12 +62,20 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     const db = new DatabaseSync(server.config.databasePath);
     db.prepare("UPDATE jobs SET stage = 'released', approved_cents = 18000, closed_at = ? WHERE id = ?").run(month + "-15T00:00:00.000Z", posted.json.job.id);
     db.prepare(`INSERT INTO job_invoices (id, job_id, number, amount_cents, gst, status, return_reason, stored_name, original_name, content_type, created_at)
-      VALUES ('inv-oct', ?, 'INV-OCT', 18000, 0, 'received', '', '', 'inv.pdf', 'application/pdf', ?)`).run(posted.json.job.id, month + "-16T00:00:00.000Z");
+      VALUES ('inv-oct', ?, 'INV-OCT', 18000, 1, 'received', '', '', 'inv.pdf', 'application/pdf', ?)`).run(posted.json.job.id, month + "-16T00:00:00.000Z");
+    const committee = await alex("GET", "/api/buildings/" + buildingId + "/committee-report?month=" + month);
+    assert.equal(committee.status, 200);
+    assert.match(committee.text, /Monthly Maintenance Report/);
+    assert.match(committee.text, /Approved spend this month/);
+    assert.match(committee.text, /Platform fee GST/);
+    assert.match(committee.text, /same job documents/);
     const summary = await alex("GET", "/api/reports/summary?kind=monthly&month=" + month);
     assert.equal(summary.status, 200);
     assert.match(summary.text, /Monthly summary/);
     assert.match(summary.text, /October boiler/);
     assert.match(summary.text, /Print or save as PDF/);
+    assert.match(summary.text, /Platform fee GST/);
+    assert.match(summary.text, /Contractor tax invoices/);
     const csv = await alex("GET", "/api/reports/summary.csv?kind=monthly&month=" + month);
     assert.match(csv.text, /October boiler/);
     assert.match(csv.text, /180\.00/);
@@ -123,6 +131,13 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     const sentStatement = await pat("POST", "/api/buildings/" + shopId + "/owner-statement/send", { month });
     assert.equal(sentStatement.status, 201);
     assert.equal(sentStatement.json.sentTo, "ada@owner.example");
+    const jobReportView = await pat("GET", "/api/jobs/" + rentalJob.json.job.id + "/job-report");
+    assert.equal(jobReportView.status, 200);
+    assert.match(jobReportView.text, /Managers and contractors/);
+    assert.match(jobReportView.text, /Platform fee GST/);
+    const jobReportPdf = await pat("GET", "/api/jobs/" + rentalJob.json.job.id + "/job-report.pdf");
+    assert.equal(jobReportPdf.status, 200);
+    assert.equal(jobReportPdf.text.slice(0, 5), "%PDF-");
     const jobReport = await pat("POST", "/api/jobs/" + rentalJob.json.job.id + "/job-report/send", {});
     assert.equal(jobReport.status, 201);
     const kept = await pat("GET", "/api/reports/submitted/" + jobReport.json.id);
@@ -145,8 +160,8 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     assert.equal(db.prepare("SELECT payments_paused FROM buildings WHERE id = ?").get(buildingId).payments_paused, 0);
     assert.equal((await alex("POST", "/api/jobs", { buildingId, title: "Another tap", area: "Kitchen", tradeId: "plumbing" })).status, 201);
     assert.equal((await alex("PATCH", "/api/me/report-schedule", { schedule: "monthly" })).status, 200);
-    assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z")), 1);
-    assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z")), 0);
+    assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z"), server.config), 1);
+    assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z"), server.config), 0);
     assert.equal(db.prepare("PRAGMA user_version").get().user_version, 30);
     db.close();
     const page = await (await fetch(server.base + "/")).text();

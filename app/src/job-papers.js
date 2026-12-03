@@ -1,7 +1,7 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { moneySettings } from "./payments.js";
-import { feeOfCents } from "./rules.js";
+import { feeOfCents, gstInCents } from "./rules.js";
 import { saveObject, readObject } from "./storage.js";
 import { APP_NAME } from "./branding.js";
 import { MAX_UPLOAD_BYTES, dataUrlByteLength } from "./upload-limits.js";
@@ -208,6 +208,7 @@ async function workOrderPage(db, job) {
 <h2>To</h2><p>${esc(contractor?.name || "")}</p><h2>Site</h2><p>${esc(building.name)}<br>${esc(building.street_number)} ${esc(building.street)}, ${esc(building.suburb)}</p><p>${esc(job.area)}</p>
 <h2>The job</h2><p><strong>${esc(job.title)}</strong></p><p>${esc(job.instructions)}</p><ul>${scope}</ul>${extraLines}
 <p>Agreed price ${money(job.approved_cents)}</p><p>Quote ${esc(quote?.quote_number || "")}</p>
+<p class="muted">Managers and contractors open this work order from the job. The quote and invoice use the same details.</p>
 <p class="muted">Send your tax invoice for this work order through ${APP_NAME}. The amount should match the agreed price.</p>`);
 }
 
@@ -217,7 +218,7 @@ async function quotePage(db, job) {
   const scope = JSON.parse(quote?.scope || "[]").map(item => "<li>" + esc(item) + "</li>").join("");
   return page("Quote " + (quote?.quote_number || ""), `<p class="muted">Quote</p><h1>${esc(quote?.quote_number || "Quote")}</h1>
 <p>From ${esc(contractor?.name || "")}</p><p><strong>${esc(job.title)}</strong></p><ul>${scope}</ul><p>Total ${money(quote?.price_cents)}</p>
-<p class="muted">If this quote is approved, the work order uses the same details.</p>`);
+<p class="muted">Managers and contractors open this quote from the job. If it is approved, the work order and invoice use the same details.</p>`);
 }
 
 function variationPage(db, job, row) {
@@ -229,10 +230,13 @@ async function invoicePage(db, job) {
   const row = await db.prepare("SELECT * FROM job_invoices WHERE job_id = ? AND status != 'returned' ORDER BY created_at DESC LIMIT 1").get(job.id)
     || await db.prepare("SELECT * FROM job_invoices WHERE job_id = ? ORDER BY created_at DESC LIMIT 1").get(job.id);
   if (!row) return null;
-  return page("Invoice " + row.number, `<p class="muted">Invoice</p><h1>${esc(row.number)}</h1>
-<p>${esc(job.title)} · ${esc(job.work_order)}</p><p>Amount ${money(row.amount_cents)}</p><p>Status ${esc(row.status)}</p>
+  const gstBlock = row.gst
+    ? `<p>GST included: ${money(gstInCents(row.amount_cents))}</p><p><strong>Tax invoice</strong> from the contractor.</p>`
+    : "<p>No GST shown on this invoice.</p>";
+  return page((row.gst ? "Tax invoice " : "Invoice ") + row.number, `<p class="muted">${row.gst ? "Tax invoice" : "Invoice"}</p><h1>${esc(row.number)}</h1>
+<p>${esc(job.title)} · ${esc(job.work_order)}</p><p>Amount ${money(row.amount_cents)}</p>${gstBlock}<p>Status ${esc(row.status)}</p>
 <p>File ${esc(row.original_name || "uploaded invoice")}</p>${row.return_reason ? "<p>" + esc(row.return_reason) + "</p>" : ""}
-<p class="muted">The uploaded file is stored with the job. This page is the printable copy.</p>`);
+<p class="muted">Managers and contractors open this invoice from the job. The uploaded file is stored with the job. This page is the printable copy.</p>`);
 }
 
 async function feePage(db, config, job) {

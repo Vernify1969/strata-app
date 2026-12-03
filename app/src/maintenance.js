@@ -108,7 +108,7 @@ export async function runMaintenance(db, mail, config, now = new Date()) {
   const captures = await captureExpiringHolds(db, config, now);
   const overdue = await chaseOverdueRequests(db, mail, config, now);
   const invoices = await chaseMissingInvoices(db, mail, now);
-  const reports = await sendScheduledReports(db, mail, now);
+  const reports = await sendScheduledReports(db, mail, now, config);
   let backup = null;
   if (!config.databaseUrl && config.databasePath && config.backupPath) {
     const day = todayIn("Australia/Melbourne", now);

@@ -11,7 +11,7 @@ async function signIn(api, server, details) {
 }
 
 test("a work order, an extra, an invoice file and a fee invoice are kept", async () => {
-  const server = await startApp();
+  const server = await startApp({ owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" } });
   const alex = client(server.base);
   const plumber = client(server.base);
   const other = client(server.base);
@@ -41,7 +41,10 @@ test("a work order, an extra, an invoice file and a fee invoice are kept", async
     const order = await alex("GET", "/api/jobs/" + id + "/documents/work-order");
     assert.match(order.text, /WO-0001/);
     assert.match(order.text, /Lobby tap/);
+    assert.match(order.text, /Managers and contractors/);
     assert.match(order.text, /Print or save as PDF/);
+    const orderAgain = await plumber("GET", "/api/jobs/" + id + "/documents/work-order");
+    assert.equal(order.text, orderAgain.text);
     const extra = await plumber("POST", "/api/jobs/" + id + "/variations", { amount: 40, reason: "Replace the ceramic disc as well" });
     assert.equal(extra.json.number, "WO-0001-V1");
     const approved = await alex("POST", "/api/jobs/" + id + "/variations/" + extra.json.id + "/approve", {});
@@ -53,6 +56,10 @@ test("a work order, an extra, an invoice file and a fee invoice are kept", async
     assert.equal(sentBack.json.status, "returned");
     const again = await plumber("POST", "/api/jobs/" + id + "/invoice-file", { number: "INV-10", amount: 220, fileName: "inv-10.pdf", data: file });
     assert.equal(again.json.status, "received");
+    const invoiceDoc = await alex("GET", "/api/jobs/" + id + "/documents/invoice");
+    assert.match(invoiceDoc.text, /Tax invoice/);
+    assert.match(invoiceDoc.text, /Managers and contractors/);
+    assert.equal(invoiceDoc.text, (await plumber("GET", "/api/jobs/" + id + "/documents/invoice")).text);
     const db = new DatabaseSync(server.config.databasePath, { readOnly: true });
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM job_invoices").get().n, 2);
     assert.equal(db.prepare("SELECT status FROM job_invoices WHERE number = 'INV-9'").get().status, "returned");
@@ -62,6 +69,12 @@ test("a work order, an extra, an invoice file and a fee invoice are kept", async
     assert.equal(fee.status, 200);
     assert.match(fee.text, /TS-0001/);
     assert.match(fee.text, /not a tax invoice/);
+    const owner = client(server.base);
+    assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
+    assert.equal((await owner("PATCH", "/api/owner/settings", { gstOnFee: true })).status, 200);
+    const feeGst = await plumber("GET", "/api/jobs/" + id + "/documents/fee");
+    assert.match(feeGst.text, /Tax invoice/);
+    assert.match(feeGst.text, /GST on the fee/);
     assert.equal((await alex("GET", "/api/jobs/" + id + "/documents/fee")).status, 403);
     await signIn(other, server, {
       kind: "manager", role: "building_manager", name: "Other Manager", email: "other@harbour.example",
