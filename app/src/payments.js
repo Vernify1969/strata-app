@@ -5,8 +5,16 @@ import { feeOfCents } from "./rules.js";
 import { liveKeyProblem, securityGateOpen } from "./security-gate.js";
 import { APP_NAME } from "./branding.js";
 
-export function cleanDesignTheme(value, fallback = "grove") {
-  const names = { clear: "grove", warm: "harbour", modern: "daylight", grove: "grove", harbour: "harbour", daylight: "daylight" };
+export function cleanDesignTheme(value, fallback = "taskspeck") {
+  const names = {
+    clear: "taskspeck",
+    warm: "harbour",
+    modern: "daylight",
+    taskspeck: "taskspeck",
+    grove: "grove",
+    harbour: "harbour",
+    daylight: "daylight"
+  };
   return names[value] || fallback;
 }
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-AU" data-look="grove">
+<html lang="en-AU" data-look="taskspeck">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,174 +7,8 @@
 <title></title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E5A4B'/%3E%3Cpath d='M7 25V14.2L16 7l9 7.2V25' fill='none' stroke='%23F6E7C1' stroke-width='1.7' stroke-linejoin='round'/%3E%3Cpath d='M13 25v-6h6v6' fill='none' stroke='%23F6E7C1' stroke-width='1.7'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="/design-tokens.css">
 <style>
-:root {
-  --bg: #EEF2EF;
-  --surface: #FFFFFF;
-  --ink: #15201C;
-  --muted: #5B6863;
-  --line: #D9E1DD;
-  --brand: #0E5A4B;
-  --brand-ink: #FFFFFF;
-  --on-brand: #FFFFFF;
-  --accent: #0E5A4B;
-  --accent-bg: #DDF3E6;
-  --gold: #FFC93C;
-  --gold-ink: #1B1600;
-  --on-gold: #1B1600;
-  --field: #FFFFFF;
-  --ok: #0B5B36;
-  --ok-bg: #DDF3E6;
-  --warn: #6B4B00;
-  --warn-bg: #FFF0C7;
-  --bad: #9A2A14;
-  --bad-bg: #FCE1DB;
-  --emergency: #9A2A14;
-  --emergency-ink: #FFFFFF;
-  --sample-bg: #E7EEEA;
-  --sample-ink: #15201C;
-  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
-  --map: #E7EEEA;
-  --river: #9BB8AE;
-  --grid: #D9E1DD;
-  --chrome: var(--surface);
-  --chrome-ink: var(--ink);
-  --chrome-muted: var(--muted);
-  --page: #D3DCD7;
-}
-@font-face {
-  font-family: "Plus Jakarta Sans";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/fonts/plus-jakarta-sans-400.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Plus Jakarta Sans";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("/fonts/plus-jakarta-sans-500.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Plus Jakarta Sans";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("/fonts/plus-jakarta-sans-600.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Plus Jakarta Sans";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("/fonts/plus-jakarta-sans-700.woff2") format("woff2");
-}
-:root[data-look="grove"], :root[data-look="clear"] {
-  --bg: #EEF2EF;
-  --surface: #FFFFFF;
-  --ink: #15201C;
-  --muted: #5B6863;
-  --line: #D9E1DD;
-  --brand: #0E5A4B;
-  --brand-ink: #FFFFFF;
-  --on-brand: #FFFFFF;
-  --accent: #0E5A4B;
-  --accent-bg: #DDF3E6;
-  --field: #FFFFFF;
-  --chrome: #FFFFFF;
-  --chrome-ink: #15201C;
-  --chrome-muted: #5B6863;
-  --page: #D3DCD7;
-  --ok: #0B5B36;
-  --ok-bg: #DDF3E6;
-  --warn: #6B4B00;
-  --warn-bg: #FFF0C7;
-  --bad: #9A2A14;
-  --bad-bg: #FCE1DB;
-}
-:root[data-look="harbour"], :root[data-look="warm"] {
-  --bg: #F3F8F6;
-  --surface: #FFFFFF;
-  --ink: #10231F;
-  --muted: #4A5C57;
-  --line: #D3E0DB;
-  --brand: #0C6B5E;
-  --brand-ink: #FFFFFF;
-  --on-brand: #FFFFFF;
-  --accent: #0C6B5E;
-  --accent-bg: #DDF3E6;
-  --field: #FFFFFF;
-  --chrome: #FFFFFF;
-  --chrome-ink: #10231F;
-  --chrome-muted: #4A5C57;
-  --page: #D7E4E0;
-  --ok: #0B5B36;
-  --ok-bg: #DDF3E6;
-  --warn: #6B4B00;
-  --warn-bg: #FFF0C7;
-  --bad: #9A2A14;
-  --bad-bg: #FCE1DB;
-}
-:root[data-look="daylight"], :root[data-look="modern"] {
-  --bg: #F7F4EA;
-  --surface: #FFFDF7;
-  --ink: #1C1910;
-  --muted: #5A5548;
-  --line: #E4DDC8;
-  --brand: #0E5A4B;
-  --brand-ink: #FFFFFF;
-  --on-brand: #FFFFFF;
-  --accent: #0E5A4B;
-  --accent-bg: #DDF3E6;
-  --field: #FFFDF7;
-  --chrome: #FFFDF7;
-  --chrome-ink: #1C1910;
-  --chrome-muted: #5A5548;
-  --page: #E8E4D6;
-  --ok: #0B5B36;
-  --ok-bg: #DDF3E6;
-  --warn: #6B4B00;
-  --warn-bg: #FFF0C7;
-  --bad: #9A2A14;
-  --bad-bg: #FCE1DB;
-}
-:root[data-theme="dark"] {
-  --bg: #0B120F;
-  --surface: #141F1A;
-  --ink: #EAF2EE;
-  --muted: #9DAEA6;
-  --line: #25342D;
-  --brand: #5FD3B6;
-  --brand-ink: #06231B;
-  --on-brand: #06231B;
-  --accent: #5FD3B6;
-  --accent-bg: #12382A;
-  --gold: #FFC93C;
-  --gold-ink: #1B1600;
-  --on-gold: #1B1600;
-  --field: #141F1A;
-  --ok: #8BE3B4;
-  --ok-bg: #12382A;
-  --warn: #F5D57A;
-  --warn-bg: #3B2F0C;
-  --bad: #FFB4A3;
-  --bad-bg: #3D1A13;
-  --emergency: #FFB4A3;
-  --emergency-ink: #3D1A13;
-  --sample-bg: #141F1A;
-  --sample-ink: #EAF2EE;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 12px 28px rgba(0, 0, 0, 0.35);
-  --map: #0B120F;
-  --river: #3D6490;
-  --grid: #1E2A3E;
-  --page: #050908;
-  --chrome: #141F1A;
-  --chrome-ink: #EAF2EE;
-  --chrome-muted: #9DAEA6;
-}
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; width: 100%; max-width: 100%; min-width: 0; }
 #app {
@@ -184,30 +18,34 @@ html, body { margin: 0; padding: 0; width: 100%; max-width: 100%; min-width: 0; 
   min-height: 100vh;
 }
 body {
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 16px;
-  line-height: 1.55;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: var(--weight-regular);
+  line-height: var(--text-body-lh);
   color: var(--ink);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
 h1, h2 {
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-weight: 500;
+  font-family: var(--font-sans);
+  font-weight: var(--weight-medium);
+  color: var(--heading);
   letter-spacing: -0.02em;
   margin: 0;
 }
-h1 { font-size: 2.15rem; line-height: 1.15; }
-h2 { font-size: 1.55rem; line-height: 1.25; }
+h1 { font-size: var(--text-page-title); line-height: var(--text-page-title-lh); }
+h2 { font-size: var(--text-section-title); line-height: var(--text-section-title-lh); }
 h3, .brand, .top-title, .price {
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-family: var(--font-sans);
+  font-weight: var(--weight-medium);
+  color: var(--heading);
+  letter-spacing: -0.01em;
   margin: 0;
 }
-h3 { font-size: 1rem; line-height: 1.35; }
-h1.top-title { font-size: 1.02rem; font-weight: 600; }
-button, input, textarea, select { font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: inherit; font-weight: inherit; line-height: inherit; color: inherit; }
+h3 { font-size: var(--text-body); line-height: 1.35; }
+h1.top-title { font-size: 1.05rem; font-weight: var(--weight-medium); color: var(--chrome-ink); }
+button, input, textarea, select { font-family: var(--font-sans); font-size: inherit; font-weight: inherit; line-height: inherit; color: inherit; }
+.small { font-size: var(--text-small); line-height: var(--text-small-lh); }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input:focus-visible, textarea:focus-visible, select:focus-visible {
@@ -239,12 +77,12 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 .topbar {
   position: sticky; top: 0; z-index: 25;
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: var(--space-2);
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-  min-height: 64px;
-  padding: 10px 16px;
+  min-height: 72px;
+  padding: var(--space-3) var(--space-4);
   background: var(--chrome);
   color: var(--chrome-ink);
   border-bottom: 1px solid color-mix(in srgb, var(--chrome-ink) 16%, transparent);
@@ -305,18 +143,17 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   border: 1px solid var(--line); background: var(--surface);
   display: inline-flex; align-items: center; gap: 6px;
 }
-.main { padding: 28px 20px 148px; max-width: 100%; width: 100%; min-width: 0; box-sizing: border-box; }
-.stack { display: flex; flex-direction: column; gap: 20px; }
-.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.main { padding: var(--space-6) var(--space-4) 148px; max-width: 100%; width: 100%; min-width: 0; box-sizing: border-box; }
+.stack { display: flex; flex-direction: column; gap: var(--space-5); }
+.row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .between { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .muted { color: var(--muted); }
-.small { font-size: 0.92rem; }
 .lead { margin: 2px 0 0; color: var(--muted); font-size: 1.02rem; }
 .card, .notice, .summary-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 20px;
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
   box-shadow: var(--shadow);
 }
 .notice { box-shadow: none; }
@@ -331,13 +168,13 @@ button.notice {
 .notice-ok { background: var(--ok-bg); border-color: transparent; }
 .summary-card { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); box-shadow: none; background: var(--accent-bg); }
 .btn {
-  min-height: 48px; border-radius: 10px; border: 1px solid transparent;
-  padding: 10px 16px; font-weight: 600; width: 100%;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center;
+  min-height: 48px; border-radius: var(--radius-md); border: 1px solid transparent;
+  padding: var(--space-2) var(--space-4); font-size: var(--text-button); font-weight: var(--weight-medium); width: 100%;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); text-align: center;
 }
-.btn-primary { background: var(--gold); color: var(--on-gold); }
-.btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
-.btn-ghost { background: transparent; color: var(--brand); }
+.btn-primary { background: var(--btn-primary-bg); color: var(--btn-primary-ink); }
+.btn-secondary { background: var(--surface); color: var(--heading); border-color: var(--line); }
+.btn-ghost { background: transparent; color: var(--link); }
 .btn-emergency { background: var(--emergency); color: var(--emergency-ink); }
 .btn[disabled], .btn[aria-disabled="true"] { opacity: 0.5; }
 .btn.auto { width: auto; }
@@ -423,7 +260,7 @@ textarea { min-height: 120px; resize: vertical; }
 .dot.outlined { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .time-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .quote-grid { display: grid; gap: 16px; }
-.price { font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 2rem; font-weight: 500; letter-spacing: -0.03em; line-height: 1; }
+.price { font-family: "Roboto", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 2rem; font-weight: 500; letter-spacing: -0.03em; line-height: 1; }
 .quote-facts { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
 .thumb {
@@ -542,6 +379,17 @@ textarea { min-height: 120px; resize: vertical; }
   display: grid; place-items: center;
 }
 .badge.dot { min-width: 8px; width: 8px; height: 8px; padding: 0; right: 12px; top: 8px; }
+.badge-profile {
+  position: static; display: inline-flex; align-items: center; min-width: 0; width: auto; height: auto;
+  margin-left: auto; padding: 2px var(--space-2); border-radius: var(--radius-pill);
+  background: var(--warn-bg); color: var(--warn); font-size: 11px; font-weight: var(--weight-medium);
+}
+.rail button.tab .badge-profile, .tabbar button .badge-profile { margin-left: auto; }
+:root[data-look="taskspeck"] .rail button.tab[aria-current="page"],
+:root[data-look="taskspeck"] .tabbar button[aria-current="page"] {
+  color: var(--accent-on-dark);
+  background: color-mix(in srgb, var(--accent-on-dark) 18%, transparent);
+}
 .rail { display: none; }
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 92px; z-index: 60;
@@ -584,20 +432,24 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   .header-actions .theme-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; }
   .header-actions .icon-btn { width: auto; min-width: 44px; padding: 0 12px; }
   .rail {
-    display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh;
-    padding: 22px 14px; border-right: 1px solid color-mix(in srgb, var(--chrome-ink) 16%, transparent); background: var(--chrome); color: var(--chrome-ink);
+    display: flex; flex-direction: column; gap: var(--space-1); position: sticky; top: 0; height: 100vh;
+    padding: var(--space-5) var(--space-3); border-right: 1px solid color-mix(in srgb, var(--chrome-ink) 16%, transparent); background: var(--chrome); color: var(--chrome-ink);
   }
-  .rail .brand { padding: 4px 10px 18px; margin-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 1.02rem; }
+  .rail .brand { padding: var(--space-1) var(--space-3) var(--space-4); margin-bottom: var(--space-3); border-bottom: 1px solid color-mix(in srgb, var(--chrome-ink) 20%, transparent); font-size: 1.02rem; color: var(--chrome-ink); }
   .rail button.tab {
-    flex-direction: row; justify-content: flex-start; gap: 10px;
-    font-size: 14.5px; min-height: 44px; border-radius: 10px; padding: 0 12px; white-space: nowrap;
+    flex-direction: row; justify-content: flex-start; gap: var(--space-3);
+    font-size: 14.5px; min-height: 44px; border-radius: var(--radius-md); padding: 0 var(--space-3); white-space: nowrap;
   }
   :root[data-look="modern"] .rail button.tab[aria-current="page"],
   :root[data-look="daylight"] .rail button.tab[aria-current="page"],
   :root[data-look="modern"] .tabbar button[aria-current="page"],
   :root[data-look="daylight"] .tabbar button[aria-current="page"] { color: var(--brand); }
   .rail button.tab .ico { width: 18px; height: 18px; }
-  .rail button.tab[aria-current="page"] { background: var(--accent-bg); }
+  .rail button.tab[aria-current="page"] { background: var(--accent-bg); color: var(--chrome-ink); }
+  :root[data-look="taskspeck"] .rail button.tab[aria-current="page"] {
+    background: color-mix(in srgb, var(--accent-on-dark) 22%, transparent);
+    color: var(--accent-on-dark);
+  }
   .rail button.tab .badge { position: static; margin-left: auto; }
   .tabbar { display: none; }
   .main { padding: 32px 32px 56px; max-width: none; width: 100%; }
@@ -697,30 +549,39 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 @media (max-width: 699px) { .topbar-signed { display: none; } }
 .emergency-bar {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
-  z-index: 28;
+  z-index: 26;
+  top: calc(72px + var(--space-2));
+  right: var(--space-4);
+  left: auto;
+  bottom: auto;
+  width: auto;
   display: flex;
-  justify-content: center;
-  padding: 0 12px 8px;
+  justify-content: flex-end;
+  padding: 0;
   pointer-events: none;
 }
-.shell.auth-shell .emergency-bar { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
-@media (min-width: 900px) {
-  .emergency-bar { bottom: 16px; left: auto; right: 20px; width: auto; justify-content: flex-end; }
+.shell.chloe-open .emergency-bar { right: calc(380px + var(--space-4)); }
+.shell.auth-shell .emergency-bar { top: auto; bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px)); right: var(--space-4); }
+@media (max-width: 899px) {
+  .emergency-bar {
+    top: auto;
+    right: var(--space-3);
+    bottom: calc(58px + env(safe-area-inset-bottom, 0px) + var(--space-3));
+  }
+  .shell.chloe-open .emergency-bar { right: var(--space-3); }
 }
 .emergency-bar .btn-emergency {
   pointer-events: auto;
   width: auto;
   min-height: 40px;
-  padding: 0 14px;
-  font-size: 0.92rem;
+  padding: 0 var(--space-4);
+  font-size: var(--text-small);
   box-shadow: var(--shadow-md);
 }
-.shell:not(.auth-shell) .main { padding-bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
+.shell:not(.auth-shell) .main { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); }
+.shell:not(.auth-shell) .workspace .main { padding-top: var(--space-2); }
 @media (min-width: 900px) {
-  .shell:not(.auth-shell) .main { padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+  .shell:not(.auth-shell) .main { padding-bottom: calc(var(--space-7) + env(safe-area-inset-bottom, 0px)); }
 }
 .topbar {
   background: color-mix(in srgb, var(--chrome) 84%, transparent);
@@ -738,8 +599,8 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .demo-account { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--field); min-width: 0; }
 .demo-account h2, .demo-account p { overflow-wrap: anywhere; }
 .demo-account h2 { font-size: 1.05rem; }
-.rail .sign-out-tab { color: var(--ink); font-weight: 700; margin-top: 8px; }
-.header-sign-out { width: auto; flex: none; min-height: 36px; padding: 0 12px; font-size: 0.88rem; }
+.rail .sign-out-tab { color: var(--chrome-muted); font-weight: var(--weight-medium); margin-top: var(--space-4); }
+.tabbar .sign-out-tab { flex: 0 0 auto; min-width: 68px; color: var(--chrome-muted); }
 @media (max-width: 899px) { .topbar:has(.signed-as) .brand > span:last-child { display: none; } .signed-label { display: none; } .topbar .roles { display: none; } .topbar { flex-wrap: wrap; row-gap: 6px; } .role-pill { flex: 1 0 100%; justify-content: flex-start; } }
 .eyebrow { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, #fff 82%, var(--brand)); }
 .btn.request-bar {
@@ -752,7 +613,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   box-shadow: 0 12px 28px color-mix(in srgb, var(--gold) 45%, transparent);
 }
 .hero-stat { margin: 12px 0 0; font-size: 1.05rem; color: color-mix(in srgb, #fff 82%, var(--brand)); }
-.hero-stat strong { font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 2.6rem; font-weight: 500; line-height: 1; letter-spacing: -0.03em; color: #fff; margin-right: 6px; vertical-align: -6px; }
+.hero-stat strong { font-family: "Roboto", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 2.6rem; font-weight: 500; line-height: 1; letter-spacing: -0.03em; color: #fff; margin-right: 6px; vertical-align: -6px; }
 .dash { display: grid; gap: 12px; }
 @media (min-width: 800px) { .dash { grid-template-columns: 1fr 1fr; } }
 .notice.dash-card {
@@ -785,9 +646,9 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .tile:active { transform: translateY(0) scale(0.985); }
 .btn, .chip, .card, .notice, .tile { transition: transform .18s ease, box-shadow .18s ease, background .18s ease, filter .18s ease; }
 .btn-primary {
-  background: var(--gold);
-  color: var(--on-gold);
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--gold) 40%, transparent);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--btn-primary-bg) 35%, transparent);
 }
 .btn-primary:hover { filter: brightness(1.05); }
 .btn:active { transform: scale(0.985); }
@@ -796,7 +657,13 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
 }
-.mark { background: var(--gold); color: var(--on-gold); box-shadow: 0 6px 14px color-mix(in srgb, var(--gold) 40%, transparent); }
+.mark { background: var(--brand); color: var(--brand-ink); box-shadow: 0 6px 14px color-mix(in srgb, var(--brand) 35%, transparent); }
+:root[data-look="grove"] .mark,
+:root[data-look="harbour"] .mark,
+:root[data-look="daylight"] .mark {
+  background: var(--gold); color: var(--on-gold);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--gold) 40%, transparent);
+}
 .mark .logo { width: 16px; height: 16px; display: block; }
 .quote {
   background: linear-gradient(180deg, var(--accent-bg) 0%, var(--surface) 38%);
@@ -849,7 +716,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 }
 button.stat { cursor: pointer; }
 .stat-k { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.stat-v { margin: 2px 0; font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1.7rem; font-weight: 500; letter-spacing: -0.02em; }
+.stat-v { margin: 2px 0; font-family: "Roboto", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1.7rem; font-weight: 500; letter-spacing: -0.02em; }
 .needs-you-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 .needs-you-chip {
   flex: 0 0 auto; min-width: 7.2rem; max-width: 9.5rem; text-align: left;
@@ -1056,7 +923,7 @@ const PHOTOS = {
     step: 1,
     themeChoice: "auto",
     mode: "light",
-    look: "grove",
+    look: "taskspeck",
     lookTry: "",
     jobQuery: "",
     jobsFilter: "all",
@@ -1758,22 +1625,22 @@ const PHOTOS = {
     state.offerCal.month = now.getMonth();
   }
 
-  const LOOKS = [["grove", "Grove"], ["harbour", "Harbour"], ["daylight", "Daylight"]];
+  const LOOKS = [["taskspeck", "TaskSpeck"], ["grove", "Grove"], ["harbour", "Harbour"], ["daylight", "Daylight"]];
   function lookId() {
-    const raw = state.lookTry || state.look || "grove";
-    if (raw === "clear") return "grove";
+    const raw = state.lookTry || state.look || "taskspeck";
+    if (raw === "clear") return "taskspeck";
     if (raw === "warm") return "harbour";
     if (raw === "modern") return "daylight";
-    return LOOKS.some(item => item[0] === raw) ? raw : "grove";
+    return LOOKS.some(item => item[0] === raw) ? raw : "taskspeck";
   }
   function lookLabel() {
     const found = LOOKS.find(item => item[0] === lookId());
-    return found ? found[1] : "Grove";
+    return found ? found[1] : "TaskSpeck";
   }
   function loadTheme() {
     try {
       const t = sessionStorage.getItem("strata-look-try");
-      if (t === "grove" || t === "harbour" || t === "daylight" || t === "clear" || t === "warm" || t === "modern") state.lookTry = t;
+      if (t === "taskspeck" || t === "grove" || t === "harbour" || t === "daylight" || t === "clear" || t === "warm" || t === "modern") state.lookTry = t;
     } catch (e) { /* storage unavailable */ }
   }
   function loadColorMode() {
@@ -2053,7 +1920,7 @@ const PHOTOS = {
   function tabsHtml(kind) {
     const navIcon = { home: "house", assistant: "spark", area: "search", jobs: "clipboard", find: "search", offers: "file", active: "checks", calendar: "calendar", buildings: "building", contractors: "users", profile: "user" };
     return tabDefs().map(t => {
-      const badge = t[2] > 0 ? '<span class="badge">' + t[2] + "</span>" : (t[2] < 0 ? '<span class="badge dot"></span>' : "");
+      const badge = t[2] > 0 ? '<span class="badge">' + t[2] + "</span>" : (t[2] < 0 ? '<span class="badge badge-profile">Finish profile</span>' : "");
       const label = t[0] === "home" && t[2] > 0 ? t[1] + ", " + t[2] + " unread notices"
         : (t[2] > 0 ? t[1] + ", " + t[2] + " need you" : (t[2] < 0 ? t[1] + ", setup not finished" : t[1]));
       return '<button class="tab" type="button" data-act="tab" data-screen="' + t[0] + '" aria-current="' + (state.screen === t[0] ? "page" : "false") + '" aria-label="' + esc(label) + '">' + icon(navIcon[t[0]] || "house") + '<span class="tab-label">' + esc(t[1]) + "</span>" + badge + "</button>";
@@ -2124,10 +1991,9 @@ const PHOTOS = {
     const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Use Stripe test mode for payments. QR sheets cannot be printed.") : "";
     const sample = demoBanner + (onAuth ? "" : bannerDetails(signedLine || "Sample data. The people, buildings and jobs are fictional."));
     const menuSignOut = state.account ? '<button class="tab sign-out-tab" type="button" data-act="sign-out" aria-label="Sign out of this device"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="tab-label">Sign out</span></button>' : "";
-    const headerSignOut = state.account && !onAuth ? '<button class="btn btn-secondary header-sign-out" type="button" data-act="sign-out" aria-label="Sign out">' + icon("logout") + " Sign out</button>" : "";
     const emergencyBar = onAuth || state.screen === "emergency" ? "" : '<div class="emergency-bar" role="region" aria-label="Emergency"><button class="btn btn-emergency" type="button" data-act="emergency" aria-label="Emergency">' + icon("alert") + " Emergency</button></div>";
     const rail = onAuth ? "" : '<aside class="rail">' + brandMark() + tabsHtml("rail") + menuSignOut + "</aside>";
-    const nav = onAuth ? "" : '<nav class="tabbar" aria-label="Sections">' + tabsHtml("bar") + askTab + "</nav>";
+    const nav = onAuth ? "" : '<nav class="tabbar" aria-label="Sections">' + tabsHtml("bar") + askTab + (state.account ? menuSignOut : "") + "</nav>";
     const stage = screenHtml();
     const sideNotices = !onAuth && !detail && (state.role === "manager" || state.role === "contractor");
     const mainStage = sideNotices
@@ -2135,7 +2001,7 @@ const PHOTOS = {
       : stage;
     return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + (onAuth ? " auth-shell" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
       rail +
-      '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + askBtn + modeBtn + headerSignOut + "</div></header>" + sample +
+      '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + askBtn + modeBtn + "</div></header>" + sample +
       '<main class="main" id="main"><div class="stage"><div class="skel" aria-hidden="true"><span></span><span></span><span></span></div>' + mainStage + "</div></main></div>" +
       drawer + emergencyBar + "</div>" +
       nav;
@@ -2148,9 +2014,7 @@ const PHOTOS = {
     if (state.screen === "welcome") {
       return '<div class="welcome-layout"><section class="hero"><p class="eyebrow">' + esc(appSubtitle()) + '</p><h1>Maintenance quotes for buildings and properties</h1><p>Managers post the work. Licensed contractors nearby make an offer. Stripe holds any money. ' + appName() + ' does not.</p></section><div class="stack">' +
         '<div class="card stack"><p><strong>Try a look</strong></p><p class="small">A temporary preview. The owner saves the look for everyone in settings.</p><div class="row">' +
-        '<button class="chip" type="button" data-act="try-look" data-look="grove" aria-pressed="' + (lookId() === "grove" ? "true" : "false") + '">Grove</button>' +
-        '<button class="chip" type="button" data-act="try-look" data-look="harbour" aria-pressed="' + (lookId() === "harbour" ? "true" : "false") + '">Harbour</button>' +
-        '<button class="chip" type="button" data-act="try-look" data-look="daylight" aria-pressed="' + (lookId() === "daylight" ? "true" : "false") + '">Daylight</button></div></div>' +
+        LOOKS.map(item => '<button class="chip" type="button" data-act="try-look" data-look="' + item[0] + '" aria-pressed="' + (lookId() === item[0] ? "true" : "false") + '">' + esc(item[1]) + "</button>").join("") + '</div></div>' +
         '<button class="btn btn-primary" type="button" data-act="auth-goto" data-screen="register">Create an account</button>' +
         '<button class="btn btn-secondary" type="button" data-act="auth-goto" data-screen="signin">Sign in</button>' +
         (state.demo ? '<div class="card stack"><p><strong>Five demo accounts. Pick one.</strong></p><div class="demo-pair"><div class="demo-account"><h2>Building manager</h2><p><strong>Mina Costa</strong></p><p class="small">mina.costa@harbour.example</p><p class="small">Password Harbour1</p><p class="small">Harbour View Apartments</p></div><div class="demo-account"><h2>Owners Corporation manager</h2><p><strong>Helen Tran</strong></p><p class="small">helen.tran@riverside.example</p><p class="small">Password Riverside1</p><p class="small">Riverside Court</p></div><div class="demo-account"><h2>Property manager</h2><p><strong>Leo Park</strong></p><p class="small">leo.park@southbanklets.example</p><p class="small">Password Lettings1</p><p class="small">12 Clarendon Street rental</p></div><div class="demo-account"><h2>Contractor</h2><p><strong>Sam Okonkwo</strong></p><p class="small">sam@plumbing.example</p><p class="small">Password Pipes123</p></div><div class="demo-account"><h2>Platform owner</h2><p><strong>Nick Owner</strong></p><p class="small">owner@taskspeck.example</p><p class="small">Password Ownerpass1</p><p class="small">Back office only</p></div></div><p class="small">A new account shows its confirmation link on this screen. No email is sent. The Lift 1 report page is /r/demo-lift-1.</p></div>' : "") +
@@ -2658,7 +2522,6 @@ const PHOTOS = {
       '<button class="btn btn-secondary" type="button" data-act="open-password">Change password</button>' +
       '<button class="btn btn-secondary" type="button" data-act="download-data">Download my data</button>' +
       '<button class="btn btn-secondary" type="button" data-act="privacy-request" data-kind="copy">Send a privacy request</button>' +
-      '<button class="btn btn-ghost" type="button" data-act="sign-out">Sign out of this device</button>' +
       '<p class="small muted">A privacy reply is aimed for within 30 days. Some records must be kept. A solicitor must confirm that period.</p></div>' +
       '<div class="card stack"><h2>Signed-in devices</h2><p class="small muted">Each device has its own sign-in. Signing out of this device leaves the others signed in.</p>' +
       devicesHtml() +
@@ -2816,7 +2679,7 @@ const PHOTOS = {
         '<button class="btn btn-secondary" type="button" data-act="office-save-property-assets">Save property equipment setting</button></div>' +
         '<div class="card stack"><h2>Trade licences</h2><p>Choose which trades need a trade licence document. Insurance stays required for every trade.</p>' + tradeRows + "</div>" +
         '<div class="card stack"><h2>GST on the fee</h2><p>GST on the platform fee stays off until you turn it on. When it is on, the fee invoice adds 10% of the fee and becomes a tax invoice.</p><button class="btn btn-secondary" type="button" data-act="toggle-gst">' + (state.owner.gstOnFee ? "Turn GST on the fee off" : "Turn GST on the fee on") + "</button></div>" +
-        '<div class="card stack"><h2>Look</h2><p>One setting for the whole app. Grove, Harbour, and Daylight each meet WCAG AA.</p><div class="row">' + looks + "</div></div>" +
+        '<div class="card stack"><h2>Look</h2><p>One setting for the whole app. TaskSpeck, Grove, Harbour, and Daylight each meet WCAG AA.</p><div class="row">' + looks + "</div></div>" +
         ((data.holidays || []).slice(0, 12).map(day => "<p>" + esc(day.day) + " " + esc(day.name) + (day.note ? " · " + esc(day.note) : "") + "</p>").join(""));
     } else if (section === "audit" && data.events) {
       body = '<a class="btn btn-secondary" href="/api/owner/audit.csv">Export CSV</a>' + data.events.slice(0, 20).map(event => "<p>" + esc(event.action) + " · " + esc(event.at) + "</p>").join("");
@@ -4338,7 +4201,6 @@ const PHOTOS = {
       '<label class="check"><input type="checkbox" data-field="me.consent"' + (c.consentPublic ? " checked" : "") + "> <span>I agree that my verification, description and years in the trade are visible to managers before a quote is approved.</span></label>" +
       field("Postcode you work from", "text", "me.postcode", c.basePostcode || "") +
       '<h2>Trades I offer</h2><div class="row">' + trades + "</div>" +
-      '<button class="btn btn-ghost" type="button" data-act="sign-out">Sign out</button>' +
       '<div class="card stack"><h2>Get paid</h2><span class="demo">Demo</span><p>Bank account ending ' + esc(c.bankLast4) + ".</p><p>" + appName() + " never sees or stores the account number. A payment provider holds it.</p></div>" +
       '<div class="card stack"><h2>Safety guide</h2><p>' + (c.guideDone ? "Done." : "Not done yet.") + '</p><button class="btn btn-secondary" type="button" data-act="open-guide">' + (c.guideDone ? "Read it again" : "Open the safety guide") + "</button></div>" +
       helpLinks() + "</div>";
