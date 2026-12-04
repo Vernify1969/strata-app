@@ -303,6 +303,11 @@ export function registerOwnerOffice(app, { db, config = {}, mail, sendError, req
     if (!guard(req, res)) return;
     const month = monthKey();
     const settings = await moneySettings(db);
+    const { platformAiStatus, spendBreakdown, ownerChloeReviewItems } = await import("./chloe-governance.js");
+    const platform = await platformAiStatus(db, settings);
+    const spend = await spendBreakdown(db, month);
+    const review = await ownerChloeReviewItems(db, new Date(Date.now() - 86400000).toISOString());
+    const reviewCount = review.notHelpful.length + review.unanswered.length + review.brokenSources.length + review.documentReadFailures.length + review.pendingKnowledge.length;
     const rows = await db.prepare(`SELECT users.id, users.name, users.email, users.role, COALESCE(SUM(ai_uses.cost_cents), 0) AS spent_cents
       FROM users LEFT JOIN ai_uses ON ai_uses.user_id = users.id AND ai_uses.month = ? AND ai_uses.demo = 0
       WHERE users.role IN ('building_manager', 'oc_manager', 'property_manager', 'contractor')
@@ -327,6 +332,12 @@ export function registerOwnerOffice(app, { db, config = {}, mail, sendError, req
       managerCapCents: settings.aiCapCents,
       contractorCapCents: settings.contractorAiCapCents,
       ownerUncapped: true,
+      platform,
+      spendByDay: spend.byDay,
+      spendByFeature: spend.byFeature,
+      reviewCount,
+      orgAiFairUseEnabled: settings.orgAiFairUseEnabled,
+      orgAiFairUseCapCents: settings.orgAiFairUseCapCents,
       managers: rows.filter(row => row.role !== "contractor").map(shape),
       contractors: rows.filter(row => row.role === "contractor").map(shape)
     });

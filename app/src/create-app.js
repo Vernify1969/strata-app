@@ -26,6 +26,7 @@ import { registerReportPackRoutes } from "./reports-pack.js";
 import { registerQrRoutes } from "./qr.js";
 import { registerAssistantRoutes } from "./assistant.js";
 import { cleanAssistantName, registerChloeRoutes } from "./chloe.js";
+import { registerChloeGovernanceRoutes } from "./chloe-governance.js";
 import { registerOwnerOffice } from "./owner-office.js";
 import { registerNeedsYouRoutes } from "./needs-you.js";
 import { registerBudgetCodeRoutes } from "./budget-codes.js";
@@ -616,8 +617,9 @@ export async function createApp(config) {
   registerPaymentRequestRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerDocumentRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerQrRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
-  await registerChloeRoutes(app, { db, config, sendError, requireUser, requireJson });
-  registerAssistantRoutes(app, { db, config, sendError, requireUser, requireJson });
+  await registerChloeRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerAssistantRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerChloeGovernanceRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerOwnerOffice(app, { db, config, mail, sendError, requireUser, requireJson, sendToken });
   registerAdminRoutes(app, { db, mail, config, sendError, requireJson, sendToken, sessionUser });
   mail.setRecorder(async (message) => {

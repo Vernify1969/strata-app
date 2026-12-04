@@ -3,6 +3,13 @@ import { newId } from "./ids.js";
 import { moneySettings } from "./payments.js";
 import { HAIKU, SONNET, completeAi, estimateAudCents, redactContacts } from "./ai.js";
 import { citedAnswer, ensureSources, searchSources, sourceNeedsReview } from "./regulations.js";
+import {
+  assertChloeAllowed,
+  approvedKnowledgeSnippets,
+  logChloeUnanswered,
+  matchApprovedKnowledge,
+  processPlatformSpendAlerts
+} from "./chloe-governance.js";
 
 const LABEL = "Draft – check before using";
 const WEB_LABEL = "From the web (checked today)";
@@ -137,11 +144,13 @@ async function examplesFor(db, user) {
     .map(row => redactContacts(row.correction).slice(0, 160));
 }
 
-function composeReply({ message, regulation, history, jobs, duties, memory, persona }) {
+function composeReply({ message, regulation, history, jobs, duties, memory, persona, approvedNote }) {
   if (regulation) {
     const cited = citedAnswer(regulation.sources);
+    let text = cited.text;
+    if (approvedNote) text += "\n\nOwner-approved note (check it still fits): " + approvedNote.answer;
     return {
-      text: cited.text,
+      text,
       citations: cited.citations,
       disclaimer: cited.disclaimer,
       sourced: cited.sourced
@@ -219,11 +228,13 @@ export async function lookupWeb(config, query) {
   };
 }
 
-export async function replyTo(db, config, user, body) {
+export async function replyTo(db, config, user, body, mail = null) {
   await ensureSources(db);
   const message = redactContacts(String(body.message || "")).slice(0, 1000);
   if (message.length < 1) return { error: "Type a message.", status: 400 };
   const settings = await moneySettings(db);
+  const platformGate = await assertChloeAllowed(db, settings, user);
+  if (platformGate.error) return { error: platformGate.error, status: platformGate.status };
   const cap = capFor(settings, user.role);
   const month = monthKey();
   const spent = (await db.prepare("SELECT COALESCE(SUM(cost_cents), 0) AS n FROM ai_uses WHERE user_id = ? AND month = ? AND demo = 0").get(user.id, month)).n;
@@ -254,12 +265,14 @@ export async function replyTo(db, config, user, body) {
   let modelText = "";
   let inputTokens = 0;
   let outputTokens = 0;
+  const approvedNote = await matchApprovedKnowledge(db, message);
+  const knowledgeHints = await approvedKnowledgeSnippets(db, 3);
   if (live || typeof config.aiChat === "function") {
     const examples = await examplesFor(db, user);
     const request = {
       helper: "chloe",
       model: SONNET,
-      system: `${persona.name} drafts short answers. Tone: ${persona.tone}. Never send, approve, pay, quote or book. Never invent a legal rule. Regulation answers may only use the supplied sources. Examples from this organisation only: ${examples.join(" | ") || "none"}.`,
+      system: `${persona.name} drafts short answers. Tone: ${persona.tone}. Never send, approve, pay, quote or book. Never invent a legal rule. Regulation answers may only use the supplied sources. Owner-approved Q&A only when supplied: ${knowledgeHints.join(" | ") || "none"}. Examples from this organisation only: ${examples.join(" | ") || "none"}.`,
       user: message
     };
     if (typeof config.aiChat === "function") {
@@ -275,7 +288,7 @@ export async function replyTo(db, config, user, body) {
       outputTokens = (small.outputTokens || 0) + (result.outputTokens || 0);
     }
   }
-  const composed = composeReply({ message, regulation, history, jobs, duties, memory: await memoryFor(db, user), persona });
+  const composed = composeReply({ message, regulation, history, jobs, duties, memory: await memoryFor(db, user), persona, approvedNote });
   let text = composed.text;
   let citations = composed.citations;
   let disclaimer = composed.disclaimer;
@@ -297,6 +310,8 @@ export async function replyTo(db, config, user, body) {
     VALUES (?, ?, 'chloe', ?, ?, ?, ?, ?, ?, 'chat', '', ?)`).run(
     newId(), user.id, demo ? "" : SONNET, demo ? 1 : 0, month, inputTokens, outputTokens, cost, new Date().toISOString()
   );
+  if (!demo && cost > 0 && mail) await processPlatformSpendAlerts(db, mail, config, settings);
+  if (isRegulation(message) && !composed.sourced) await logChloeUnanswered(db, user, message);
   const prefill = /draft|reply|quote/i.test(message) ? { field: "instructions", text: text.slice(0, 500) } : null;
   return {
     status: 200,
@@ -319,7 +334,7 @@ export async function replyTo(db, config, user, body) {
   };
 }
 
-export async function registerChloeRoutes(app, { db, config, sendError, requireUser, requireJson }) {
+export async function registerChloeRoutes(app, { db, config, mail, sendError, requireUser, requireJson }) {
   await ensureSources(db);
 
   app.get("/api/ai/persona", requireUser, async (req, res) => {
@@ -328,7 +343,7 @@ export async function registerChloeRoutes(app, { db, config, sendError, requireU
   });
 
   app.post("/api/ai/chat", requireJson, requireUser, async (req, res) => {
-    const result = await replyTo(db, config, req.user, req.body || {});
+    const result = await replyTo(db, config, req.user, req.body || {}, mail);
     if (result.error) return sendError(res, result.status, result.error);
     res.json(result.body);
   });
@@ -348,9 +363,17 @@ export async function registerChloeRoutes(app, { db, config, sendError, requireU
     const vote = req.body?.vote === "down" ? "down" : req.body?.vote === "up" ? "up" : "";
     if (!vote) return sendError(res, 400, "Choose helpful or not helpful.");
     const correction = redactContacts(req.body?.correction).slice(0, 300);
-    await db.prepare("INSERT INTO ai_feedback (id, organisation_id, user_id, vote, correction, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
-      newId(), req.user.organisation_id || "", req.user.id, vote, correction, new Date().toISOString()
+    const excerpt = redactContacts(req.body?.messageExcerpt || "").slice(0, 300);
+    const id = newId();
+    const now = new Date().toISOString();
+    await db.prepare("INSERT INTO ai_feedback (id, organisation_id, user_id, vote, correction, message_excerpt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+      id, req.user.organisation_id || "", req.user.id, vote, correction, excerpt, now
     );
+    if (vote === "down" && correction.length > 10) {
+      const kid = newId();
+      await db.prepare(`INSERT INTO ai_knowledge_entries (id, question, answer, status, feedback_id, created_at, active, undone)
+        VALUES (?, ?, ?, 'pending', ?, ?, 0, 0)`).run(kid, excerpt || "Chloe answer", correction, id, now);
+    }
     res.status(201).json({ ok: true });
   });
 

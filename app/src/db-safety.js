@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 41;
+export const SAFETY_SCHEMA_VERSION = 42;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -501,6 +501,113 @@ const MIGRATIONS = [
       await db.exec("DROP TABLE IF EXISTS owner_approval_link_requests");
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(41);
       await db.exec("PRAGMA user_version = 40");
+    }
+  },
+  {
+    version: 42,
+    name: "chloe_governance_18i",
+    async up(db) {
+      const cols = (await db.prepare("PRAGMA table_info(platform_settings)").all()).map(row => row.name);
+      if (!cols.includes("platform_ai_cap_cents")) {
+        await db.exec("ALTER TABLE platform_settings ADD COLUMN platform_ai_cap_cents INTEGER NOT NULL DEFAULT 10000");
+      }
+      if (!cols.includes("org_ai_fair_use_enabled")) {
+        await db.exec("ALTER TABLE platform_settings ADD COLUMN org_ai_fair_use_enabled INTEGER NOT NULL DEFAULT 0");
+      }
+      if (!cols.includes("org_ai_fair_use_cap_cents")) {
+        await db.exec("ALTER TABLE platform_settings ADD COLUMN org_ai_fair_use_cap_cents INTEGER");
+      }
+      const srcCols = (await db.prepare("PRAGMA table_info(regulation_sources)").all()).map(row => row.name);
+      if (!srcCols.includes("link_ok")) {
+        await db.exec(`ALTER TABLE regulation_sources ADD COLUMN link_ok INTEGER NOT NULL DEFAULT 1;
+          ALTER TABLE regulation_sources ADD COLUMN link_checked_at TEXT NOT NULL DEFAULT '';
+          ALTER TABLE regulation_sources ADD COLUMN link_note TEXT NOT NULL DEFAULT '';
+          ALTER TABLE regulation_sources ADD COLUMN link_body_hash TEXT NOT NULL DEFAULT '';
+          ALTER TABLE regulation_sources ADD COLUMN link_changed INTEGER NOT NULL DEFAULT 0`);
+      }
+      const fbCols = (await db.prepare("PRAGMA table_info(ai_feedback)").all()).map(row => row.name);
+      if (!fbCols.includes("message_excerpt")) {
+        await db.exec("ALTER TABLE ai_feedback ADD COLUMN message_excerpt TEXT NOT NULL DEFAULT ''");
+      }
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS ai_platform_spend_alerts (
+          month TEXT NOT NULL,
+          threshold INTEGER NOT NULL,
+          sent_at TEXT NOT NULL,
+          PRIMARY KEY (month, threshold)
+        );
+        CREATE TABLE IF NOT EXISTS ai_knowledge_entries (
+          id TEXT PRIMARY KEY,
+          question TEXT NOT NULL,
+          answer TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          feedback_id TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          reviewed_at TEXT NOT NULL DEFAULT '',
+          reviewed_by TEXT NOT NULL DEFAULT '',
+          active INTEGER NOT NULL DEFAULT 0,
+          undone INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS ai_knowledge_change_log (
+          id TEXT PRIMARY KEY,
+          entry_id TEXT NOT NULL,
+          action TEXT NOT NULL,
+          snapshot_question TEXT NOT NULL DEFAULT '',
+          snapshot_answer TEXT NOT NULL DEFAULT '',
+          actor_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          undone_at TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS ai_regression_runs (
+          id TEXT PRIMARY KEY,
+          ran_at TEXT NOT NULL,
+          passed INTEGER NOT NULL,
+          total INTEGER NOT NULL,
+          failures_json TEXT NOT NULL DEFAULT '[]'
+        );
+        CREATE TABLE IF NOT EXISTS chloe_unanswered (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL DEFAULT '',
+          message_redacted TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          resolved INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS ai_document_read_failures (
+          id TEXT PRIMARY KEY,
+          document_id TEXT NOT NULL,
+          contractor_user_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          resolved INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS ai_decision_log (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          organisation_id TEXT NOT NULL DEFAULT '',
+          helper TEXT NOT NULL,
+          suggestion_excerpt TEXT NOT NULL,
+          action TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS chloe_review_digest (
+          day TEXT PRIMARY KEY,
+          item_count INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+      `);
+    },
+    async down(db) {
+      await db.exec(`
+        DROP TABLE IF EXISTS chloe_review_digest;
+        DROP TABLE IF EXISTS ai_decision_log;
+        DROP TABLE IF EXISTS ai_document_read_failures;
+        DROP TABLE IF EXISTS chloe_unanswered;
+        DROP TABLE IF EXISTS ai_regression_runs;
+        DROP TABLE IF EXISTS ai_knowledge_change_log;
+        DROP TABLE IF EXISTS ai_knowledge_entries;
+        DROP TABLE IF EXISTS ai_platform_spend_alerts;
+      `);
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(42);
+      await db.exec("PRAGMA user_version = 41");
     }
   }
 ];

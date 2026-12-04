@@ -10,6 +10,7 @@ import { backupDatabase } from "./db-safety.js";
 import { processMaintenancePlans } from "./maintenance-plans.js";
 import { retryFailedSupportEmails } from "./support.js";
 import { expireOwnerApprovalLinks, remindOwnerApprovalLinks } from "./owner-approval-links.js";
+import { runChloeGovernanceTimers } from "./chloe-governance.js";
 
 function todayIn(timeZone, now) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -124,7 +125,9 @@ export async function runDueTimers(db, mail, config, now = new Date()) {
   const supportEmails = await retryFailedSupportEmails(db, mail, config);
   const ownerLinkExpired = await expireOwnerApprovalLinks(db, mail, config, now);
   const ownerLinkReminders = await remindOwnerApprovalLinks(db, mail, config, now);
-  return { maintenancePlans, alerts, ownerDocReminders, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, queuedPushes, supportEmails, ownerLinkExpired, ownerLinkReminders };
+  const settings = await moneySettings(db, config);
+  const chloeGovernance = await runChloeGovernanceTimers(db, mail, config, settings, now);
+  return { maintenancePlans, alerts, ownerDocReminders, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, queuedPushes, supportEmails, ownerLinkExpired, ownerLinkReminders, chloeGovernance };
 }
 
 export async function runMaintenance(db, mail, config, now = new Date()) {

@@ -282,6 +282,35 @@ async function platformOwners(db) {
   return await db.prepare("SELECT id, email, name FROM users WHERE role = 'platform_owner'").all();
 }
 
+export async function notifyExpiredDocumentOnUpload(db, mail, config, docRow, contractorUser) {
+  if (!docRow.expiry_on) return;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  if (docRow.expiry_on >= today) return;
+  const subject = "Uploaded document is already expired";
+  const contractorText = `Your ${docRow.kind} (${docRow.original_name}) shows an expiry date in the past (${docRow.expiry_on}). Upload a current document. The platform owner has been told it is not acceptable until replaced.`;
+  if (contractorUser?.id) {
+    await deliverNotice(db, mail, config, {
+      userId: contractorUser.id,
+      email: contractorUser.email,
+      event: "document_expired",
+      subject,
+      text: contractorText
+    });
+  }
+  const owners = await platformOwners(db);
+  const ownerText = `${contractorUser?.name || "A contractor"} uploaded ${docRow.kind} that is already expired (${docRow.expiry_on}). Marked not acceptable until a current file is uploaded.`;
+  for (const owner of owners) {
+    await deliverNotice(db, mail, config, {
+      userId: owner.id,
+      email: owner.email,
+      event: "document_expired",
+      subject: "Expired document uploaded",
+      text: ownerText,
+      link: "/#/office/documents"
+    });
+  }
+}
+
 export async function notifyOwnersNewDocument(db, mail, config, docRow, contractorName) {
   const owners = await platformOwners(db);
   if (!owners.length) return;
@@ -375,6 +404,11 @@ export function registerDocumentRoutes(app, { db, config, mail, sendError, requi
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "document.declared", subjectType: "document", subjectId: id, detail: { kind, expiry, coverMillions } });
     const row = await db.prepare("SELECT * FROM contractor_documents WHERE id = ?").get(id);
     await notifyOwnersNewDocument(db, mail, config, row, req.user.name);
+    await notifyExpiredDocumentOnUpload(db, mail, config, row, req.user);
+    if (suggestions.readerStatus === "error") {
+      const { recordDocumentReadFailure } = await import("./chloe-governance.js");
+      await recordDocumentReadFailure(db, id, req.user.id);
+    }
     const status = await contractorVerification(db, req.user.id, config);
     res.status(201).json({
       document: publicDoc(row),

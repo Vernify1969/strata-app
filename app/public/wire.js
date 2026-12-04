@@ -519,13 +519,17 @@
         this.sendChloe(input && input.value);
         return true;
       }
-      if (act === "chloe-copy" && state.remote) { const last = (state.chloeLog || []).filter(item => !item.mine).pop(); if (last && navigator.clipboard) navigator.clipboard.writeText(last.text); return true; }
+      if (act === "chloe-copy" && state.remote) { this.copyChloe(); return true; }
       if (act === "chloe-use" && state.remote) { this.useChloe(); return true; }
       if (act === "chloe-vote" && state.remote) { this.voteChloe(t.dataset.vote); return true; }
       if (act === "save-assistant" && state.remote) { this.saveAssistant(); return true; }
       if (act === "assistant-tone" && state.remote) { state.assistantTone = t.dataset.tone; return true; }
       if (act === "load-memory" && state.remote) { this.loadMemory(); return true; }
       if (act === "web-emergency" && state.remote) { this.pauseWebSearch(); return true; }
+      if (act === "office-save-ai-cap" && state.remote) { this.officeSaveAiCap(); return true; }
+      if (act === "chloe-approve-knowledge" && state.remote) { this.chloeApproveKnowledge(t.dataset.id); return true; }
+      if (act === "chloe-reject-knowledge" && state.remote) { this.chloeRejectKnowledge(t.dataset.id); return true; }
+      if (act === "chloe-run-regression" && state.remote) { this.chloeRunRegression(); return true; }
       if (act === "ai-run" && state.remote) { this.runAssistant(t.dataset.helper); return true; }
       if (act === "open-office" && state.remote) { this.openOffice(); return true; }
       if (act === "office-section" && state.remote) { this.officeSection(t.dataset.section); return true; }
@@ -682,11 +686,45 @@
       if (!last) return;
       if (!api.state.draft) api.state.draft = {};
       api.state.draft.instructions = last.text;
+      call("POST", "/api/ai/decision", { helper: "chloe", action: "use_prefill", excerpt: String(last.text || "").slice(0, 200) });
       api.toast("Filled the draft. You still press the real button. Nothing was sent.");
     },
+    copyChloe() {
+      const api = hooks();
+      const last = (api.state.chloeLog || []).filter(item => !item.mine).pop();
+      if (!last || !navigator.clipboard) return;
+      navigator.clipboard.writeText(last.text);
+      call("POST", "/api/ai/decision", { helper: "chloe", action: "copy", excerpt: String(last.text || "").slice(0, 200) });
+    },
     async voteChloe(vote) {
-      await call("POST", "/api/ai/feedback", { vote: vote, correction: "" });
-      hooks().toast(vote === "up" ? "Marked helpful." : "Marked not helpful.");
+      const api = hooks();
+      const lastUser = (api.state.chloeLog || []).filter(item => item.mine).pop();
+      let correction = "";
+      if (vote === "down") correction = window.prompt("What was wrong? (optional but helps the owner review list)") || "";
+      await call("POST", "/api/ai/feedback", { vote: vote, correction: correction, messageExcerpt: lastUser ? lastUser.text.slice(0, 300) : "" });
+      hooks().toast(vote === "up" ? "Marked helpful." : "Marked not helpful. The owner can review it.");
+    },
+    async officeSaveAiCap() {
+      const input = document.querySelector("[data-field='office.platformAiCapCents']");
+      const capCents = Math.round(Number(input && input.value));
+      const res = await call("PATCH", "/api/owner/ai/cap", { capCents: capCents });
+      hooks().toast(res.ok ? "Saved the platform AI budget." : ((res.json && res.json.error) || "Not saved."));
+      if (res.ok) await this.officeSection("ai");
+    },
+    async chloeApproveKnowledge(id) {
+      const res = await call("POST", "/api/owner/chloe/knowledge/" + id + "/approve", {});
+      hooks().toast(res.ok ? "Approved for Chloe to use." : ((res.json && res.json.error) || "Not approved."));
+      if (res.ok) await this.officeSection("chloe-review");
+    },
+    async chloeRejectKnowledge(id) {
+      const res = await call("POST", "/api/owner/chloe/knowledge/" + id + "/reject", {});
+      hooks().toast(res.ok ? "Rejected." : ((res.json && res.json.error) || "Not saved."));
+      if (res.ok) await this.officeSection("chloe-review");
+    },
+    async chloeRunRegression() {
+      const res = await call("POST", "/api/owner/chloe/regression/run", {});
+      if (!res.ok) { hooks().toast((res.json && res.json.error) || "Test did not run."); return; }
+      hooks().toast(res.json.passed ? "Weekly source test passed." : "Test failed — check review list.");
     },
     async saveAssistant() {
       const api = hooks();
@@ -759,6 +797,7 @@
         documents: "/api/owner/documents",
         places: "/api/owner/places",
         ai: "/api/owner/ai",
+        "chloe-review": "/api/owner/chloe/review",
         settings: "/api/owner/holidays",
         sources: "/api/owner/sources",
         audit: "/api/owner/audit"

@@ -38,7 +38,10 @@ export async function moneySettings(db, config = {}) {
         try { return JSON.parse(row.trade_licence_rules || "{}"); } catch { return {}; }
       })(),
       assetsEnabledProperty: row.assets_enabled_property === 1,
-      invitedCommissionPercent: row.invited_commission_percent == null ? Number(row.commission_percent) : Number(row.invited_commission_percent)
+      invitedCommissionPercent: row.invited_commission_percent == null ? Number(row.commission_percent) : Number(row.invited_commission_percent),
+      platformAiCapCents: row.platform_ai_cap_cents == null ? 10_000 : Number(row.platform_ai_cap_cents),
+      orgAiFairUseEnabled: row.org_ai_fair_use_enabled === 1,
+      orgAiFairUseCapCents: row.org_ai_fair_use_cap_cents == null ? null : Number(row.org_ai_fair_use_cap_cents)
     };
   }
   return {
@@ -64,7 +67,10 @@ export async function moneySettings(db, config = {}) {
     minCoverCents: Number(config.minCoverCents ?? 500000000),
     tradeLicenceRules: config.tradeLicenceRules || {},
     assetsEnabledProperty: !!config.assetsEnabledProperty,
-    invitedCommissionPercent: Number(config.invitedCommissionPercent ?? config.commissionPercent ?? 15)
+    invitedCommissionPercent: Number(config.invitedCommissionPercent ?? config.commissionPercent ?? 15),
+    platformAiCapCents: Number(config.platformAiCapCents ?? 10_000),
+    orgAiFairUseEnabled: !!config.orgAiFairUseEnabled,
+    orgAiFairUseCapCents: config.orgAiFairUseCapCents ?? null
   };
 }
 

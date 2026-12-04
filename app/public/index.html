@@ -2731,7 +2731,7 @@ const PHOTOS = {
   function officeScreen() {
     const data = state.officeData || {};
     const section = state.officeSection || "overview";
-    const names = [["dashboard", "Dashboard"], ["overview", "overview"], ["support", "Support"], ["users", "users"], ["buildings", "buildings"], ["jobs", "jobs"], ["payments", "payments"], ["overdue", "Overdue payments"], ["documents", "documents"], ["places", "places"], ["ai", "AI Assistant"], ["settings", "settings"], ["audit", "audit"]];
+    const names = [["dashboard", "Dashboard"], ["overview", "overview"], ["support", "Support"], ["users", "users"], ["buildings", "buildings"], ["jobs", "jobs"], ["payments", "payments"], ["overdue", "Overdue payments"], ["documents", "documents"], ["places", "places"], ["ai", "AI Assistant"], ["chloe-review", "Chloe review"], ["settings", "settings"], ["audit", "audit"]];
     const nav = names.map(name => '<button class="chip" type="button" data-act="office-section" data-section="' + name[0] + '" aria-pressed="' + (section === name[0] ? "true" : "false") + '">' + name[1] + "</button>").join("");
     let body = "<p>Choose a section.</p>";
     if (section === "dashboard" && data.transactionValueCents != null) {
@@ -2748,6 +2748,7 @@ const PHOTOS = {
         "<p>Failed payments in range: " + data.failedPayments + " · Refunds " + dollars(data.refundsCents) + " · Open disputes " + data.openDisputes + "</p>" +
         "<p>Verification queue: " + data.documentsPendingReview + " · Expiring documents " + data.documentsExpiring + "</p>" +
         "<p>Open support enquiries: " + data.supportOpen + " · Email failures in range " + data.notificationFailures + "</p>" +
+        (data.platformAi ? "<p><strong>Chloe AI this month:</strong> " + dollars(data.platformAi.spentCents) + " of " + dollars(data.platformAi.capCents) + " · remaining " + dollars(data.platformAi.remainingCents) + (data.platformAi.paused ? " · <span class=\"pill pill-warn\">Paused</span>" : "") + "</p>" : "") +
         '<a class="btn btn-secondary" href="/api/owner/dashboard.csv?from=' + encodeURIComponent(r.start || "") + "&to=" + encodeURIComponent(r.end || "") + '">Download CSV</a></div>';
     } else if (section === "support" && data.enquiries) {
       body = (data.enquiries.length ? data.enquiries.map(row => '<article class="card stack"><h3>' + esc(row.reference) + " · " + esc(row.category) + "</h3><p>" + esc(row.userName) + " · " + esc(row.userRole) + "</p><p>" + esc(row.description) + '</p><p class="small">' + esc(row.createdAt) + (row.attachmentName ? " · " + esc(row.attachmentName) : "") + "</p>" +
@@ -2778,10 +2779,30 @@ const PHOTOS = {
     } else if (section === "places" && data.places) {
       body = data.places.map(place => '<article class="card"><p>' + esc(place.buildingName) + " · " + esc(place.name) + (place.active ? "" : " · Off") + "</p>" +
         (place.active ? '<button class="btn btn-secondary" type="button" data-act="office-disable-code" data-id="' + esc(place.id) + '">Disable code</button>' : "") + "</article>").join("");
+    } else if (section === "chloe-review" && data.since != null) {
+      const item = (row) => "<article class=\"card stack\"><p class=\"small\">" + esc(row.kind) + " · " + esc(row.createdAt || "") + "</p><p>" + esc(row.summary) + "</p>" +
+        (row.kind === "knowledge" ? '<button class="btn btn-primary" type="button" data-act="chloe-approve-knowledge" data-id="' + esc(row.id) + '">Approve</button><button class="btn btn-secondary" type="button" data-act="chloe-reject-knowledge" data-id="' + esc(row.id) + '">Reject</button>' : "") +
+        "</article>";
+      const all = [].concat(data.notHelpful || [], data.unanswered || [], data.brokenSources || [], data.documentReadFailures || [], data.pendingKnowledge || []);
+      body = '<div class="card stack"><h2>Chloe daily review</h2><p class="small">Not helpful answers, unanswered rules questions, broken sources, failed document reads, and pending knowledge fixes.</p>' +
+        (all.length ? all.map(item).join("") : "<p>Nothing needs review from the last day.</p>") +
+        '<button class="btn btn-secondary" type="button" data-act="chloe-run-regression">Run weekly source test now</button></div>';
     } else if (section === "ai") {
       const dollars = (cents) => "A$" + (Number(cents || 0) / 100).toFixed(2);
       const line = (row) => "<p>" + esc(row.name || row.email) + " · " + dollars(row.spentCents) + " of " + dollars(row.capCents) + "</p>";
-      body = "<div class=\"card stack\"><h2>AI Assistant</h2><p>Managers " + dollars(data.managerCapCents || data.capCents) + " · Contractors " + dollars(data.contractorCapCents || 200) + " · The platform owner has no monthly cap.</p><h3>Managers</h3>" + ((data.managers || []).map(line).join("") || "<p>No manager use yet.</p>") + "<h3>Contractors</h3>" + ((data.contractors || []).map(line).join("") || "<p>No contractor use yet.</p>") + "<p>Feedback, with no names: " + ((data.feedback && data.feedback.up) || 0) + " helpful, " + ((data.feedback && data.feedback.down) || 0) + " not helpful, " + ((data.feedback && data.feedback.corrections) || 0) + " corrections.</p><p class=\"small\">Web search is on unless you use the emergency stop. Chloe chooses when to search. Learning means saved notes, past jobs and feedback. The model is not retrained.</p><button class=\"btn btn-secondary\" type=\"button\" data-act=\"web-emergency\">Emergency: pause web search</button></div>";
+      const plat = data.platform || {};
+      const dayLines = (data.spendByDay || []).map(row => "<p class=\"small\">" + esc(row.day) + " · " + dollars(row.cents) + "</p>").join("") || "<p class=\"small\">No billed use yet this month.</p>";
+      const featLines = (data.spendByFeature || []).map(row => "<p class=\"small\">" + esc(row.helper) + " · " + dollars(row.cents) + "</p>").join("") || "";
+      body = "<div class=\"card stack\"><h2>AI Assistant</h2><p><strong>Platform budget this month:</strong> " + dollars(plat.spentCents) + " of " + dollars(plat.capCents) + " · remaining " + dollars(plat.remainingCents) + (plat.paused ? " · Paused" : "") + "</p>" +
+        '<label class="field">Raise monthly budget (cents)<input type="number" min="1000" step="100" data-field="office.platformAiCapCents" value="' + esc(String(plat.capCents || 10000)) + '"></label>' +
+        '<button class="btn btn-secondary" type="button" data-act="office-save-ai-cap">Save platform budget</button>' +
+        "<p>Per-person caps: managers " + dollars(data.managerCapCents || data.capCents) + " · contractors " + dollars(data.contractorCapCents || 200) + ".</p>" +
+        "<p>Daily review items waiting: " + Number(data.reviewCount || 0) + ' · <button class="btn btn-ghost" type="button" data-act="office-section" data-section="chloe-review">Open review</button></p>" +
+        "<h3>Spend by day</h3>" + dayLines + (featLines ? "<h3>Spend by feature</h3>" + featLines : "") +
+        "<h3>Managers</h3>" + ((data.managers || []).map(line).join("") || "<p>No manager use yet.</p>") + "<h3>Contractors</h3>" + ((data.contractors || []).map(line).join("") || "<p>No contractor use yet.</p>") +
+        "<p>Feedback, with no names: " + ((data.feedback && data.feedback.up) || 0) + " helpful, " + ((data.feedback && data.feedback.down) || 0) + " not helpful, " + ((data.feedback && data.feedback.corrections) || 0) + " corrections.</p>" +
+        '<p class="small">At 50%, 80%, and 95% of the platform budget you get one notice each month. At 100% Chloe pauses until next month or you raise the budget. Web search is on unless you use the emergency stop.</p>' +
+        '<button class="btn btn-secondary" type="button" data-act="web-emergency">Emergency: pause web search</button></div>';
     } else if (section === "settings") {
       const looks = LOOKS.map(item => '<button class="chip" type="button" data-act="save-look" data-look="' + item[0] + '" aria-pressed="' + (lookId() === item[0] ? "true" : "false") + '">' + esc(item[1]) + "</button>").join("");
       const tradeRows = (state.officeTradeLicence && state.officeTradeLicence.length)

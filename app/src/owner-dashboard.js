@@ -1,5 +1,7 @@
 import { audit } from "./db.js";
 import { contractorVerification } from "./documents.js";
+import { platformAiStatus } from "./chloe-governance.js";
+import { moneySettings } from "./payments.js";
 
 function parseRange(query) {
   const from = String(query.from || "").slice(0, 10);
@@ -76,8 +78,12 @@ export async function ownerDashboardMetrics(db, config, range) {
     mailFailures = { n: 0 };
   }
 
+  const aiSettings = await moneySettings(db, config);
+  const platformAi = await platformAiStatus(db, aiSettings);
+
   return {
     range,
+    platformAi,
     organisationsRegistered,
     organisationsActive,
     buildingsCommon,
@@ -145,7 +151,11 @@ export function registerOwnerDashboardRoutes(app, { db, config, sendError, requi
       ["Documents waiting for approval", m.documentsPendingReview],
       ["Documents expiring within 30 days", m.documentsExpiring],
       ["Open support enquiries", m.supportOpen],
-      ["Notification or email failures in range", m.notificationFailures]
+      ["Notification or email failures in range", m.notificationFailures],
+      ["Platform AI spent cents this month", m.platformAi.spentCents],
+      ["Platform AI cap cents this month", m.platformAi.capCents],
+      ["Platform AI remaining cents", m.platformAi.remainingCents],
+      ["Chloe paused at platform cap", m.platformAi.paused ? "yes" : "no"]
     ];
     const body = rows.map(row => row.map(csvEscape).join(",")).join("\n");
     res.setHeader("Content-Type", "text/csv; charset=utf-8");

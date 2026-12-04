@@ -122,6 +122,7 @@ test("a contractor allowance stops at A$2 and the owner stays uncapped", async (
     server.app.locals.db.prepare("UPDATE ai_uses SET cost_cents = 200 WHERE user_id = ?").run(user.id);
     assert.equal((await plumber("POST", "/api/ai/contractor-reply", {})).status, 403);
     const ownerId = server.app.locals.db.prepare("SELECT id FROM users WHERE email = 'owner@taskspeck.example'").get().id;
+    server.app.locals.db.prepare("UPDATE platform_settings SET platform_ai_cap_cents = 10000000 WHERE id = 'main'").run();
     const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit" }).format(new Date());
     server.app.locals.db.prepare(`INSERT INTO ai_uses (id, user_id, helper, model, demo, month, input_tokens, output_tokens, cost_cents, subject_type, subject_id, created_at)
       VALUES ('owner-spent', ?, 'owner-attention', 'claude-haiku-5-5', 0, ?, 10, 10, 500000, '', '', ?)`).run(ownerId, month, new Date().toISOString());
