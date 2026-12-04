@@ -46,6 +46,7 @@ import { registerAdminRoutes } from "./admin.js";
 import { registerSupportRoutes } from "./support.js";
 import { registerOwnerDashboardRoutes } from "./owner-dashboard.js";
 import { registerPropertyApprovalRoutes } from "./property-approvals.js";
+import { registerOwnerApprovalLinkRoutes } from "./owner-approval-links.js";
 import { mapTiles } from "./config.js";
 import {
   appBranding,
@@ -605,6 +606,7 @@ export async function createApp(config) {
   registerSupportRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerOwnerDashboardRoutes(app, { db, config, sendError, requireUser });
   registerPropertyApprovalRoutes(app, { db, config, sendError, requireUser, requireJson });
+  registerOwnerApprovalLinkRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMapPinRoutes(app, { db, requireUser });
   registerReportPackRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
@@ -739,6 +741,9 @@ export async function createApp(config) {
   });
   app.get(["/admin", "/admin/"], (_req, res) => {
     res.sendFile(path.join(publicDir, "admin", "index.html"));
+  });
+  app.get("/owner-approve", (_req, res) => {
+    res.sendFile(path.join(publicDir, "owner-approve.html"));
   });
   app.use(express.static(publicDir, { index: "index.html", etag: false }));
   app.get("*", (req, res) => {

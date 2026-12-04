@@ -575,6 +575,10 @@
       if (act === "save-standing-limit" && state.remote) { this.saveStandingLimit(t.dataset.id); return true; }
       if (act === "open-owner-approval" && state.remote) { this.openOwnerApproval(t.dataset.id); return true; }
       if (act === "save-owner-approval" && state.remote) { this.saveOwnerApproval(); return true; }
+      if (act === "open-owner-link-send" && state.remote) { this.openOwnerLinkSend(t.dataset.job, t.dataset.quote); return true; }
+      if (act === "send-owner-link" && state.remote) { this.sendOwnerLink(t.dataset.job, t.dataset.quote); return true; }
+      if (act === "cancel-owner-link" && state.remote) { this.cancelOwnerLink(t.dataset.id); return true; }
+      if (act === "resend-owner-link" && state.remote) { this.resendOwnerLink(t.dataset.id); return true; }
       return false;
     },
     scheduleProfile() {
@@ -1366,6 +1370,51 @@
       api.state.screen = "owner-approval";
       api.state.title = "Record owner approval";
       api.render();
+    },
+    async openOwnerLinkSend(jobId, quoteId) {
+      const api = hooks();
+      const res = await call("GET", "/api/jobs/" + jobId + "/quotes/" + quoteId + "/owner-approval-preview");
+      if (!res.ok) { api.toast((res.json && res.json.error) || "That preview is not available."); return; }
+      api.state.ownerLinkPreview = res.json;
+      api.state.ownerLinkDraft = {
+        expiryDays: 7,
+        ownerEmail: (res.json.preview && res.json.preview.ownerEmail) || ""
+      };
+      api.state.ownerLinkDevUrl = "";
+      api.state.history.push({ screen: api.state.screen, ctx: Object.assign({}, api.state.ctx || {}), step: api.state.step, title: api.state.title });
+      api.state.screen = "owner-approval-send";
+      api.state.ctx = { jobId: jobId, quoteId: quoteId };
+      api.state.title = "Ask owner to approve";
+      api.render();
+    },
+    async sendOwnerLink(jobId, quoteId) {
+      const api = hooks();
+      const draft = api.state.ownerLinkDraft || {};
+      const res = await call("POST", "/api/jobs/" + jobId + "/quotes/" + quoteId + "/owner-approval-link", {
+        ownerEmail: draft.ownerEmail,
+        expiryDays: Number(draft.expiryDays || 7)
+      });
+      if (!res.ok) { api.toast((res.json && res.json.error) || "The link was not sent."); return; }
+      api.state.ownerLinkDevUrl = res.json.devLink || "";
+      api.toast(res.json.emailSent ? "Email sent to the owner." : "Request saved. Email is not connected in this environment.");
+      await this.openOwnerLinkSend(jobId, quoteId);
+    },
+    async cancelOwnerLink(id) {
+      const api = hooks();
+      const res = await call("POST", "/api/owner-approval-link-requests/" + id + "/cancel", {});
+      if (!res.ok) { api.toast((res.json && res.json.error) || "Not cancelled."); return; }
+      const ctx = api.state.ctx || {};
+      if (ctx.jobId && ctx.quoteId) await this.openOwnerLinkSend(ctx.jobId, ctx.quoteId);
+      else api.render();
+    },
+    async resendOwnerLink(id) {
+      const api = hooks();
+      const res = await call("POST", "/api/owner-approval-link-requests/" + id + "/resend", {});
+      if (!res.ok) { api.toast((res.json && res.json.error) || "Not resent."); return; }
+      api.state.ownerLinkDevUrl = res.json.devLink || "";
+      api.toast(res.json.emailSent ? "Email resent." : "Resend recorded without email delivery.");
+      const ctx = api.state.ctx || {};
+      if (ctx.jobId && ctx.quoteId) await this.openOwnerLinkSend(ctx.jobId, ctx.quoteId);
     },
     async saveOwnerApproval() {
       const api = hooks();

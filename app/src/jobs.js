@@ -342,7 +342,7 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
       if (!req.body?.confirmOwnerAuthority) {
         return sendError(res, 400, "Confirm the property owner’s recorded approval is enough authority before you commit money.");
       }
-      const authority = await ownerAuthorityForQuote(db, building, job.id, quote.price_cents);
+      const authority = await ownerAuthorityForQuote(db, building, job.id, quote.id, quote.price_cents);
       if (!authority.ok) {
         return sendError(res, 400, authority.needRecord
           ? "Record the owner’s approval in Maintenance reports, or set their standing limit from the management agreement."

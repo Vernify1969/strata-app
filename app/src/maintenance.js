@@ -9,6 +9,7 @@ import { APP_NAME } from "./branding.js";
 import { backupDatabase } from "./db-safety.js";
 import { processMaintenancePlans } from "./maintenance-plans.js";
 import { retryFailedSupportEmails } from "./support.js";
+import { expireOwnerApprovalLinks, remindOwnerApprovalLinks } from "./owner-approval-links.js";
 
 function todayIn(timeZone, now) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -121,7 +122,9 @@ export async function runDueTimers(db, mail, config, now = new Date()) {
   const overdue = await chaseOverdueRequests(db, mail, config, now);
   const invoices = await chaseMissingInvoices(db, mail, now);
   const supportEmails = await retryFailedSupportEmails(db, mail, config);
-  return { maintenancePlans, alerts, ownerDocReminders, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, queuedPushes, supportEmails };
+  const ownerLinkExpired = await expireOwnerApprovalLinks(db, mail, config, now);
+  const ownerLinkReminders = await remindOwnerApprovalLinks(db, mail, config, now);
+  return { maintenancePlans, alerts, ownerDocReminders, released, arrivalDeposits, deposits, captures, reviews, overdue, invoices, queuedPushes, supportEmails, ownerLinkExpired, ownerLinkReminders };
 }
 
 export async function runMaintenance(db, mail, config, now = new Date()) {

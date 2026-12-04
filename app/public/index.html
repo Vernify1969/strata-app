@@ -2249,6 +2249,7 @@ const PHOTOS = {
       guide: guideScreen,
       help: helpScreen,
       "owner-approval": ownerApprovalScreen,
+      "owner-approval-send": ownerApprovalSendScreen,
       notify: notifyScreen,
       success: successScreen,
       welcome: authScreen,
@@ -3672,6 +3673,9 @@ const PHOTOS = {
         '<button class="btn btn-ghost" type="button" data-act="open-person" data-id="' + c.id + '">View profile</button>' +
         '<label class="field" for="decline-' + q.id + '">Decline this quote<select id="decline-' + q.id + '" data-field="decline.' + q.id + '"><option value="">No reason given</option><option>Price too high</option><option>Scope does not match</option><option>Another contractor suits better</option></select></label>' +
         '<button class="btn btn-ghost" type="button" data-act="decline-quote" data-id="' + q.id + '">Decline this quote</button>' +
+        (state.remote && state.account && state.account.role === "property_manager" && p.world === "private"
+          ? '<button class="btn btn-secondary" type="button" data-act="open-owner-link-send" data-job="' + job.id + '" data-quote="' + q.id + '">Ask owner to approve</button>'
+          : "") +
         '<button class="btn btn-primary" type="button" data-act="approve" data-id="' + q.id + '"' + (canApprove ? "" : " disabled") + ">Approve " + moneyShort(q.price) + " of " + moneyShort(p.limit) + "</button></article>";
     }).join("");
     return '<div class="stack"><h2>Compare quotes</h2><div class="quote-grid">' + cards + "</div></div>";
@@ -3984,6 +3988,28 @@ const PHOTOS = {
   }
   function helpLinks() {
     return '<h2>Help and settings</h2><div class="card stack"><button class="btn btn-secondary" type="button" data-act="open-notify">Notification settings</button><button class="btn btn-secondary" type="button" data-act="open-help">Help and support</button></div>';
+  }
+  function ownerApprovalSendScreen() {
+    const ctx = state.ctx || {};
+    const pack = state.ownerLinkPreview || {};
+    const p = pack.preview || {};
+    const draft = state.ownerLinkDraft || { expiryDays: 7, ownerEmail: p.ownerEmail || "" };
+    state.ownerLinkDraft = draft;
+    const pending = pack.pending;
+    const dollars = (c) => "A$" + (Number(c || 0) / 100).toFixed(2);
+    const contractor = p.contractor ? "<p><strong>" + esc(p.contractor.name) + "</strong>" + (p.contractor.verified ? ' · <span class="pill pill-verified">Verified</span>' : "") + "</p><p class=\"small\">" + esc(p.contractor.description || "") + "</p>" : "";
+    const scope = (p.quote && p.quote.scope ? p.quote.scope : []).map(s => "<li>" + esc(s) + "</li>").join("");
+    const pendingBox = pending
+      ? '<div class="notice notice-warn"><p>A link was already sent to ' + esc(pending.ownerEmail) + ". It expires " + esc(pending.expiresAt || "") + '.</p><button class="btn btn-secondary" type="button" data-act="resend-owner-link" data-id="' + esc(pending.id) + '">Resend email</button><button class="btn btn-ghost" type="button" data-act="cancel-owner-link" data-id="' + esc(pending.id) + '">Cancel link</button></div>'
+      : "";
+    return '<div class="stack"><h1>Ask owner to approve</h1><p class="small">Review what the owner will see. Contact details for contractors stay hidden. This does not approve or pay anything.</p>' + pendingBox +
+      '<div class="card stack"><h2>' + esc(p.jobTitle || "") + '</h2><p class="muted">' + esc(p.propertyName || "") + "</p><p>" + esc(p.instructions || "") + "</p>" +
+      (p.quote ? "<p class=\"price\">" + dollars(p.quote.amountCents) + "</p><p class=\"small\">Start " + esc(p.quote.startFormatted || "") + " (" + esc(p.quote.timeZoneLabel || "") + ")</p><ul class=\"clean\">" + scope + "</ul>" : "") +
+      contractor + "</div>" +
+      '<label class="field">Owner email<input data-field="ownerLink.ownerEmail" value="' + esc(String(draft.ownerEmail || "")) + '"></label>' +
+      '<label class="field">Link expires in (days, max 30)<input type="number" min="1" max="30" data-field="ownerLink.expiryDays" value="' + esc(String(draft.expiryDays || 7)) + '"></label>' +
+      (pending ? "" : '<button class="btn btn-primary" type="button" data-act="send-owner-link" data-job="' + esc(ctx.jobId || "") + '" data-quote="' + esc(ctx.quoteId || "") + '">Send to owner</button>') +
+      (state.ownerLinkDevUrl ? '<p class="small">Dev link: <a href="' + esc(state.ownerLinkDevUrl) + '" target="_blank" rel="noopener">Open owner page</a></p>' : "") + "</div>";
   }
   function ownerApprovalScreen() {
     const d = state.ownerApprovalDraft || { buildingId: "", status: "received", approvedAmount: "", approvedOn: "", note: "", jobId: "" };
@@ -4574,6 +4600,13 @@ const PHOTOS = {
       const id = field.split(".")[1];
       const building = state.buildings.find(b => b.id === id);
       if (building) building.ownerStandingLimitDraft = value;
+      return true;
+    }
+    if (field.indexOf("ownerLink.") === 0) {
+      state.ownerLinkDraft = state.ownerLinkDraft || {};
+      const key = field.split(".")[1];
+      if (key === "ownerEmail") state.ownerLinkDraft.ownerEmail = value;
+      if (key === "expiryDays") state.ownerLinkDraft.expiryDays = value;
       return true;
     }
     if (field.indexOf("ownerApproval.") === 0) {

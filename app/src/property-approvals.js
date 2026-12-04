@@ -5,7 +5,7 @@ import { dataUrlByteLength } from "./upload-limits.js";
 
 const PROPERTY_MANAGER = "property_manager";
 
-export async function ownerAuthorityForQuote(db, building, jobId, quoteCents) {
+export async function ownerAuthorityForQuote(db, building, jobId, quoteId, quoteCents) {
   const limit = building.owner_standing_limit_cents;
   const rows = await db.prepare(
     `SELECT * FROM property_owner_approvals WHERE building_id = ? AND status = 'received'
@@ -13,6 +13,7 @@ export async function ownerAuthorityForQuote(db, building, jobId, quoteCents) {
      ORDER BY approved_on DESC, created_at DESC`
   ).all(building.id, jobId);
   for (const row of rows) {
+    if (row.quote_id && row.quote_id !== quoteId) continue;
     if (row.approved_amount_cents != null && row.approved_amount_cents >= quoteCents) return { ok: true, source: "record", approvalId: row.id };
   }
   if (limit != null && limit > 0 && quoteCents <= limit) return { ok: true, source: "standing_limit", limitCents: limit };

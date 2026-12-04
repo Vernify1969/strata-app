@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { newId } from "./ids.js";
 
-export const SAFETY_SCHEMA_VERSION = 40;
+export const SAFETY_SCHEMA_VERSION = 41;
 
 const BOOKED_STAGES = "'approved','onsite','review0','review1','fix1','fix2','accepted','released'";
 
@@ -462,6 +462,45 @@ const MIGRATIONS = [
       await db.exec("DROP TABLE IF EXISTS support_enquiries");
       await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(40);
       await db.exec("PRAGMA user_version = 39");
+    }
+  },
+  {
+    version: 41,
+    name: "owner_approval_link_requests",
+    async up(db) {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS owner_approval_link_requests (
+          id TEXT PRIMARY KEY,
+          organisation_id TEXT NOT NULL,
+          building_id TEXT NOT NULL,
+          job_id TEXT NOT NULL,
+          quote_id TEXT NOT NULL,
+          approval_id TEXT NOT NULL,
+          owner_email TEXT NOT NULL,
+          owner_timezone TEXT NOT NULL DEFAULT '',
+          token_hash TEXT NOT NULL UNIQUE,
+          status TEXT NOT NULL DEFAULT 'pending',
+          expiry_days INTEGER NOT NULL DEFAULT 7,
+          expires_at TEXT NOT NULL,
+          reminder_sent_at TEXT NOT NULL DEFAULT '',
+          last_sent_at TEXT NOT NULL DEFAULT '',
+          send_count INTEGER NOT NULL DEFAULT 0,
+          responded_at TEXT NOT NULL DEFAULT '',
+          response_comment TEXT NOT NULL DEFAULT '',
+          response_choice TEXT NOT NULL DEFAULT '',
+          cancelled_at TEXT NOT NULL DEFAULT '',
+          created_by TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS owner_approval_link_job ON owner_approval_link_requests(job_id);
+        CREATE INDEX IF NOT EXISTS owner_approval_link_quote ON owner_approval_link_requests(quote_id);
+        CREATE INDEX IF NOT EXISTS owner_approval_link_status ON owner_approval_link_requests(status);
+      `);
+    },
+    async down(db) {
+      await db.exec("DROP TABLE IF EXISTS owner_approval_link_requests");
+      await db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(41);
+      await db.exec("PRAGMA user_version = 40");
     }
   }
 ];
