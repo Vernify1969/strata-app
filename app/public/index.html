@@ -2297,12 +2297,12 @@ const PHOTOS = {
   function noticeProfile() {
     const missing = profileMissing();
     if (!missing.length) return "";
-    return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="profile" data-notice-pin="pin:profile"><span class="dash-badge">' + icon("user") + '</span><span><strong>Finish your profile</strong><span class="small">Still to do: ' + esc(missing.join(", ")) + ".</span></span><span class="pill pill-muted">Pinned</span></button>";
+    return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="profile" data-notice-pin="pin:profile"><span class="dash-badge">' + icon("user") + '</span><span><strong>Finish your profile</strong><span class="small">Still to do: ' + esc(missing.join(", ")) + '.</span></span><span class="pill pill-muted">Pinned</span></button>';
   }
   function noticeContractorProfile() {
     const missing = contractorProfileMissing();
     if (!missing.length) return "";
-    return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="profile" data-notice-pin="pin:profile"><span class="dash-badge">' + icon("user") + '</span><span><strong>Finish your profile</strong><span class="small">Still to do: ' + esc(missing.join(", ")) + ".</span></span><span class="pill pill-muted">Pinned</span></button>";
+    return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="profile" data-notice-pin="pin:profile"><span class="dash-badge">' + icon("user") + '</span><span><strong>Finish your profile</strong><span class="small">Still to do: ' + esc(missing.join(", ")) + '.</span></span><span class="pill pill-muted">Pinned</span></button>';
   }
   function noticeNeeds(count, screen) {
     if (!count) return "";
@@ -2797,7 +2797,7 @@ const PHOTOS = {
         '<label class="field">Raise monthly budget (cents)<input type="number" min="1000" step="100" data-field="office.platformAiCapCents" value="' + esc(String(plat.capCents || 10000)) + '"></label>' +
         '<button class="btn btn-secondary" type="button" data-act="office-save-ai-cap">Save platform budget</button>' +
         "<p>Per-person caps: managers " + dollars(data.managerCapCents || data.capCents) + " · contractors " + dollars(data.contractorCapCents || 200) + ".</p>" +
-        "<p>Daily review items waiting: " + Number(data.reviewCount || 0) + ' · <button class="btn btn-ghost" type="button" data-act="office-section" data-section="chloe-review">Open review</button></p>" +
+        "<p>Daily review items waiting: " + Number(data.reviewCount || 0) + ' · <button class="btn btn-ghost" type="button" data-act="office-section" data-section="chloe-review">Open review</button></p>' +
         "<h3>Spend by day</h3>" + dayLines + (featLines ? "<h3>Spend by feature</h3>" + featLines : "") +
         "<h3>Managers</h3>" + ((data.managers || []).map(line).join("") || "<p>No manager use yet.</p>") + "<h3>Contractors</h3>" + ((data.contractors || []).map(line).join("") || "<p>No contractor use yet.</p>") +
         "<p>Feedback, with no names: " + ((data.feedback && data.feedback.up) || 0) + " helpful, " + ((data.feedback && data.feedback.down) || 0) + " not helpful, " + ((data.feedback && data.feedback.corrections) || 0) + " corrections.</p>" +
