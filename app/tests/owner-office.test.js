@@ -23,6 +23,10 @@ test("other roles are refused on every owner endpoint", async () => {
     await signIn(manager, server, ownerBody);
     const paths = [
       ["GET", "/api/owner/overview"],
+      ["GET", "/api/owner/dashboard"],
+      ["GET", "/api/owner/dashboard.csv"],
+      ["GET", "/api/owner/support-enquiries"],
+      ["POST", "/api/owner/support-enquiries/x/resolve"],
       ["GET", "/api/owner/users"],
       ["GET", "/api/owner/users/x"],
       ["GET", "/api/owner/organisations"],
@@ -99,15 +103,17 @@ test("the owner can pause a payout, review a document, disable a code, and expor
       kind: "contractor", name: "Sam Okonkwo", businessName: "Sam Plumbing", email: "sam@plumbing.example",
       mobile: "0400222333", password: "Pipes123", confirm: "Pipes123", agree: true
     });
+    await plumber("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
     const doc = await plumber("POST", "/api/documents", {
       kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
       dataBase64: Buffer.from("%PDF-1.4\n(Insurance policy POL-1 Expiry: 2027-06-01)\n%%EOF").toString("base64"),
-      declaration: true, expiry: "2027-06-01"
+      declaration: true, expiry: "2027-06-01", coverMillions: 10
     });
     const quote = await plumber("POST", "/api/jobs/" + job.json.job.id + "/quotes", {
       price: 400, scope: ["Replace the washer"], date: "2026-12-01", time: "09:00", depositType: "none"
     });
-    await manager("POST", "/api/jobs/" + job.json.job.id + "/approve", { quoteId: quote.json.quoteId });
+    const approved = await manager("POST", "/api/jobs/" + job.json.job.id + "/approve", { quoteId: quote.json.quoteId });
+    assert.equal(approved.status, 200);
     const db = server.app.locals.db;
     const org = db.prepare("SELECT organisation_id FROM jobs WHERE id = ?").get(job.json.job.id).organisation_id;
     db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at)
@@ -118,8 +124,9 @@ test("the owner can pause a payout, review a document, disable a code, and expor
     const release = await manager("POST", "/api/jobs/" + job.json.job.id + "/release", {});
     assert.equal(release.status, 400);
     const reviewed = await owner("POST", "/api/owner/documents/" + doc.json.document.id + "/review", { decision: "checked", note: "Name matches" });
-    assert.equal(reviewed.json.selfDeclared, "Documents checked (self-declared)");
     assert.equal(reviewed.json.badge, "Owner checked");
+    assert.equal(reviewed.json.verified, false);
+    assert.equal(reviewed.json.realId.enabled, false);
     const off = await owner("POST", "/api/owner/places/" + place.json.place.id + "/active", { active: false });
     assert.equal(off.json.active, false);
     const holidays = await owner("GET", "/api/owner/holidays");

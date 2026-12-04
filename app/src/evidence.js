@@ -1,13 +1,23 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
-import { releasePrepaidOnArrival } from "./payments.js";
+import { deliverNotice } from "./notify.js";
+import { notifyBuildingManagers, notifyUser } from "./notify-helpers.js";
+import { ensureArrivalReleaseDue, moneySettings, tryReleaseArrivalDeposits } from "./payments.js";
 import { saveObject, readObject } from "./storage.js";
+import { APP_NAME } from "./branding.js";
+import {
+  JOB_PHOTO_LIMIT,
+  evidenceBytesOk,
+  evidenceExtension,
+  evidenceStorageName,
+  parseDataUrl
+} from "./evidence-media.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const ARRIVAL = new Set(["on_way", "late", "arrived", "cannot_get_in"]);
 const STAGES = new Set(["before", "after", "fix1", "fix2"]);
 
-export function registerEvidenceRoutes(app, { db, config, sendError, requireUser, requireJson }) {
+export function registerEvidenceRoutes(app, { db, config, mail, sendError, requireUser, requireJson }) {
   app.post("/api/jobs/:id/arrival", requireJson, requireUser, async (req, res) => {
     const job = await bookedJob(db, req.user, req.params.id);
     if (!job) return sendError(res, 404, "That job is not booked to you.");
@@ -22,8 +32,14 @@ export function registerEvidenceRoutes(app, { db, config, sendError, requireUser
       distance = check.metres;
     }
     const now = new Date().toISOString();
-    await db.prepare("UPDATE jobs SET arrival_status = ?, arrival_eta = ?, arrival_at = ?, arrival_distance_m = ?, arrival_confirmed = 0 WHERE id = ?").run(
-      status, eta, now, distance, job.id
+    let releaseDue = job.arrival_release_due_at || "";
+    if (status === "arrived") {
+      const settings = await moneySettings(db, config);
+      releaseDue = new Date(Date.now() + settings.depositArrivalHours * 3600 * 1000).toISOString();
+    }
+    await db.prepare(`UPDATE jobs SET arrival_status = ?, arrival_eta = ?, arrival_at = ?, arrival_distance_m = ?,
+      arrival_confirmed = 0, arrival_release_due_at = ?, arrival_dispute_at = '', arrival_dispute_reason = '' WHERE id = ?`).run(
+      status, eta, now, distance, status === "arrived" ? releaseDue : "", job.id
     );
     const line = status === "on_way" ? "On the way, about " + eta + " minutes."
       : status === "late" ? "Running late, about " + eta + " minutes."
@@ -31,24 +47,71 @@ export function registerEvidenceRoutes(app, { db, config, sendError, requireUser
           : "Contractor cannot get in.";
     await addEvent(db, job.id, req.user.name, line);
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.arrival", subjectType: "job", subjectId: job.id, detail: { status, distance } });
-    res.json({ status, distanceM: distance, eta });
+    if (status === "on_way") {
+      await notifyBuildingManagers(db, mail, config, job, "arrival", "On the way: " + job.title,
+        req.user.name + " is on the way to \"" + job.title + "\" (about " + eta + " minutes).");
+    } else if (status === "late") {
+      await notifyBuildingManagers(db, mail, config, job, "arrival", "Running late: " + job.title,
+        req.user.name + " is running late for \"" + job.title + "\" (about " + eta + " minutes).");
+    } else if (status === "arrived") {
+      const depositWaiting = await db.prepare("SELECT 1 AS ok FROM payments WHERE job_id = ? AND release_on = 'arrival' AND status = 'succeeded' AND released_at = ''").get(job.id);
+      const settings = await moneySettings(db, config);
+      const body = req.user.name + " tapped I've arrived on \"" + job.title + "\" (" + distance + " m from the building)." +
+        (depositWaiting
+          ? (" If they did not arrive, say so in the job or notices within " + settings.depositArrivalHours + " hours. " +
+            "If you do nothing, Stripe releases the deposit to the contractor when that time ends.")
+          : "") + " " + APP_NAME + " does not decide who is right.";
+      await notifyBuildingManagers(db, mail, config, job, "arrival", "Just arrived: " + job.title, body);
+      await tryReleaseArrivalDeposits(db, config, job.id, new Date());
+    }
+    res.json({ status, distanceM: distance, eta, releaseDueAt: status === "arrived" ? releaseDue : "" });
   });
 
-  app.post("/api/jobs/:id/confirm-arrival", requireJson, requireUser, async (req, res) => {
+  app.post("/api/jobs/:id/dispute-arrival", requireJson, requireUser, async (req, res) => {
     const job = await managerJob(db, req.user, req.params.id);
     if (!job) return sendError(res, 404, "That job is not on your account.");
     if (job.arrival_status !== "arrived") return sendError(res, 400, "The contractor has not recorded an arrival.");
-    await db.prepare("UPDATE jobs SET arrival_confirmed = 1 WHERE id = ?").run(job.id);
-    await addEvent(db, job.id, req.user.name, "Arrival confirmed.");
-    await releasePrepaidOnArrival(db, config, await db.prepare("SELECT * FROM jobs WHERE id = ?").get(job.id));
-    res.json({ confirmed: true });
+    if (job.arrival_dispute_at) return sendError(res, 400, "You have already reported that they did not arrive.");
+    const reason = String(req.body?.reason || "").trim();
+    if (!reason || reason.length > 240) return sendError(res, 400, "Write a short reason, up to 240 characters.");
+    const waiting = await db.prepare("SELECT * FROM payments WHERE job_id = ? AND release_on = 'arrival' AND status = 'succeeded' AND released_at = ''").all(job.id);
+    if (!waiting.length) return sendError(res, 400, "There is no deposit waiting on arrival for this job.");
+    const now = new Date().toISOString();
+    await db.prepare("UPDATE jobs SET arrival_dispute_at = ?, arrival_dispute_reason = ? WHERE id = ?").run(now, reason, job.id);
+    for (const payment of waiting) {
+      await db.prepare("UPDATE payments SET payout_paused = 1, payout_pause_reason = ? WHERE id = ?").run(reason, payment.id);
+    }
+    await addEvent(db, job.id, req.user.name, "The manager reported the contractor did not arrive: " + reason);
+    const notice = req.user.name + " reported the contractor did not arrive on \"" + job.title + "\": " + reason +
+      ". The deposit payout is paused. " + APP_NAME + " does not decide who is right.";
+    await notifyBuildingManagers(db, mail, config, job, "Arrival disputed: " + job.title, notice);
+    const contractor = await db.prepare("SELECT id, email, name FROM users WHERE id = ?").get(job.contractor_user_id);
+    if (contractor) {
+      await deliverNotice(db, mail, config, {
+        userId: contractor.id,
+        email: contractor.email,
+        event: "pay",
+        subject: "Arrival disputed: " + job.title,
+        text: notice
+      });
+    }
+    res.json({ disputed: true, reason });
+  });
+
+  app.post("/api/jobs/:id/confirm-arrival", requireJson, requireUser, async (_req, res) => {
+    return sendError(res, 400, "You do not confirm arrival. If they did not arrive, report that with a reason. Otherwise the deposit releases automatically after the platform owner's deposit-on-arrival time.");
   });
 
   app.post("/api/jobs/:id/let-in", requireJson, requireUser, async (req, res) => {
     const job = await managerJob(db, req.user, req.params.id);
     if (!job) return sendError(res, 404, "That job is not on your account.");
     if (job.arrival_status !== "cannot_get_in") return sendError(res, 400, "The contractor has not said they cannot get in.");
-    await db.prepare("UPDATE jobs SET arrival_status = 'arrived', arrival_at = ? WHERE id = ?").run(new Date().toISOString(), job.id);
+    const settings = await moneySettings(db, config);
+    const arrivedAt = new Date().toISOString();
+    const releaseDue = new Date(Date.now() + settings.depositArrivalHours * 3600 * 1000).toISOString();
+    await db.prepare("UPDATE jobs SET arrival_status = 'arrived', arrival_at = ?, arrival_release_due_at = ? WHERE id = ?").run(arrivedAt, releaseDue, job.id);
+    const updated = await db.prepare("SELECT * FROM jobs WHERE id = ?").get(job.id);
+    await tryReleaseArrivalDeposits(db, config, updated, new Date());
     await addEvent(db, job.id, req.user.name, "The manager let the contractor in.");
     res.json({ status: "arrived" });
   });
@@ -79,10 +142,11 @@ export function registerEvidenceRoutes(app, { db, config, sendError, requireUser
   app.post("/api/jobs/:id/unsafe", requireJson, requireUser, async (req, res) => {
     const job = await bookedJob(db, req.user, req.params.id);
     if (!job) return sendError(res, 404, "That job is not booked to you.");
-    await db.prepare("UPDATE jobs SET stage = 'paid', safety_answers = '[]', stopped_unsafe = 1 WHERE id = ?").run(job.id);
+    const bookedStage = job.pay_after ? "approved" : "paid";
+    await db.prepare("UPDATE jobs SET stage = ?, safety_answers = '[]', stopped_unsafe = 1 WHERE id = ?").run(bookedStage, job.id);
     await addEvent(db, job.id, req.user.name, "Stopped as unsafe and left. No penalty and no strike.");
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.stopped_unsafe", subjectType: "job", subjectId: job.id, detail: {} });
-    res.json({ stage: "paid", strike: false });
+    res.json({ stage: bookedStage, strike: false });
   });
 
   app.post("/api/jobs/:id/evidence", requireJson, requireUser, async (req, res) => {
@@ -91,19 +155,22 @@ export function registerEvidenceRoutes(app, { db, config, sendError, requireUser
     const stage = String(req.body?.stage || "");
     const kind = req.body?.kind === "video" ? "video" : "photo";
     if (!STAGES.has(stage)) return sendError(res, 400, "Choose which part of the job this evidence is for.");
-    const existing = await db.prepare("SELECT kind FROM job_evidence WHERE job_id = ? AND stage = ?").all(job.id, stage);
-    if (kind === "photo" && existing.filter(row => row.kind === "photo").length >= 10) return sendError(res, 400, "You can add up to 10 photos for this stage.");
-    if (kind === "video" && existing.some(row => row.kind === "video")) return sendError(res, 400, "You can add one video for this stage.");
+    const stageRows = await db.prepare("SELECT kind FROM job_evidence WHERE job_id = ? AND stage = ?").all(job.id, stage);
+    if (kind === "video" && stageRows.some(row => row.kind === "video")) return sendError(res, 400, "You can add one video for this stage.");
+    const photoCount = (await db.prepare(`SELECT COUNT(*) AS n FROM job_evidence
+      WHERE job_id = ? AND kind = 'photo' AND stage IN ('before', 'after', 'fix1', 'fix2')`).get(job.id)).n;
+    if (kind === "photo" && photoCount >= JOB_PHOTO_LIMIT) return sendError(res, 400, "You can add up to 10 photos for this job.");
     const check = await distanceCheck(db, job, req.body);
     if (check.error) return sendError(res, 400, check.error);
+    const capturedAt = typeof req.body?.capturedAt === "string" && req.body.capturedAt ? req.body.capturedAt : new Date().toISOString();
     const id = newId();
-    const stored = await writeEvidence(config, id, kind, req.body?.data);
+    const stored = await writeEvidence(config, job.id, id, kind, req.body?.data);
     if (stored.error) return sendError(res, 400, stored.error);
     await db.prepare("INSERT INTO job_evidence (id, job_id, stage, kind, distance_m, stored_name, content_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
-      id, job.id, stage, kind, check.metres, stored.name, stored.type, new Date().toISOString()
+      id, job.id, stage, kind, check.metres, stored.name, stored.type, capturedAt
     );
-    await addEvent(db, job.id, req.user.name, (kind === "photo" ? "Photo" : "Video") + " added (" + stage + "), " + check.metres + " m from the building.");
-    res.status(201).json({ id, distanceM: check.metres, kind, stage });
+    await addEvent(db, job.id, req.user.name, (kind === "photo" ? "Photo" : "Video") + " added (" + stage + ") at " + capturedAt + ", " + check.metres + " m from the building.");
+    res.status(201).json({ id, distanceM: check.metres, kind, stage, storedAt: capturedAt, storageKey: stored.name, bytes: stored.bytes });
   });
 
   app.get("/api/jobs/:id/evidence/:evidenceId", requireUser, async (req, res) => {
@@ -115,6 +182,25 @@ export function registerEvidenceRoutes(app, { db, config, sendError, requireUser
     if (!bytes) return sendError(res, 404, "That file is no longer stored.");
     res.setHeader("Content-Type", row.content_type || "application/octet-stream");
     res.send(bytes);
+  });
+
+  app.post("/api/jobs/:id/challenge-evidence", requireJson, requireUser, async (req, res) => {
+    const job = await managerJob(db, req.user, req.params.id);
+    if (!job) return sendError(res, 404, "That job is not on your account.");
+    if (job.stage !== "review0" && job.stage !== "review1") {
+      return sendError(res, 400, "Photos for a challenge can only be added during the 72-hour review.");
+    }
+    const stage = job.stage === "review0" ? "challenge1" : "challenge2";
+    const existing = await db.prepare("SELECT kind FROM job_evidence WHERE job_id = ? AND stage = ?").all(job.id, stage);
+    if (existing.filter(row => row.kind === "photo").length >= 10) return sendError(res, 400, "You can add up to 10 photos for this challenge.");
+    const id = newId();
+    const stored = await writeEvidence(config, job.id, id, "photo", req.body?.data);
+    if (stored.error) return sendError(res, 400, stored.error);
+    await db.prepare("INSERT INTO job_evidence (id, job_id, stage, kind, distance_m, stored_name, content_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
+      id, job.id, stage, "photo", null, stored.name, stored.type, new Date().toISOString()
+    );
+    await addEvent(db, job.id, req.user.name, "Manager photo added for a challenge (" + stage + ").");
+    res.status(201).json({ id, kind: "photo", stage });
   });
 
   app.get("/api/jobs/:id/evidence.txt", requireUser, async (req, res) => {
@@ -176,20 +262,14 @@ function metresBetween(lat1, lng1, lat2, lng2) {
   return 6371000 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-async function writeEvidence(config, id, kind, data) {
-  let bytes = Buffer.from("TaskSpeck Strata evidence " + kind + " " + id);
-  let type = "text/plain";
-  let name = id + ".txt";
-  if (typeof data === "string" && data.startsWith("data:")) {
-    const match = /^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/.exec(data);
-    if (!match) return { error: "That file could not be read." };
-    bytes = Buffer.from(match[2], "base64");
-    if (bytes.length > 8 * 1024 * 1024) return { error: "That file is too large." };
-    type = match[1];
-    name = id + (kind === "video" ? ".mp4" : ".img");
-  }
-  await saveObject(config, "photo", name, bytes, type);
-  return { name, type };
+async function writeEvidence(config, jobId, id, kind, data) {
+  const parsed = parseDataUrl(data);
+  if (parsed.error) return parsed;
+  if (!evidenceBytesOk(parsed.bytes, kind, parsed.mime)) return { error: "That file could not be read." };
+  const ext = evidenceExtension(kind, parsed.mime);
+  const name = evidenceStorageName(jobId, id, ext);
+  await saveObject(config, "photo", name, parsed.bytes, parsed.mime);
+  return { name, type: parsed.mime, bytes: parsed.bytes.length };
 }
 
 async function addEvent(db, jobId, actor, body) {

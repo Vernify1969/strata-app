@@ -2,8 +2,34 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import Stripe from "stripe";
 import { client, startApp } from "./helpers.js";
 import { chaseOverdueRequests } from "../src/payment-requests.js";
+
+const WEBHOOK_SECRET = "whsec_test_secret";
+
+function signedEvent(event) {
+  const payload = JSON.stringify(event);
+  return {
+    payload,
+    header: new Stripe("sk_test_webhook_only").webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET })
+  };
+}
+
+async function confirmPayment(server, paymentId, piId = "pi_test") {
+  const signed = signedEvent({
+    id: "evt_" + paymentId,
+    type: "payment_intent.succeeded",
+    data: { object: { id: piId, metadata: { paymentId }, status: "succeeded" } }
+  });
+  const res = await fetch(server.base + "/api/stripe/webhook", {
+    method: "POST",
+    headers: { "content-type": "application/json", "stripe-signature": signed.header },
+    body: signed.payload
+  });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).status, "succeeded");
+}
 
 function outbox(server) {
   const text = fs.readFileSync(server.config.outboxPath, "utf8").trim();
@@ -26,7 +52,7 @@ async function signIn(api, server, details) {
 }
 
 test("payment requests can be sent, retried, released, closed, refunded and paused", async () => {
-  const server = await startApp({ owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" } });
+  const server = await startApp({ owner: { email: "owner@taskspeck.example", password: "HarbourOwner9", name: "Nick Owner" }, stripeWebhookSecret: WEBHOOK_SECRET, securityGate: true });
   const alex = client(server.base);
   const plumber = client(server.base);
   const owner = client(server.base);
@@ -92,11 +118,14 @@ test("payment requests can be sent, retried, released, closed, refunded and paus
     assert.equal(same.json.status, "failed");
     const paid = await alex("POST", "/api/jobs/" + jobId + "/payment-requests/" + request.json.id + "/pay", { idempotencyKey: "pay-key-1" });
     assert.equal(paid.status, 201);
-    assert.equal(paid.json.status, "succeeded");
+    assert.equal(paid.json.status, "requires_payment");
+    assert.equal(paid.json.paid, false);
     assert.equal(paid.json.repeated, false);
-    assert.equal(paid.json.request.status, "paid");
+    await confirmPayment(server, paid.json.id, "pi_pay_1");
     const db = server.app.locals.db;
     const payment = db.prepare("SELECT * FROM payments WHERE idempotency_key = 'pay-key-1'").get();
+    assert.equal(payment.status, "succeeded");
+    assert.equal(db.prepare("SELECT status FROM payment_requests WHERE id = ?").get(request.json.id).status, "paid");
     assert.equal(payment.fee_cents, 2700);
     assert.equal(payment.released_at, "");
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM payments WHERE job_id = ?").get(jobId).n, 2);
@@ -147,9 +176,15 @@ test("payment requests can be sent, retried, released, closed, refunded and paus
     await alex("POST", "/api/jobs/" + depositJob.json.job.id + "/payment-requests/" + depositRequest.json.id + "/send", {});
     const depositPaid = await alex("POST", "/api/jobs/" + depositJob.json.job.id + "/payment-requests/" + depositRequest.json.id + "/pay", { idempotencyKey: "deposit-key-1" });
     assert.equal(depositPaid.status, 201);
+    assert.equal(depositPaid.json.paid, false);
+    await confirmPayment(server, depositPaid.json.id, "pi_dep_1");
     assert.equal(db.prepare("SELECT released_at FROM payments WHERE idempotency_key = 'deposit-key-1'").get().released_at, "");
-    db.prepare("UPDATE jobs SET arrival_status = 'arrived' WHERE id = ?").run(depositJob.json.job.id);
-    assert.equal((await alex("POST", "/api/jobs/" + depositJob.json.job.id + "/confirm-arrival", {})).status, 200);
+    const depJobId = depositJob.json.job.id;
+    const coords = db.prepare("SELECT buildings.lat, buildings.lng FROM buildings JOIN jobs ON jobs.building_id = buildings.id WHERE jobs.id = ?").get(depJobId);
+    assert.equal((await plumber("POST", "/api/jobs/" + depJobId + "/arrival", { status: "arrived", lat: coords.lat, lng: coords.lng })).status, 200);
+    db.prepare("UPDATE jobs SET arrival_release_due_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), depJobId);
+    const { releaseDueArrivalDeposits } = await import("../src/maintenance.js");
+    assert.equal(await releaseDueArrivalDeposits(db, server.config, new Date()), 1);
     assert.ok(db.prepare("SELECT released_at FROM payments WHERE idempotency_key = 'deposit-key-1'").get().released_at);
 
     const lateJob = await alex("POST", "/api/jobs", { buildingId, title: "Garden tap", area: "Garden", tradeId: "plumbing" });
@@ -177,7 +212,9 @@ test("payment requests can be sent, retried, released, closed, refunded and paus
     assert.equal(adminList.status, 200);
     assert.ok(adminList.json.overdue.some(row => row.number === lateRequest.json.number));
     assert.equal((await alex("POST", "/api/jobs", { buildingId, title: "Another tap", area: "Kitchen", tradeId: "plumbing" })).status, 201);
-    assert.equal((await alex("POST", "/api/jobs/" + lateJob.json.job.id + "/payment-requests/" + lateRequest.json.id + "/pay", { idempotencyKey: "late-key-1" })).status, 201);
+    const latePaid = await alex("POST", "/api/jobs/" + lateJob.json.job.id + "/payment-requests/" + lateRequest.json.id + "/pay", { idempotencyKey: "late-key-1" });
+    assert.equal(latePaid.status, 201);
+    await confirmPayment(server, latePaid.json.id, "pi_late_1");
     assert.equal((await owner("GET", "/api/owner/overdue-payments")).json.overdue.some(row => row.number === lateRequest.json.number), false);
 
     const version = new DatabaseSync(server.config.databasePath, { readOnly: true });

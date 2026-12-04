@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Owner approval</title>
+  <style>
+    :root { --ink: #1a2332; --muted: #5c6778; --line: #d8dee6; --ok: #0d6b4a; --bg: #f6f8fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+    .wrap { max-width: 28rem; margin: 0 auto; padding: 1.25rem 1rem 2.5rem; }
+    h1 { font-size: 1.35rem; margin: 0 0 0.5rem; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .price { font-size: 1.5rem; font-weight: 700; margin: 0.25rem 0; }
+    ul { margin: 0.5rem 0; padding-left: 1.2rem; }
+  img { max-width: 100%; border-radius: 8px; margin-top: 0.5rem; }
+    textarea { width: 100%; min-height: 4.5rem; padding: 0.6rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+    button { flex: 1; min-width: 7rem; padding: 0.75rem 1rem; border-radius: 8px; border: none; font: inherit; font-weight: 600; cursor: pointer; }
+    .approve { background: var(--ok); color: #fff; }
+    .decline { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .notice { padding: 1rem; border-radius: 8px; background: #fff; border: 1px solid var(--line); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="loading" class="muted">Loading…</div>
+    <div id="unavailable" class="notice hidden"><p>This approval link is not available. It may have expired, already been used, or been cancelled.</p></div>
+    <div id="done" class="notice hidden"><p id="done-text"></p></div>
+    <div id="main" class="hidden">
+      <h1>Approve maintenance?</h1>
+      <p class="muted" id="property"></p>
+      <div class="card">
+        <p class="muted">Quoted work</p>
+        <p id="title"></p>
+        <p id="area" class="muted"></p>
+        <p id="instructions" class="muted"></p>
+        <p class="price" id="amount"></p>
+        <p class="muted" id="schedule"></p>
+        <p><strong>Includes:</strong></p>
+        <ul id="scope"></ul>
+        <p id="quote-note" class="muted"></p>
+        <div id="contractor"></div>
+        <div id="photos"></div>
+      </div>
+      <p class="muted" id="expires"></p>
+      <p class="muted">This page shows only this quote. Nothing is paid or booked when you respond. Your property manager still confirms authority in the app before money is committed.</p>
+      <label class="card" style="display:block"><span class="muted">Optional comment</span>
+        <textarea id="comment" maxlength="1000" placeholder="Add a short note for your property manager"></textarea></label>
+      <div class="row">
+        <button type="button" class="approve" id="btn-approve">Approve</button>
+        <button type="button" class="decline" id="btn-decline">Decline</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const token = params.get("token") || "";
+    const $ = id => document.getElementById(id);
+    function money(cents) {
+      return "A$" + (Number(cents || 0) / 100).toFixed(2);
+    }
+    async function load() {
+      if (!token) { showUnavailable(); return; }
+      const res = await fetch("/api/owner-approval-links/preview?token=" + encodeURIComponent(token), { headers: { "x-requested-with": "StrataApp" } });
+      if (!res.ok) { showUnavailable(); return; }
+      const data = await res.json();
+      $("loading").classList.add("hidden");
+      $("main").classList.remove("hidden");
+      $("property").textContent = data.propertyName + (data.area ? " · " + data.area : "");
+      $("title").textContent = data.jobTitle;
+      $("area").textContent = data.instructions ? "" : "";
+      $("instructions").textContent = data.instructions || "";
+      $("amount").textContent = money(data.quoteAmountCents);
+      $("schedule").textContent = "Proposed start: " + (data.startFormatted || "") + (data.timeZoneLabel ? " (" + data.timeZoneLabel + ")" : "");
+      $("scope").innerHTML = (data.scope || []).map(s => "<li>" + escapeHtml(s) + "</li>").join("");
+      $("quote-note").textContent = data.quoteNote || "";
+      if (data.contractor) {
+        $("contractor").innerHTML = "<p><strong>Contractor:</strong> " + escapeHtml(data.contractor.name) +
+          (data.contractor.verified ? " · Verified" : "") + "</p><p class=\"muted\">" + escapeHtml(data.contractor.description || "") + "</p>";
+      }
+      if (data.equipmentPhotos && data.equipmentPhotos.length) {
+        $("photos").innerHTML = "<p class=\"muted\">Photos</p>" + data.equipmentPhotos.map(p =>
+          "<figure><img src=\"" + escapeHtml(p.url) + "\" alt=\"" + escapeHtml(p.label) + "\"><figcaption class=\"muted\">" + escapeHtml(p.label) + "</figcaption></figure>").join("");
+      }
+      $("expires").textContent = "Respond before " + (data.expiresFormatted || "") + (data.expiresZoneLabel ? " (" + data.expiresZoneLabel + ")" : "") + ".";
+      $("btn-approve").onclick = () => respond("approve");
+      $("btn-decline").onclick = () => respond("decline");
+    }
+    function escapeHtml(text) {
+      return String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+    }
+    function showUnavailable() {
+      $("loading").classList.add("hidden");
+      $("unavailable").classList.remove("hidden");
+    }
+    async function respond(choice) {
+      $("btn-approve").disabled = true;
+      $("btn-decline").disabled = true;
+      const res = await fetch("/api/owner-approval-links/respond", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-requested-with": "StrataApp" },
+        body: JSON.stringify({ token, choice, comment: $("comment").value.trim() })
+      });
+      $("main").classList.add("hidden");
+      if (!res.ok) { showUnavailable(); return; }
+      $("done").classList.remove("hidden");
+      $("done-text").textContent = choice === "approve"
+        ? "Thank you. Your approval is recorded. Your property manager will confirm it in the app before any payment."
+        : "Thank you. Your decline is recorded. Your property manager has been notified.";
+    }
+    load();
+  </script>
+</body>
+</html>

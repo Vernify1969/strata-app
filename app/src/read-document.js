@@ -1,40 +1,108 @@
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 
 // Loaded only from readDocumentBytes, after the server is already listening.
 // Tesseract, the HEIC converter, and Word reading stay out of startup.
 
-export async function closeReader() {}
+const require = createRequire(import.meta.url);
+const OCR_TIMEOUT_MS = 20_000;
+
+let ocrWorkerPromise;
+
+export async function closeReader() {
+  const pending = ocrWorkerPromise;
+  ocrWorkerPromise = undefined;
+  const worker = pending ? await pending.catch(() => null) : null;
+  if (worker) {
+    try { await worker.terminate(); } catch { /* worker may already be gone */ }
+  }
+}
 
 export async function readDocumentBytes(buffer, mime) {
-  let text = "";
   try {
+    let text = "";
+    let ocrAvailable = false;
+    let ocrAttempted = false;
     if (mime === "application/pdf") {
       text = extractPdfText(buffer);
-      if (!/licen|insur|policy|expir|20\d{2}/i.test(text)) text = await ocrMany(extractPdfImages(buffer));
+      if (!/licen|insur|policy|expir|20\d{2}/i.test(text)) {
+        ocrAttempted = true;
+        const ocr = await ocrMany(extractPdfImages(buffer));
+        ocrAvailable = ocr.available;
+        if (ocr.text) text = ocr.text;
+      }
     } else if (mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
       const mammoth = await import("mammoth");
       text = (await mammoth.extractRawText({ buffer })).value || "";
     } else if (mime.startsWith("image/")) {
-      text = await ocrMany([await imageForOcr(buffer, mime)]);
+      ocrAttempted = true;
+      const ocr = await ocrMany([await imageForOcr(buffer, mime)]);
+      ocrAvailable = ocr.available;
+      text = ocr.text;
     }
+  return suggestionsFrom(text, mime, { ocrAttempted, ocrAvailable });
   } catch {
-    text = "";
+    return suggestionsFrom("", mime, { readerFailed: true, ocrAttempted: false, ocrAvailable: false });
   }
-  return suggestionsFrom(text, mime);
 }
 
-function suggestionsFrom(text, mime) {
+function tessLangPath() {
+  if (process.env.DOCUMENT_READER_DISABLE_OCR === "1") return "";
+  try {
+    const pkg = require.resolve("@tesseract.js-data/eng/package.json");
+    return path.join(path.dirname(pkg), "4.0.0_best_int");
+  } catch {
+    return "";
+  }
+}
+
+async function ocrWorker() {
+  const langPath = tessLangPath();
+  if (!langPath) return null;
+  if (!ocrWorkerPromise) {
+    ocrWorkerPromise = (async () => {
+      const { createWorker, OEM } = await import("tesseract.js");
+      const worker = await createWorker("eng", OEM.LSTM_ONLY, {
+        langPath,
+        cachePath: path.join(os.tmpdir(), "taskspeck-ocr"),
+        logger: () => {}
+      });
+      return worker;
+    })().catch(() => null);
+  }
+  return ocrWorkerPromise;
+}
+
+function suggestionsFrom(text, mime, meta = {}) {
   const dates = findDates(text);
   const number = (text.match(/(?:licen[cs]e|policy)[:\s#-]*([A-Z0-9-]{4,})/i) || [])[1] || "";
   let suggestedKind = "";
   if (/insurance|policy/i.test(text)) suggestedKind = "insurance";
   else if (/licen[cs]e/i.test(text)) suggestedKind = "licence";
   const readable = text.replace(/\s/g, "").length > 0;
+  let readerStatus = readable ? "ok" : "unreadable";
   let note = "These details were read from the file. Confirm or correct them.";
-  if (!readable && mime === "application/msword") note = "Older Word .doc files are stored, but the words are not read. Save it as .docx, or type the expiry and the number.";
-  else if (!readable) note = "The file was saved, but the words could not be read. Type the expiry and the number yourself.";
-  return { textFound: readable, suggestedExpiry: dates.at(-1) || "", suggestedNumber: number, suggestedKind, note };
+  if (meta.readerFailed) {
+    readerStatus = "error";
+    note = "The reader hit an error on this file. It is still stored. Type the expiry and number yourself. A reader problem does not stop you from quoting or working.";
+  } else if (!readable && mime === "application/msword") {
+    note = "Older Word .doc files are stored, but the words are not read offline. Save it as .docx, or type the expiry and the number.";
+  } else if (!readable && meta.ocrAttempted && meta.ocrAvailable === false) {
+    readerStatus = "unavailable";
+    note = "Scanning (OCR) is not available on this server. The file is saved. Type the expiry and licence number yourself. Jobs are not blocked when the reader cannot scan.";
+  } else if (!readable) {
+    note = "We could not read words from this file. It is still stored. Type the expiry and number yourself. A failed read does not stop you from quoting or working.";
+  }
+  return {
+    textFound: readable,
+    suggestedExpiry: dates.at(-1) || "",
+    suggestedNumber: number,
+    suggestedKind,
+    note,
+    readerStatus,
+    readerBlocksJobs: false
+  };
 }
 
 async function imageForOcr(buffer, mime) {
@@ -45,24 +113,23 @@ async function imageForOcr(buffer, mime) {
 
 async function ocrMany(images) {
   const list = images.filter((image) => image?.length).slice(0, 2);
-  if (!list.length) return "";
-  let worker;
+  if (!list.length) return { text: "", available: false };
+  const worker = await ocrWorker();
+  if (!worker) return { text: "", available: false };
   const pieces = [];
   try {
-    const { createWorker } = await import("tesseract.js");
-    worker = await createWorker("eng", 1, { cachePath: path.join(os.tmpdir(), "taskspeck-ocr") });
     for (const image of list) {
-      const result = await worker.recognize(image);
+      const task = worker.recognize(image);
+      const result = await Promise.race([
+        task,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("ocr-timeout")), OCR_TIMEOUT_MS))
+      ]);
       if (result.data?.text) pieces.push(result.data.text);
     }
+    return { text: pieces.join("\n"), available: true };
   } catch {
-    return pieces.join("\n");
-  } finally {
-    if (worker) {
-      try { await worker.terminate(); } catch { /* the read already finished or failed */ }
-    }
+    return { text: pieces.join("\n"), available: true };
   }
-  return pieces.join("\n");
 }
 
 function extractPdfImages(buffer) {

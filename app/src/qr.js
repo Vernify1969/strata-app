@@ -5,6 +5,8 @@ import { audit } from "./db.js";
 import { newId } from "./ids.js";
 import { securityGateOpen } from "./security-gate.js";
 import { saveObject } from "./storage.js";
+import { APP_NAME } from "./branding.js";
+import { MAX_UPLOAD_BYTES } from "./upload-limits.js";
 
 const KINDS = ["plumbing", "electrical", "lift", "doors", "cleaning", "rubbish", "fire", "aircon", "roof", "other", "unsure"];
 const recent = [];
@@ -66,7 +68,7 @@ export function registerQrRoutes(app, { db, config, mail, sendError, requireUser
     const reference = "RP-" + String(count).padStart(4, "0");
     const now = new Date().toISOString();
     const photoBytes = stored.reduce((sum, bytes) => sum + bytes.length, 0);
-    if (photoBytes > 8 * 1024 * 1024) return sendError(res, 400, "The photographs together are larger than 8 MB.");
+    if (photoBytes > MAX_UPLOAD_BYTES) return sendError(res, 400, "The photographs together are larger than 8 MB.");
     await db.prepare(`INSERT INTO reports (id, building_id, organisation_id, place_id, reference, kind, description, emergency, status, reporter_name, reporter_contact, unit_number, idempotency_key, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?, ?, ?, ?)`).run(
       id, place.building_id, place.organisation_id, place.id, reference, kind, description.slice(0, 2000),
@@ -383,7 +385,7 @@ function escapeHtml(value) {
 function page(title, body) {
   return `<!DOCTYPE html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title>
 <style>body{margin:0;min-height:100vh;font:18px/1.45 system-ui,sans-serif;background:#F6F8FB;color:#0F172A}main{width:min(720px,100%);margin:0 auto;padding:28px 20px;box-sizing:border-box}h1,p,label{overflow-wrap:break-word}h1{font-size:1.6rem}button,.btn{min-height:48px;width:100%;border:0;border-radius:14px;background:#1D4ED8;color:#fff;font:inherit;font-weight:700}label{display:block;font-weight:700;margin:14px 0 6px}input,textarea,select{width:100%;min-height:48px;border:1.5px solid #E2E8F0;border-radius:12px;padding:10px;font:inherit;box-sizing:border-box}textarea{min-height:96px}input[type=checkbox]{width:1.25rem;min-height:1.25rem;margin:0 8px 0 0;vertical-align:middle}label:has(input[type=checkbox]){font-weight:500}.warn{background:#FFF1F2;color:#9F1239;padding:12px;border-radius:14px}</style></head>
-<body><main><p class="warn"><strong>If anyone is in danger, call 000.</strong> TaskSpeck Strata is not an emergency service.</p><h1>${escapeHtml(title)}</h1>${body}</main></body></html>`;
+<body><main><p class="warn"><strong>If anyone is in danger, call 000.</strong> ${APP_NAME} is not an emergency service.</p><h1>${escapeHtml(title)}</h1>${body}</main></body></html>`;
 }
 
 function formHtml(place, a, b) {

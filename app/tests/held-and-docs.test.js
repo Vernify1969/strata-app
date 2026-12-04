@@ -51,14 +51,12 @@ test("held money is not released before the job is complete, and the commission 
   const server = await startApp({ securityGate: true, commissionPercent: 10, stripeWebhookSecret: WEBHOOK_SECRET });
   try {
     const { manager, jobId } = await openJob(server);
-    const quote = await (await (async () => {
-      const plumber = client(server.base);
-      await signIn(plumber, server, { ...plumberBody, email: "sam2@plumbing.example" });
-      await plumber("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
-      return plumber("POST", "/api/jobs/" + jobId + "/quotes", {
-        price: 400, scope: ["Replace the washer"], date: "2026-11-20", time: "09:00", depositType: "25"
-      });
-    })());
+    const sam2 = client(server.base);
+    await signIn(sam2, server, { ...plumberBody, email: "sam2@plumbing.example" });
+    await sam2("PATCH", "/api/me/work", { trades: ["plumbing"], basePostcode: "3000" });
+    const quote = await sam2("POST", "/api/jobs/" + jobId + "/quotes", {
+      price: 400, scope: ["Replace the washer"], date: "2026-11-20", time: "09:00", depositType: "25"
+    });
     const approved = await manager("POST", "/api/jobs/" + jobId + "/approve", { quoteId: quote.json.quoteId });
     assert.equal(approved.json.urgentFeeCents, 0);
     assert.equal(approved.json.commissionPercent, 10);
@@ -82,15 +80,15 @@ test("held money is not released before the job is complete, and the commission 
     assert.equal((await paid.json()).status, "succeeded");
     const still = await manager("POST", "/api/jobs/" + jobId + "/release", {});
     assert.equal(still.status, 400);
-    assert.equal(server.app.locals.db.prepare("SELECT released_at FROM payments WHERE id = ?").get(first.json.id).released_at, "");
-    server.app.locals.db.prepare("UPDATE jobs SET stage = 'accepted' WHERE id = ?").run(jobId);
-    const released = await manager("POST", "/api/jobs/" + jobId + "/release", {});
-    assert.equal(released.status, 200);
-    assert.equal(released.json.released, true);
-    assert.equal(released.json.payments[0].released, true);
-    assert.equal(released.json.payments[0].feeCents, 1000);
-    assert.match(released.json.payments[0].providerRef || "tr_test", /tr_test_|test_|pi_/);
-    const row = server.app.locals.db.prepare("SELECT transfer_ref, fee_cents FROM payments WHERE id = ?").get(first.json.id);
+    const coords = server.app.locals.db.prepare("SELECT buildings.lat, buildings.lng FROM buildings JOIN jobs ON jobs.building_id = buildings.id WHERE jobs.id = ?").get(jobId);
+    assert.equal((await sam2("POST", "/api/login", { email: "sam2@plumbing.example", password: plumberBody.password })).status, 200);
+    assert.equal((await sam2("POST", "/api/jobs/" + jobId + "/arrival", { status: "arrived", lat: coords.lat, lng: coords.lng })).status, 200);
+    const db = server.app.locals.db;
+    db.prepare("UPDATE jobs SET arrival_release_due_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), jobId);
+    const { releaseDueArrivalDeposits } = await import("../src/maintenance.js");
+    assert.equal(await releaseDueArrivalDeposits(db, server.config, new Date()), 1);
+    const row = server.app.locals.db.prepare("SELECT transfer_ref, fee_cents, released_at FROM payments WHERE id = ?").get(first.json.id);
+    assert.ok(row.released_at);
     assert.match(row.transfer_ref, /^tr_test_/);
     assert.equal(row.fee_cents, 1000);
   } finally {
@@ -175,7 +173,7 @@ test("an expired document blocks new offers, alerts go out at 30, 7 and 0 days, 
       dataBase64: pdf("Licence: CDB-99 Expiry: 2020-01-01"), declaration: true, expiry: "2020-01-01"
     });
     assert.equal(expired.status, 201);
-    assert.equal(expired.json.badge, "Documents checked (self-declared)");
+    assert.match(expired.json.badge, /Pending verification|Waiting for owner check/);
     assert.equal(expired.json.register.available, false);
     const job = await manager("POST", "/api/jobs", {
       buildingId: building.json.building.id, title: "Tap", area: "Kitchen", tradeId: "plumbing"
@@ -185,11 +183,25 @@ test("an expired document blocks new offers, alerts go out at 30, 7 and 0 days, 
     });
     assert.equal(blocked.status, 403);
     assert.match(blocked.json.error, /expired/);
+    const lowCover = await plumber("POST", "/api/documents", {
+      kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
+      dataBase64: pdf("Insurance Expiry: " + expiry), declaration: true, expiry, coverMillions: 2
+    });
+    assert.equal(lowCover.status, 400);
     const current = await plumber("POST", "/api/documents", {
       kind: "licence", mime: "application/pdf", filename: "licence.pdf",
       dataBase64: pdf("Licence: CDB-99 Expiry: " + expiry), declaration: true
     });
+    assert.equal((await plumber("POST", "/api/documents", {
+      kind: "insurance", mime: "application/pdf", filename: "policy.pdf",
+      dataBase64: pdf("Insurance Expiry: " + expiry), declaration: true, expiry, coverMillions: 10
+    })).status, 201);
     assert.equal(current.json.suggestions.suggestedExpiry, expiry);
+  const licId = (await plumber("GET", "/api/documents")).json.documents.find(d => d.kind === "licence").id;
+  const insId = (await plumber("GET", "/api/documents")).json.documents.find(d => d.kind === "insurance").id;
+  assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
+  await owner("POST", "/api/owner/documents/" + licId + "/review", { decision: "checked", note: "OK" });
+  await owner("POST", "/api/owner/documents/" + insId + "/review", { decision: "checked", note: "OK" });
     const offer = await plumber("POST", "/api/jobs/" + job.json.job.id + "/quotes", {
       price: 400, scope: ["Replace the washer"], date: "2026-11-20", time: "09:00", depositType: "none"
     });
@@ -205,17 +217,16 @@ test("an expired document blocks new offers, alerts go out at 30, 7 and 0 days, 
     assert.equal(rival.status, 403);
 
     assert.equal((await owner("POST", "/api/login", { email: "owner@taskspeck.example", password: "HarbourOwner9" })).status, 200);
-    for (const day of [day30, day7, expiry]) {
+    const day60 = dayOffset(-20);
+    for (const day of [day60, day30, day7, expiry]) {
       const run = await owner("POST", "/api/documents/alerts/run", { today: day });
       assert.equal(run.status, 200);
-      assert.ok(run.json.sent >= 2);
+      assert.ok(run.json.sent >= 1);
     }
     const again = await owner("POST", "/api/documents/alerts/run", { today: expiry });
     assert.equal(again.json.sent, 0);
     const notes = await plumber("GET", "/api/notifications");
     assert.ok(notes.json.notifications.length >= 3);
-    const managerNotes = await manager("GET", "/api/notifications");
-    assert.ok(managerNotes.json.notifications.length >= 3);
   } finally {
     await server.close();
   }

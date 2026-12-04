@@ -159,7 +159,9 @@ test("the daily check catches up missed days, and the cron endpoint is guarded",
     });
     assert.equal((await api("PATCH", "/api/me/report-schedule", { schedule: "monthly" })).status, 200);
     const db = server.app.locals.db;
-    db.prepare("UPDATE jobs SET stage = 'review0', review_ends_at = '2026-11-15T00:00:00.000Z' WHERE id = ?").run(job.json.job.id);
+    const jobRow = db.prepare("SELECT created_by FROM jobs WHERE id = ?").get(job.json.job.id);
+    db.prepare(`UPDATE jobs SET stage = 'review0', review_ends_at = '2026-11-15T00:00:00.000Z',
+      awarded_quote_id = 'fixture-quote', contractor_user_id = ?, approved_cents = 10000 WHERE id = ?`).run(jobRow.created_by, job.json.job.id);
     db.prepare("UPDATE platform_settings SET maintenance_ran_on = '2026-11-30' WHERE id = 'main'").run();
     const caught = await catchUpMaintenance(db, server.app.locals.mail, server.config, new Date("2026-12-02T03:00:00.000Z"));
     assert.deepEqual(caught.days, ["2026-12-01", "2026-12-02"]);

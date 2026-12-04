@@ -1,7 +1,9 @@
 import { audit } from "./db.js";
+import { withTransaction } from "./db-safety.js";
 import { newId } from "./ids.js";
 import { feeOfCents } from "./rules.js";
 import { liveKeyProblem, securityGateOpen } from "./security-gate.js";
+import { APP_NAME } from "./branding.js";
 
 export function cleanDesignTheme(value, fallback = "grove") {
   const names = { clear: "grove", warm: "harbour", modern: "daylight", grove: "grove", harbour: "harbour", daylight: "daylight" };
@@ -18,6 +20,7 @@ export async function moneySettings(db, config = {}) {
       apartmentFeeEnabled: row.apartment_fee_enabled === 1,
       depositHours: Number(row.deposit_hours || 48),
       urgentDepositHours: Number(row.urgent_deposit_hours || 12),
+      depositArrivalHours: Number(row.deposit_arrival_hours || 24),
       aiCapCents: row.ai_cap_cents == null ? 500 : Number(row.ai_cap_cents),
       contractorAiCapCents: row.contractor_ai_cap_cents == null ? 200 : Number(row.contractor_ai_cap_cents),
       assistantName: row.assistant_name || "Chloe",
@@ -30,7 +33,15 @@ export async function moneySettings(db, config = {}) {
       reminderEveryDays: row.reminder_every_days == null ? 7 : Number(row.reminder_every_days),
       maintenanceRanOn: row.maintenance_ran_on || "",
       maxPayDays: row.max_pay_days == null ? 14 : Number(row.max_pay_days),
-      minCoverCents: row.min_cover_cents == null ? 2000000000 : Number(row.min_cover_cents)
+      minCoverCents: row.min_cover_cents == null ? 500000000 : Number(row.min_cover_cents),
+      tradeLicenceRules: (() => {
+        try { return JSON.parse(row.trade_licence_rules || "{}"); } catch { return {}; }
+      })(),
+      assetsEnabledProperty: row.assets_enabled_property === 1,
+      invitedCommissionPercent: row.invited_commission_percent == null ? Number(row.commission_percent) : Number(row.invited_commission_percent),
+      platformAiCapCents: row.platform_ai_cap_cents == null ? 10_000 : Number(row.platform_ai_cap_cents),
+      orgAiFairUseEnabled: row.org_ai_fair_use_enabled === 1,
+      orgAiFairUseCapCents: row.org_ai_fair_use_cap_cents == null ? null : Number(row.org_ai_fair_use_cap_cents)
     };
   }
   return {
@@ -40,6 +51,7 @@ export async function moneySettings(db, config = {}) {
     apartmentFeeEnabled: !!config.apartmentFeeEnabled,
     depositHours: Number(config.depositHours ?? 48),
     urgentDepositHours: Number(config.urgentDepositHours ?? 12),
+    depositArrivalHours: Number(config.depositArrivalHours ?? 24),
     aiCapCents: Number(config.aiCapCents ?? 500),
     contractorAiCapCents: Number(config.contractorAiCapCents ?? 200),
     assistantName: config.assistantName || "Chloe",
@@ -52,8 +64,22 @@ export async function moneySettings(db, config = {}) {
     reminderEveryDays: Number(config.reminderEveryDays ?? 7),
     maintenanceRanOn: "",
     maxPayDays: Number(config.maxPayDays ?? 14),
-    minCoverCents: Number(config.minCoverCents ?? 2000000000)
+    minCoverCents: Number(config.minCoverCents ?? 500000000),
+    tradeLicenceRules: config.tradeLicenceRules || {},
+    assetsEnabledProperty: !!config.assetsEnabledProperty,
+    invitedCommissionPercent: Number(config.invitedCommissionPercent ?? config.commissionPercent ?? 15),
+    platformAiCapCents: Number(config.platformAiCapCents ?? 10_000),
+    orgAiFairUseEnabled: !!config.orgAiFairUseEnabled,
+    orgAiFairUseCapCents: config.orgAiFairUseCapCents ?? null
   };
+}
+
+export async function feePercentForJob(db, job, settings) {
+  if (job?.commission_percent != null && job.commission_percent >= 0) return job.commission_percent;
+  if (!job?.awarded_quote_id) return settings.commissionPercent;
+  const quote = await db.prepare("SELECT commission_percent FROM quotes WHERE id = ?").get(job.awarded_quote_id);
+  if (quote?.commission_percent != null) return quote.commission_percent;
+  return settings.commissionPercent;
 }
 
 export async function ensureMoneySettings(db, config = {}) {
@@ -84,7 +110,8 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     const jobPart = job.needs_prepay && paidSoFar === 0 ? (quote?.deposit_cents || job.approved_cents) : Math.max(0, (job.approved_cents || 0) - paidSoFar);
     if (!jobPart) return sendError(res, 400, "Nothing more is due on this job.");
     const urgent = (job.urgency === "urgent" || job.urgency === "after_hours") && paidSoFar === 0 ? settings.urgentFeeCents : 0;
-    const split = feeOfCents(jobPart, settings.commissionPercent, settings.gstOnFee);
+    const commissionPercent = await feePercentForJob(db, job, settings);
+    const split = feeOfCents(jobPart, commissionPercent, settings.gstOnFee);
     const fee = split.fee + urgent;
     const amount = jobPart + urgent;
     const net = amount - fee;
@@ -96,10 +123,8 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
     const id = newId();
     const now = new Date().toISOString();
     let providerRef = "test_" + id;
-    let simulated = false;
-    if (config.demoMode) {
-      simulated = true;
-    } else if (config.stripeSecretKey) {
+    const releaseOn = kind === "deposit" ? "arrival" : "complete";
+    if (config.stripeSecretKey) {
       const Stripe = (await import("stripe")).default;
       const stripe = new Stripe(config.stripeSecretKey);
       const contractor = await db.prepare("SELECT stripe_account_id FROM users WHERE id = ?").get(job.contractor_user_id);
@@ -115,18 +140,16 @@ export function registerPaymentRoutes(app, { db, config, sendError, requireUser,
       }, { idempotencyKey: key });
       providerRef = intent.id;
     }
-    const status = simulated ? "succeeded" : "requires_payment";
+    const status = "requires_payment";
     const authorizeExpires = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
-    await db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at, kind, urgent_fee_cents, authorize_expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, ?, ?)`).run(
-      id, job.id, job.organisation_id, amount, fee, net, status, key, providerRef, now, kind, urgent, authorizeExpires
-    );
-    if (simulated && job.needs_prepay && job.stage === "approved") {
-      await db.prepare("UPDATE jobs SET stage = 'paid' WHERE id = ?").run(job.id);
-    }
-    await audit(db, { actorId: req.user.id, organisationId: job.organisation_id, action: simulated ? "payment.simulated" : "payment.created", subjectType: "payment", subjectId: id, detail: { holder: "stripe", amount, simulated } });
+    await withTransaction(db, async () => {
+      await db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at, kind, urgent_fee_cents, authorize_expires_at, release_on)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, ?, ?, ?)`).run(
+        id, job.id, job.organisation_id, amount, fee, net, status, key, providerRef, now, kind, urgent, authorizeExpires, releaseOn
+      );
+      await audit(db, { actorId: req.user.id, organisationId: job.organisation_id, action: "payment.created", subjectType: "payment", subjectId: id, detail: { holder: "stripe", amount, kind, releaseOn } });
+    });
     const body = publicPayment(await db.prepare("SELECT * FROM payments WHERE id = ?").get(id));
-    body.simulated = simulated;
     res.status(201).json(body);
   });
 
@@ -196,10 +219,46 @@ export async function requestCapture(db, config, payment) {
   await stripe.paymentIntents.capture(payment.provider_ref);
 }
 
+export function arrivalDepositDeadline(job, depositArrivalHours) {
+  if (!job?.arrival_at) return null;
+  if (job.arrival_release_due_at) return job.arrival_release_due_at;
+  const hours = Number(depositArrivalHours) || 24;
+  return new Date(Date.parse(job.arrival_at) + hours * 3600 * 1000).toISOString();
+}
+
+export async function ensureArrivalReleaseDue(db, config, job) {
+  if (!job || job.arrival_status !== "arrived" || job.arrival_release_due_at) return job;
+  const settings = await moneySettings(db, config);
+  const due = arrivalDepositDeadline(job, settings.depositArrivalHours);
+  if (!due) return job;
+  await db.prepare("UPDATE jobs SET arrival_release_due_at = ? WHERE id = ?").run(due, job.id);
+  return await db.prepare("SELECT * FROM jobs WHERE id = ?").get(job.id);
+}
+
+export async function tryReleaseArrivalDeposits(db, config, jobOrId, now = new Date()) {
+  const job = typeof jobOrId === "string"
+    ? await db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobOrId)
+    : jobOrId;
+  if (!job || job.arrival_status !== "arrived" || job.arrival_dispute_at) return [];
+  const full = await ensureArrivalReleaseDue(db, config, job);
+  const due = Date.parse(full.arrival_release_due_at || "");
+  if (!Number.isFinite(due) || now.getTime() < due) return [];
+  const held = await db.prepare("SELECT * FROM payments WHERE job_id = ? AND status = 'succeeded' AND released_at = '' AND payout_paused = 0 AND release_on = 'arrival'").all(full.id);
+  if (!held.length) return [];
+  const released = await payOut(db, config, full, held);
+  if (released.length) {
+    await db.prepare("UPDATE jobs SET arrival_confirmed = 1 WHERE id = ?").run(full.id);
+    await db.prepare("INSERT INTO job_events (job_id, at, actor_name, body) VALUES (?, ?, ?, ?)").run(
+      full.id, now.toISOString(), APP_NAME,
+      "The manager did not dispute the arrival in time, so the deposit was released to the contractor."
+    );
+  }
+  return released;
+}
+
+/** @deprecated use tryReleaseArrivalDeposits */
 export async function releasePrepaidOnArrival(db, config, job) {
-  if (!job || job.arrival_confirmed !== 1) return [];
-  const held = await db.prepare("SELECT * FROM payments WHERE job_id = ? AND status = 'succeeded' AND released_at = '' AND payout_paused = 0 AND release_on = 'arrival'").all(job.id);
-  return await payOut(db, config, job, held);
+  return await tryReleaseArrivalDeposits(db, config, job, new Date());
 }
 
 export async function releaseJobPayments(db, config, job) {
@@ -287,7 +346,7 @@ export async function handleStripeWebhook(req, res, { db, config }) {
     if (job && job.needs_prepay && job.stage === "approved") {
       await db.prepare("UPDATE jobs SET stage = 'paid' WHERE id = ?").run(job.id);
     }
-    if (job && job.arrival_confirmed === 1) await releasePrepaidOnArrival(db, config, await db.prepare("SELECT * FROM jobs WHERE id = ?").get(job.id));
+    if (job) await tryReleaseArrivalDeposits(db, config, job.id, new Date());
     if (!payment.funds_confirmed_at && job?.contractor_user_id && config.mail) {
       const contractor = await db.prepare("SELECT email FROM users WHERE id = ?").get(job.contractor_user_id);
       if (contractor?.email) {

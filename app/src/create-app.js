@@ -1,11 +1,14 @@
 import express from "express";
+import fs from "node:fs";
 import { createHash, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase, audit } from "./db.js";
 import { openPostgres } from "./pg-sync.js";
 import { applyTemplate, createMailer } from "./mail.js";
-import { hashPassword, verifyPassword, passwordProblem, dummyPasswordHash } from "./passwords.js";
+import { hashPassword, verifyPassword, passwordProblem, dummyPasswordHash, isScryptHash } from "./passwords.js";
+import { rateLimitHit } from "./rate-limit.js";
+import { MAX_UPLOAD_JSON_BYTES } from "./upload-limits.js";
 import {
   abnOk, clearSessionCookie, emailOk, hashToken, mobileOk, newId, newToken,
   normalEmail, publicUser, readCookie, sessionCookie
@@ -23,11 +26,36 @@ import { registerReportPackRoutes } from "./reports-pack.js";
 import { registerQrRoutes } from "./qr.js";
 import { registerAssistantRoutes } from "./assistant.js";
 import { cleanAssistantName, registerChloeRoutes } from "./chloe.js";
+import { registerChloeGovernanceRoutes } from "./chloe-governance.js";
 import { registerOwnerOffice } from "./owner-office.js";
+import { registerNeedsYouRoutes } from "./needs-you.js";
+import { registerBudgetCodeRoutes } from "./budget-codes.js";
+import { registerBuildingLocationRoutes } from "./building-locations.js";
+import { registerAssetRoutes } from "./assets.js";
+import { registerMaintenancePlanRoutes } from "./maintenance-plans.js";
+import {
+  completeInvitationAfterRegister,
+  contractorCommissionPercent,
+  registerContractorRelationshipRoutes
+} from "./contractor-relationships.js";
+import { canUseAssetRegister } from "./assets-access.js";
+import { minCoverMillions } from "./documents.js";
+import { sanitizeTradeLicenceRules, tradeLicenceSettingsList } from "./trade-licence.js";
 import { DEMO_OWNER, ownerSetupProblem, seedDemo } from "./demo-seed.js";
-import { catchUpMaintenance } from "./maintenance.js";
+import { catchUpMaintenance, runDueTimers } from "./maintenance.js";
 import { registerAdminRoutes } from "./admin.js";
+import { registerSupportRoutes } from "./support.js";
+import { registerOwnerDashboardRoutes } from "./owner-dashboard.js";
+import { registerPropertyApprovalRoutes } from "./property-approvals.js";
+import { registerOwnerApprovalLinkRoutes } from "./owner-approval-links.js";
 import { mapTiles } from "./config.js";
+import {
+  appBranding,
+  resetPasswordSubject,
+  resetPasswordText,
+  verifyEmailSubject,
+  verifyEmailText
+} from "./branding.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -98,7 +126,7 @@ export async function createApp(config) {
       req.path === "/api/public/reports" || req.path === "/api/documents" ||
       req.path.endsWith("/evidence") || req.path.endsWith("/invoice-file")
     );
-    return express.json({ limit: upload ? "20mb" : "1mb" })(req, res, next);
+    return express.json({ limit: upload ? MAX_UPLOAD_JSON_BYTES : "1mb" })(req, res, next);
   });
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -174,13 +202,23 @@ export async function createApp(config) {
 
   async function issueSession(req, res, user, keep) {
     const token = newToken();
+    const tokenHash = hashToken(token);
     const hours = keep ? 24 * 30 : 12;
     const expires = new Date(Date.now() + hours * 3600 * 1000).toISOString();
     const now = new Date().toISOString();
     await db.prepare(`INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, label, last_seen_at, keep_signed_in)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(newId(), user.id, hashToken(token), expires, now, deviceLabel(req.get("user-agent")), now, keep ? 1 : 0);
+      .run(newId(), user.id, tokenHash, expires, now, deviceLabel(req.get("user-agent")), now, keep ? 1 : 0);
+    await pruneSessions(db, user.id, tokenHash);
     res.setHeader("Set-Cookie", sessionCookie(token, { keep, secure: config.cookieSecure }));
+  }
+
+  async function pruneSessions(dbConn, userId, keepHash) {
+    const rows = await dbConn.prepare("SELECT id, token_hash FROM sessions WHERE user_id = ? ORDER BY created_at DESC").all(userId);
+    const drop = rows.filter(row => row.token_hash !== keepHash).slice(24);
+    for (const row of drop) {
+      await dbConn.prepare("DELETE FROM sessions WHERE id = ?").run(row.id);
+    }
   }
 
   async function deviceList(req, user) {
@@ -206,17 +244,24 @@ export async function createApp(config) {
     const link = purpose === "verify"
       ? `${config.publicBaseUrl}/api/verify-email?token=${encodeURIComponent(token)}`
       : `${config.publicBaseUrl}/reset?token=${encodeURIComponent(token)}`;
-    const fallbackSubject = purpose === "verify" ? "Confirm your TaskSpeck Strata email" : "Reset your TaskSpeck Strata password";
-    const fallbackText = purpose === "verify"
-      ? `Confirm your email for TaskSpeck Strata by opening this link within 24 hours:\n${link}\n\nIf you did not create an account, ignore this email.`
-      : `Reset your TaskSpeck Strata password by opening this link within 1 hour:\n${link}\n\nIf you did not ask for this, ignore this email.`;
+    const fallbackSubject = purpose === "verify" ? verifyEmailSubject() : resetPasswordSubject();
+    const fallbackText = purpose === "verify" ? verifyEmailText(link) : resetPasswordText(link);
     const note = await applyTemplate(db, purpose === "verify" ? "verify" : "reset", fallbackSubject, fallbackText, { link, name: user.name });
     const delivery = await mail.send({ to: user.email, subject: note.subject, text: note.text });
     return { ...delivery, link };
   }
 
   app.get("/api/health", async (_req, res) => {
-    res.json({ ok: true, service: "strata-app", demo: !!config.demoMode, designTheme: (await moneySettings(db, config)).designTheme });
+    const settings = await moneySettings(db, config);
+    res.json({
+      ok: true,
+      service: "strata-app",
+      demo: !!config.demoMode,
+      designTheme: settings.designTheme,
+      minCoverMillions: minCoverMillions(settings),
+      realIdEnabled: !!(await db.prepare("SELECT real_id_enabled FROM platform_settings WHERE id = 'main'").get())?.real_id_enabled,
+      ...appBranding()
+    });
   });
 
   app.get("/api/map-tiles", (_req, res) => {
@@ -224,6 +269,9 @@ export async function createApp(config) {
   });
 
   app.post("/api/register", requireJson, async (req, res) => {
+    const ip = clientIp(req);
+    const limited = await rateLimitHit(db, "register", ip, { max: 20, lockMs: 15 * 60 * 1000 });
+    if (limited.blocked) return sendError(res, 429, limited.message);
     const body = req.body || {};
     const kind = body.kind === "contractor" ? "contractor" : body.kind === "manager" ? "manager" : "";
     if (!kind) return sendError(res, 400, "Choose manager or contractor.");
@@ -241,7 +289,14 @@ export async function createApp(config) {
     const passwordError = passwordProblem(body.password, email);
     if (passwordError) return sendError(res, 400, passwordError);
     if (body.password !== body.confirm) return sendError(res, 400, "The two passwords do not match.");
-    if (await userByEmail(email)) return sendError(res, 400, "An account with that email already exists.");
+    const existingUser = await userByEmail(email);
+    const inviteToken = String(body.inviteToken || "");
+    if (existingUser) {
+      if (inviteToken && kind === "contractor" && existingUser.role === "contractor") {
+        return sendError(res, 400, "That email already has a contractor account. Sign in and open your invitation link again.");
+      }
+      return sendError(res, 400, "An account with that email already exists.");
+    }
     const orgId = newId();
     const userId = newId();
     const now = new Date().toISOString();
@@ -258,6 +313,7 @@ export async function createApp(config) {
       await db.exec("ROLLBACK");
       throw err;
     }
+    if (kind === "contractor") await completeInvitationAfterRegister(db, inviteToken, userId, email);
     const delivery = await sendToken(await userById(userId), "verify");
     res.status(201).json({
       ok: true,
@@ -284,6 +340,8 @@ export async function createApp(config) {
   });
 
   app.post("/api/resend-verification", requireJson, async (req, res) => {
+    const limited = await rateLimitHit(db, "resend-verify", clientIp(req), { max: 10, lockMs: 15 * 60 * 1000 });
+    if (limited.blocked) return sendError(res, 429, limited.message);
     const email = normalEmail(req.body?.email);
     const user = emailOk(email) ? await userByEmail(email) : null;
     let devLink = "";
@@ -317,6 +375,10 @@ export async function createApp(config) {
       return sendError(res, 429, "That sign-in is paused for a minute. Try again then.");
     }
     const user = email ? await userByEmail(email) : null;
+    if (user && !isScryptHash(user.password_hash)) {
+      await audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.login_blocked", subjectType: "user", subjectId: user.id, detail: { reason: "invalid_password_storage" } });
+      return sendError(res, 401, same);
+    }
     const hash = user ? user.password_hash : await dummyPasswordHash();
     const match = await verifyPassword(password, hash);
     if (!user || !match) {
@@ -350,6 +412,8 @@ export async function createApp(config) {
   });
 
   app.post("/api/forgot-password", requireJson, async (req, res) => {
+    const limited = await rateLimitHit(db, "forgot-password", clientIp(req), { max: 10, lockMs: 15 * 60 * 1000 });
+    if (limited.blocked) return sendError(res, 429, limited.message);
     const email = normalEmail(req.body?.email);
     const user = emailOk(email) ? await userByEmail(email) : null;
     if (user && user.email_verified_at) await sendToken(user, "reset");
@@ -377,6 +441,10 @@ export async function createApp(config) {
 
   app.get("/api/me", requireUser, async (req, res) => {
     const viewing = !!req.user.viewOnly;
+    const settings = await moneySettings(db, config);
+    const platformFeePercent = req.user.role === "contractor"
+      ? await contractorCommissionPercent(db, req.user.id, settings)
+      : null;
     res.json({
       user: { ...publicUser(req.user), viewingAs: viewing },
       banner: viewing
@@ -384,7 +452,12 @@ export async function createApp(config) {
         : bannerFor(req.user, config.demoMode),
       preferences: storedPreferences(req.user.preferences),
       devices: await deviceList(req, req.user),
-      designTheme: (await moneySettings(db, config)).designTheme
+      designTheme: settings.designTheme,
+      minCoverMillions: minCoverMillions(settings),
+      assetsEnabled: canUseAssetRegister(req.user, settings),
+      assetsPropertyEnabled: settings.assetsEnabledProperty,
+      platformFeePercent,
+      platformGstOnFee: settings.gstOnFee
     });
   });
 
@@ -465,8 +538,14 @@ export async function createApp(config) {
     if (problem) return sendError(res, 400, problem);
     if (req.body?.password !== req.body?.confirm) return sendError(res, 400, "The two passwords do not match.");
     await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(await hashPassword(req.body.password), user.id);
+    const current = hashToken(readCookie(req, "strata_session"));
+    if (current) {
+      await db.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").run(user.id, current);
+    } else {
+      await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
+    }
     await audit(db, { actorId: user.id, organisationId: user.organisation_id, action: "account.password_changed", subjectType: "user", subjectId: user.id, detail: {} });
-    res.json({ ok: true, message: "Password changed. The old password no longer works for a new sign-in. Other devices stay signed in until they sign out." });
+    res.json({ ok: true, message: "Password changed. The old password no longer works. Every other device was signed out." });
   });
 
   app.get("/api/me/export", requireUser, async (req, res) => {
@@ -497,13 +576,11 @@ export async function createApp(config) {
   });
 
   app.get("/api/notes", requireUser, async (req, res) => {
-    if (req.user.role === "contractor") return res.json({ notes: [] });
     const rows = await db.prepare("SELECT id, author_name, body, notice_on, created_at FROM notes WHERE organisation_id = ? ORDER BY created_at DESC").all(req.user.organisation_id);
     res.json({ notes: rows });
   });
 
   app.post("/api/notes", requireJson, requireUser, async (req, res) => {
-    if (req.user.role === "contractor") return sendError(res, 403, "Notices and comments are for the manager account.");
     const body = String(req.body?.text || "").trim();
     if (!body) return sendError(res, 400, "Write a short note first.");
     if (body.length > 2000) return sendError(res, 400, "Keep the note under 2,000 characters.");
@@ -521,18 +598,29 @@ export async function createApp(config) {
   registerBuildingRoutes(app, { db, config, sendError, requireUser, requireJson });
   await ensureMoneySettings(db, config);
   registerJobRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerNeedsYouRoutes(app, { db, config, sendError, requireUser });
+  registerBudgetCodeRoutes(app, { db, sendError, requireUser, requireJson });
+  registerBuildingLocationRoutes(app, { db, sendError, requireUser, requireJson });
+  registerAssetRoutes(app, { db, config, sendError, requireUser, requireJson });
+  registerMaintenancePlanRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerContractorRelationshipRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerSupportRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerOwnerDashboardRoutes(app, { db, config, sendError, requireUser });
+  registerPropertyApprovalRoutes(app, { db, config, sendError, requireUser, requireJson });
+  registerOwnerApprovalLinkRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerNotifyRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerMapPinRoutes(app, { db, requireUser });
   registerReportPackRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
-  registerEvidenceRoutes(app, { db, config, sendError, requireUser, requireJson });
+  registerEvidenceRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerJobPaperRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerPaymentRoutes(app, { db, config, sendError, requireUser, requireJson });
   registerPaymentRequestRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerDocumentRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
   registerQrRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
-  await registerChloeRoutes(app, { db, config, sendError, requireUser, requireJson });
-  registerAssistantRoutes(app, { db, config, sendError, requireUser, requireJson });
-  registerOwnerOffice(app, { db, mail, sendError, requireUser, requireJson, sendToken });
+  await registerChloeRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerAssistantRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerChloeGovernanceRoutes(app, { db, config, mail, sendError, requireUser, requireJson });
+  registerOwnerOffice(app, { db, config, mail, sendError, requireUser, requireJson, sendToken });
   registerAdminRoutes(app, { db, mail, config, sendError, requireJson, sendToken, sessionUser });
   mail.setRecorder(async (message) => {
     await db.prepare(`INSERT INTO mail_log (id, to_email, subject, body, status, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -545,6 +633,7 @@ export async function createApp(config) {
     const settings = await moneySettings(db, config);
     res.json({
       feePercent: settings.commissionPercent,
+      invitedFeePercent: settings.invitedCommissionPercent,
       gstOnFee: settings.gstOnFee,
       maxPayDays: settings.maxPayDays,
       reminderEveryDays: settings.reminderEveryDays,
@@ -554,6 +643,7 @@ export async function createApp(config) {
       apartmentFeeCharged: false,
       depositHours: settings.depositHours,
       urgentDepositHours: settings.urgentDepositHours,
+      depositArrivalHours: settings.depositArrivalHours,
       aiCapCents: settings.aiCapCents,
       contractorAiCapCents: settings.contractorAiCapCents,
       ownerAiUncapped: true,
@@ -562,6 +652,10 @@ export async function createApp(config) {
       assistantTone: settings.assistantTone,
       designTheme: settings.designTheme,
       minCoverCents: settings.minCoverCents,
+      minCoverMillions: Math.round(Number(settings.minCoverCents || 500000000) / 100_000_000),
+      tradeLicenceRules: settings.tradeLicenceRules,
+      tradeLicenceTrades: tradeLicenceSettingsList(settings),
+      assetsEnabledProperty: settings.assetsEnabledProperty,
       message: "These settings are stored for the platform owner only. The per-apartment fee is off, so nothing is charged. Managers and contractors cannot open this screen."
     });
   });
@@ -570,11 +664,13 @@ export async function createApp(config) {
     if (req.user.role !== "platform_owner") return sendError(res, 403, "Only the platform owner can change these settings.");
     const current = await moneySettings(db, config);
     const commission = req.body?.commissionPercent == null ? current.commissionPercent : Number(req.body.commissionPercent);
+    const invitedCommission = req.body?.invitedCommissionPercent == null ? current.invitedCommissionPercent : Number(req.body.invitedCommissionPercent);
     const urgent = req.body?.urgentFeeCents == null ? current.urgentFeeCents : Number(req.body.urgentFeeCents);
     const apartment = req.body?.apartmentFeeCents == null ? current.apartmentFeeCents : Number(req.body.apartmentFeeCents);
     const enabled = req.body?.apartmentFeeEnabled == null ? current.apartmentFeeEnabled : !!req.body.apartmentFeeEnabled;
     const depositHours = req.body?.depositHours == null ? current.depositHours : Number(req.body.depositHours);
     const urgentDepositHours = req.body?.urgentDepositHours == null ? current.urgentDepositHours : Number(req.body.urgentDepositHours);
+    const depositArrivalHours = req.body?.depositArrivalHours == null ? current.depositArrivalHours : Number(req.body.depositArrivalHours);
     const aiCapCents = req.body?.aiCapCents == null ? current.aiCapCents : Number(req.body.aiCapCents);
     const contractorAiCapCents = req.body?.contractorAiCapCents == null ? current.contractorAiCapCents : Number(req.body.contractorAiCapCents);
     const minCoverCents = req.body?.minCoverCents == null ? current.minCoverCents : Number(req.body.minCoverCents);
@@ -585,27 +681,50 @@ export async function createApp(config) {
     const gstOnFee = req.body?.gstOnFee == null ? current.gstOnFee : !!req.body.gstOnFee;
     const maxPayDays = req.body?.maxPayDays == null ? current.maxPayDays : Number(req.body.maxPayDays);
     const reminderEveryDays = req.body?.reminderEveryDays == null ? current.reminderEveryDays : Number(req.body.reminderEveryDays);
+    const tradeLicenceRules = req.body?.tradeLicenceRules == null
+      ? current.tradeLicenceRules
+      : sanitizeTradeLicenceRules(req.body.tradeLicenceRules);
+    const assetsEnabledProperty = req.body?.assetsEnabledProperty == null ? current.assetsEnabledProperty : !!req.body.assetsEnabledProperty;
     if (req.body?.assistantName != null && !assistantName) return sendError(res, 400, "The assistant name is 1 to 20 letters and spaces.");
     if (!Number.isInteger(commission) || commission < 0 || commission > 30) return sendError(res, 400, "Commission is a whole number from 0 to 30.");
+    if (!Number.isInteger(invitedCommission) || invitedCommission < 0 || invitedCommission > 30) {
+      return sendError(res, 400, "The invited-contractor fee is a whole number from 0 to 30.");
+    }
     if (!Number.isInteger(urgent) || urgent < 0) return sendError(res, 400, "The urgent fee is a number of cents.");
     if (!Number.isInteger(apartment) || apartment < 0) return sendError(res, 400, "The apartment fee is a number of cents.");
     if (!Number.isInteger(depositHours) || depositHours < 1 || depositHours > 168) return sendError(res, 400, "The deposit time is a whole number of hours from 1 to 168.");
     if (!Number.isInteger(urgentDepositHours) || urgentDepositHours < 1 || urgentDepositHours > 168) return sendError(res, 400, "The urgent deposit time is a whole number of hours from 1 to 168.");
+    if (!Number.isInteger(depositArrivalHours) || depositArrivalHours < 1 || depositArrivalHours > 168) return sendError(res, 400, "The deposit-on-arrival time is a whole number of hours from 1 to 168.");
     if (!Number.isInteger(aiCapCents) || aiCapCents < 0 || aiCapCents > 100000) return sendError(res, 400, "The manager allowance is a whole number of cents.");
     if (!Number.isInteger(contractorAiCapCents) || contractorAiCapCents < 0 || contractorAiCapCents > 100000) return sendError(res, 400, "The contractor allowance is a whole number of cents.");
-    if (!Number.isInteger(minCoverCents) || minCoverCents < 0) return sendError(res, 400, "The cover minimum is a whole number of cents.");
+    if (!Number.isInteger(minCoverCents) || minCoverCents < 500_000_000) {
+      return sendError(res, 400, "Minimum public liability cover is at least $5 million.");
+    }
     if (!Number.isInteger(maxPayDays) || maxPayDays < 1 || maxPayDays > 90) return sendError(res, 400, "The longest payment terms are a whole number of days from 1 to 90.");
     if (!Number.isInteger(reminderEveryDays) || reminderEveryDays < 1 || reminderEveryDays > 60) return sendError(res, 400, "The reminder gap is a whole number of days from 1 to 60.");
-    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ? WHERE id = 'main'`)
-      .run(commission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays);
-    res.json({ ...await moneySettings(db, config), apartmentFeeCharged: false });
+    await db.prepare(`UPDATE platform_settings SET commission_percent = ?, invited_commission_percent = ?, urgent_fee_cents = ?, apartment_fee_cents = ?, apartment_fee_enabled = ?, deposit_hours = ?, urgent_deposit_hours = ?, deposit_arrival_hours = ?, ai_cap_cents = ?, contractor_ai_cap_cents = ?, min_cover_cents = ?, assistant_name = ?, assistant_greeting = ?, assistant_tone = ?, design_theme = ?, gst_on_fee = ?, max_pay_days = ?, reminder_every_days = ?, trade_licence_rules = ?, assets_enabled_property = ? WHERE id = 'main'`)
+      .run(commission, invitedCommission, urgent, apartment, enabled ? 1 : 0, depositHours, urgentDepositHours, depositArrivalHours, aiCapCents, contractorAiCapCents, minCoverCents, assistantName, assistantGreeting, assistantTone, designTheme, gstOnFee ? 1 : 0, maxPayDays, reminderEveryDays, JSON.stringify(tradeLicenceRules), assetsEnabledProperty ? 1 : 0);
+    const saved = await moneySettings(db, config);
+    if (req.body?.tradeLicenceRules != null) {
+      await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.trade_licence_rules", subjectType: "settings", subjectId: "main", detail: { tradeLicenceRules } });
+    }
+    if (req.body?.minCoverCents != null && minCoverCents !== current.minCoverCents) {
+      await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.min_cover", subjectType: "settings", subjectId: "main", detail: { minCoverCents, minCoverMillions: Math.round(minCoverCents / 100_000_000) } });
+    }
+    res.json({
+      ...saved,
+      minCoverMillions: Math.round(Number(saved.minCoverCents) / 100_000_000),
+      tradeLicenceTrades: tradeLicenceSettingsList(saved),
+      apartmentFeeCharged: false
+    });
   });
 
   app.post("/api/cron/run", async (req, res) => {
     const provided = cronToken(req);
     if (!secretMatches(provided, config.cronSecret)) return sendError(res, 401, "The cron request was not accepted.");
+    const due = await runDueTimers(db, mail, config);
     const result = await catchUpMaintenance(db, mail, config);
-    res.json({ ok: true, days: result.days, runs: result.results.length });
+    res.json({ ok: true, due, days: result.days, runs: result.results.length });
   });
 
   app.use("/api", (req, res) => {
@@ -613,8 +732,20 @@ export async function createApp(config) {
   });
 
   const publicDir = path.join(here, "..", "public");
+  app.get("/branding.js", (_req, res) => {
+    res.type("application/javascript");
+    res.send(`window.__STRATA_BRANDING=${JSON.stringify(appBranding())};`);
+  });
+  app.get("/sw.js", (_req, res) => {
+    const raw = fs.readFileSync(path.join(publicDir, "sw.js"), "utf8");
+    const name = JSON.stringify(appBranding().appName).slice(1, -1);
+    res.type("application/javascript").send(raw.replaceAll("__APP_NAME__", name));
+  });
   app.get(["/admin", "/admin/"], (_req, res) => {
     res.sendFile(path.join(publicDir, "admin", "index.html"));
+  });
+  app.get("/owner-approve", (_req, res) => {
+    res.sendFile(path.join(publicDir, "owner-approve.html"));
   });
   app.use(express.static(publicDir, { index: "index.html", etag: false }));
   app.get("*", (req, res) => {
@@ -669,7 +800,7 @@ function contentPolicy(config) {
 }
 
 function bannerFor(user, demoMode) {
-  const demo = demoMode ? "Demo, test data only. Payments are simulated and QR sheets cannot be printed. " : "";
+  const demo = demoMode ? "Demo, test data only. Use Stripe test mode for payments. QR sheets cannot be printed. " : "";
   if (user.role === "contractor") {
     return demo + `Signed in as ${user.name}, contractor. Open jobs from other buildings are not loaded yet.`;
   }

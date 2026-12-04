@@ -22,8 +22,10 @@ test("the holiday rule matches the official Victoria lists, without announced on
 });
 
 test("a missed document reminder is sent once, and a finished review releases the payment", async () => {
-  assert.deepEqual(dueAlertDays("2026-12-01", "2026-11-11"), [30]);
-  assert.deepEqual(dueAlertDays("2026-12-01", "2026-12-02"), [30, 7, 0]);
+  assert.deepEqual(dueAlertDays("2026-12-01", "2026-11-01"), [30]);
+  assert.deepEqual(dueAlertDays("2026-12-01", "2026-10-02"), [60]);
+  assert.deepEqual(dueAlertDays("2026-12-01", "2026-12-01"), [0]);
+  assert.deepEqual(dueAlertDays("2026-12-01", "2026-12-02"), [0]);
   const server = await startApp();
   const manager = client(server.base);
   try {
@@ -66,9 +68,9 @@ test("a missed document reminder is sent once, and a finished review releases th
     db.prepare(`INSERT INTO contractor_documents
       (id, user_id, kind, stored_name, original_name, mime, declared, declared_at, expiry_on, licence_number, suggested_expiry, suggested_number, suggested_kind, created_at)
       VALUES ('doc1', ?, 'licence', 'doc1.pdf', 'licence.pdf', 'application/pdf', 1, '2026-11-01T00:00:00.000Z', '2026-12-01', '', '', '', '', '2026-11-01T00:00:00.000Z')`).run(user.id);
-    const first = await runMaintenance(db, server.app.locals.mail, server.config, new Date("2026-11-11T00:00:00Z"));
+    const first = await runMaintenance(db, server.app.locals.mail, server.config, new Date("2026-11-01T00:00:00Z"));
     assert.ok(first.alerts >= 1);
-    const second = await runMaintenance(db, server.app.locals.mail, server.config, new Date("2026-11-11T00:00:00Z"));
+    const second = await runMaintenance(db, server.app.locals.mail, server.config, new Date("2026-11-01T00:00:00Z"));
     assert.equal(second.alerts, 0);
 
     const jobId = blocked.json.job.id;

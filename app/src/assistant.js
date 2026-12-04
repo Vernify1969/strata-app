@@ -3,6 +3,7 @@ import { moneySettings } from "./payments.js";
 import { readDocumentBytes } from "./documents.js";
 import { readObject } from "./storage.js";
 import { HELPERS, completeAi, draftEnvelope, estimateAudCents, helpersForRole, redactContacts } from "./ai.js";
+import { assertChloeAllowed, platformAiStatus, processPlatformSpendAlerts } from "./chloe-governance.js";
 
 const SYSTEM = "You draft short notes in Victoria, Australia. Every answer is a draft the person must check. You never approve work, spend money, send a message, submit a quote, or book anyone. You do not give legal advice. Do not invent names, phone numbers, or email addresses. Keep the answer under 180 words.";
 
@@ -26,6 +27,7 @@ export async function usageFor(db, user, now = new Date()) {
   const spent = await spentCents(db, user.id, month);
   const cap = capForRole(settings, user.role);
   const recent = await db.prepare("SELECT helper, demo, cost_cents, created_at, subject_type, subject_id FROM ai_uses WHERE user_id = ? AND month = ? ORDER BY created_at DESC LIMIT 20").all(user.id, month);
+  const platform = await platformAiStatus(db, settings, now);
   return {
     month,
     spentCents: spent,
@@ -33,7 +35,8 @@ export async function usageFor(db, user, now = new Date()) {
     uncapped: cap == null,
     remainingCents: cap == null ? null : Math.max(0, cap - spent),
     recent,
-    helpers: helpersForRole(user.role)
+    helpers: helpersForRole(user.role),
+    platformAi: platform
   };
 }
 
@@ -301,7 +304,7 @@ Photos attached: ${images.length}`;
   return { error: "That helper is not available." };
 }
 
-export function registerAssistantRoutes(app, { db, config, sendError, requireUser, requireJson }) {
+export function registerAssistantRoutes(app, { db, config, mail, sendError, requireUser, requireJson }) {
   app.get("/api/ai/usage", requireUser, async (req, res) => {
     const usage = await usageFor(db, req.user);
     res.json({ ...usage, demoAvailable: !config.anthropicApiKey });
@@ -314,8 +317,11 @@ export function registerAssistantRoutes(app, { db, config, sendError, requireUse
     if (!helpersForRole(req.user.role).some(item => item.id === helper)) {
       return sendError(res, 403, "That helper is not available for this account.");
     }
+    const settings = await moneySettings(db);
+    const platformGate = await assertChloeAllowed(db, settings, req.user);
+    if (platformGate.error) return sendError(res, platformGate.status, platformGate.error);
     const month = monthKey();
-    const cap = capForRole(await moneySettings(db), req.user.role);
+    const cap = capForRole(settings, req.user.role);
     const spent = await spentCents(db, req.user.id, month);
     const willBill = !!config.anthropicApiKey;
     if (willBill && cap != null && spent >= cap) {
@@ -343,6 +349,7 @@ export function registerAssistantRoutes(app, { db, config, sendError, requireUse
       result.inputTokens || 0, result.outputTokens || 0, cost,
       built.subjectType || "", built.subjectId || "", new Date().toISOString()
     );
+    if (!demo && cost > 0 && mail) await processPlatformSpendAlerts(db, mail, config, settings);
     const body = draftEnvelope(helper, { ...result, demo, model: spec.model });
     if (built.facts) body.facts = built.facts;
     body.model = demo ? "" : spec.model;

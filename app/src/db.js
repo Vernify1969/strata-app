@@ -3,6 +3,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { STARTING_POSTCODES } from "./area.js";
 import { holidaysForDatabase } from "./holidays.js";
+import { applyVersionedMigrations } from "./db-safety.js";
 
 export async function openDatabase(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -389,7 +390,7 @@ async function migrate(db) {
   if (await userVersion(db) < 12) {
     await db.exec(`
       ALTER TABLE platform_settings ADD COLUMN ai_cap_cents INTEGER NOT NULL DEFAULT 500;
-      ALTER TABLE platform_settings ADD COLUMN min_cover_cents INTEGER NOT NULL DEFAULT 2000000000;
+      ALTER TABLE platform_settings ADD COLUMN min_cover_cents INTEGER NOT NULL DEFAULT 500000000;
       CREATE TABLE ai_uses (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -667,6 +668,20 @@ async function migrate(db) {
     }
     await db.exec("PRAGMA user_version = 28");
   }
+  if (await userVersion(db) < 29) {
+    if (!await columnExists(db, "platform_settings", "deposit_arrival_hours")) {
+      await db.exec("ALTER TABLE platform_settings ADD COLUMN deposit_arrival_hours INTEGER NOT NULL DEFAULT 24");
+    }
+    if (!await columnExists(db, "jobs", "arrival_release_due_at")) {
+      await db.exec(`
+        ALTER TABLE jobs ADD COLUMN arrival_release_due_at TEXT NOT NULL DEFAULT '';
+        ALTER TABLE jobs ADD COLUMN arrival_dispute_at TEXT NOT NULL DEFAULT '';
+        ALTER TABLE jobs ADD COLUMN arrival_dispute_reason TEXT NOT NULL DEFAULT '';
+      `);
+    }
+    await db.exec("PRAGMA user_version = 29");
+  }
+  await applyVersionedMigrations(db);
 }
 
 async function tableExists(db, name) {
@@ -718,10 +733,11 @@ async function ensureAdminSchema(db) {
       sent_at TEXT NOT NULL DEFAULT ''
     );
   `);
+  const { resetPasswordSubject, resetPasswordText, verifyEmailSubject, verifyEmailText } = await import("./branding.js");
   const now = new Date().toISOString();
   const template = await db.prepare("INSERT INTO email_templates (id, name, subject, body, updated_at) VALUES (?, ?, ?, ?, ?)");
-  template.run("verify", "Confirm email", "Confirm your TaskSpeck Strata email", "Confirm your email for TaskSpeck Strata by opening this link within 24 hours:\n{{link}}\n\nIf you did not create an account, ignore this email.", now);
-  template.run("reset", "Password reset", "Reset your TaskSpeck Strata password", "Reset your TaskSpeck Strata password by opening this link within 1 hour:\n{{link}}\n\nIf you did not ask for this, ignore this email.", now);
+  template.run("verify", "Confirm email", verifyEmailSubject(), verifyEmailText("{{link}}"), now);
+  template.run("reset", "Password reset", resetPasswordSubject(), resetPasswordText("{{link}}"), now);
   template.run("document-expiry", "Document expiry", "A document is close to expiry", "{{name}}'s {{kind}} {{when}}. The badge stays Documents checked (self-declared).", now);
   template.run("deposit-reminder", "Deposit reminder", "The deposit is still unpaid", "The deposit for \"{{title}}\" is still unpaid. Pay it before {{due}} or the approval will lapse. No fee has been charged.", now);
   template.run("deposit-lapsed", "Deposit lapsed", "The approval has lapsed", "The manager did not pay the deposit for \"{{title}}\" in time. You are free. No fee was charged and no money moved.", now);

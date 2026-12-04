@@ -1,8 +1,10 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
-import { sendDueAlerts } from "./documents.js";
+import { minCoverMillions, sendDueAlerts } from "./documents.js";
+import { deliverNotice } from "./notify.js";
 import { moneySettings } from "./payments.js";
 import { listOverdue } from "./payment-requests.js";
+import { APP_NAME } from "./branding.js";
 
 const USER_FIELDS = `id, organisation_id, email, role, name, mobile, business_name, abn, payment_method, consent, email_verified_at, created_at, suspended, suspended_reason, stripe_account_id`;
 
@@ -37,7 +39,7 @@ function monthKey(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit" }).format(now);
 }
 
-export function registerOwnerOffice(app, { db, mail, sendError, requireUser, requireJson, sendToken }) {
+export function registerOwnerOffice(app, { db, config = {}, mail, sendError, requireUser, requireJson, sendToken }) {
   function guard(req, res) {
     return ownerOnly(req, res, sendError);
   }
@@ -46,6 +48,7 @@ export function registerOwnerOffice(app, { db, mail, sendError, requireUser, req
     if (!guard(req, res)) return;
     const count = async (sql) => (await db.prepare(sql).get()).n;
     const expiring = (await db.prepare(`SELECT COUNT(*) AS n FROM contractor_documents WHERE expiry_on != '' AND expiry_on <= date('now', '+30 day')`).get()).n;
+    const pendingReview = (await db.prepare(`SELECT COUNT(*) AS n FROM contractor_documents WHERE owner_check = ''`).get()).n;
     res.json({
       managers: await count("SELECT COUNT(*) AS n FROM users WHERE role IN ('building_manager', 'oc_manager', 'property_manager')"),
       contractors: await count("SELECT COUNT(*) AS n FROM users WHERE role = 'contractor'"),
@@ -56,7 +59,8 @@ export function registerOwnerOffice(app, { db, mail, sendError, requireUser, req
       moneyReleasedCents: (await db.prepare("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payments WHERE released_at != ''").get()).n,
       feesEarnedCents: (await db.prepare("SELECT COALESCE(SUM(fee_cents), 0) AS n FROM payments WHERE status = 'succeeded'").get()).n,
       documentsExpiring: expiring,
-      refunds: "The owner can refund a payment in full or in part. Opening a dispute pauses the payout until it is won. TaskSpeck does not decide who is right."
+      documentsPendingReview: pendingReview,
+      refunds: `The owner can refund a payment in full or in part. Opening a dispute pauses the payout until it is won. ${APP_NAME} does not decide who is right.`
     });
   });
 
@@ -185,7 +189,7 @@ export function registerOwnerOffice(app, { db, mail, sendError, requireUser, req
     if (filter) rows = rows.filter(row => row.ledger === filter || row.status === filter);
     res.json({
       payments: rows,
-      refunds: "The owner can refund a payment in full or in part. Opening a dispute pauses the payout until it is won. TaskSpeck does not decide who is right."
+      refunds: `The owner can refund a payment in full or in part. Opening a dispute pauses the payout until it is won. ${APP_NAME} does not decide who is right.`
     });
   });
 
@@ -204,25 +208,78 @@ export function registerOwnerOffice(app, { db, mail, sendError, requireUser, req
 
   app.get("/api/owner/documents", requireUser, async (req, res) => {
     if (!guard(req, res)) return;
-    const rows = await db.prepare(`SELECT contractor_documents.id, contractor_documents.kind, contractor_documents.expiry_on, contractor_documents.owner_check, contractor_documents.owner_note, contractor_documents.created_at, users.name AS contractor_name
+    const rows = await db.prepare(`SELECT contractor_documents.id, contractor_documents.kind, contractor_documents.expiry_on, contractor_documents.licence_number, contractor_documents.cover_millions, contractor_documents.suggested_expiry, contractor_documents.suggested_number, contractor_documents.owner_check, contractor_documents.owner_note, contractor_documents.original_name, contractor_documents.created_at, users.name AS contractor_name, users.id AS contractor_id
       FROM contractor_documents JOIN users ON users.id = contractor_documents.user_id
       ORDER BY contractor_documents.created_at DESC`).all();
+    const pendingReview = rows.filter(row => !row.owner_check).length;
     res.json({
-      documents: rows.map(row => ({ ...row, badge: row.owner_check ? "Owner " + row.owner_check : "Documents checked (self-declared)" }))
+      pendingReview,
+      documents: rows.map(row => ({
+        id: row.id,
+        kind: row.kind,
+        contractorId: row.contractor_id,
+        contractorName: row.contractor_name,
+        filename: row.original_name,
+        expiry: row.expiry_on,
+        licenceNumber: row.licence_number,
+        coverMillions: row.cover_millions,
+        suggestedExpiry: row.suggested_expiry,
+        suggestedNumber: row.suggested_number,
+        ownerCheck: row.owner_check,
+        ownerNote: row.owner_note,
+        createdAt: row.created_at,
+        fileUrl: "/api/documents/" + row.id + "/file",
+        unverifiedExtract: "Extracted fields are unverified until you approve."
+      }))
     });
   });
 
   app.post("/api/owner/documents/:id/review", requireJson, requireUser, async (req, res) => {
     if (!guard(req, res)) return;
-    const doc = await db.prepare("SELECT id FROM contractor_documents WHERE id = ?").get(req.params.id);
+    const doc = await db.prepare("SELECT * FROM contractor_documents WHERE id = ?").get(req.params.id);
     if (!doc) return sendError(res, 404, "That document was not found.");
     const decision = req.body?.decision === "rejected" ? "rejected" : req.body?.decision === "checked" ? "checked" : "";
     if (!decision) return sendError(res, 400, "Mark it Checked or Rejected.");
-    const note = String(req.body?.note || "").trim();
-    if (note.length < 3) return sendError(res, 400, "Add a short note.");
+    let note = String(req.body?.note || "").trim();
+    if (decision === "rejected" && note.length < 3) return sendError(res, 400, "Add a short reason the contractor can read.");
+    if (decision === "checked" && !note) note = "Approved.";
+    const contractor = await db.prepare("SELECT id, email, name FROM users WHERE id = ?").get(doc.user_id);
     await db.prepare("UPDATE contractor_documents SET owner_check = ?, owner_note = ? WHERE id = ?").run(decision, note, doc.id);
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.document_reviewed", subjectType: "document", subjectId: doc.id, detail: { decision, note } });
-    res.json({ decision, note, badge: "Owner " + decision, selfDeclared: "Documents checked (self-declared)" });
+    const { contractorVerification } = await import("./documents.js");
+    const status = await contractorVerification(db, doc.user_id, config);
+    if (contractor?.email) {
+      const subject = decision === "checked" ? "Your document was approved" : "Your document was not approved";
+      const text = decision === "checked"
+        ? `Your ${doc.kind} (${doc.original_name}) was approved. ${status.badge === "Verified" ? "You now have the Verified badge." : "Upload or wait for any other required documents."}`
+        : `Your ${doc.kind} was not approved. Reason: ${note}. Upload a corrected document.`;
+      await deliverNotice(db, mail, config, { userId: contractor.id, email: contractor.email, event: "document_review", subject, text });
+    }
+    res.json({
+      decision,
+      note,
+      badge: "Owner " + decision,
+      contractorBadge: status.badge,
+      contractorStatus: status.status,
+      verified: status.verified,
+      register: { available: false, message: "Public register lookup is not connected yet." },
+      realId: { enabled: false, message: "Real ID checks are not connected yet." }
+    });
+  });
+
+  app.patch("/api/owner/buildings/:id/insurance", requireJson, requireUser, async (req, res) => {
+    if (!guard(req, res)) return;
+    const building = await db.prepare("SELECT id, name FROM buildings WHERE id = ?").get(req.params.id);
+    if (!building) return sendError(res, 404, "That building was not found.");
+    const raw = req.body?.minInsuranceMillions;
+    const value = raw === null || raw === "" ? null : Math.round(Number(raw));
+    const platform = minCoverMillions(await moneySettings(db, config));
+    if (value != null && (!Number.isFinite(value) || value < platform)) {
+      return sendError(res, 400, `Minimum insurance must be at least $${platform} million dollars, or leave it blank.`);
+    }
+    await db.prepare("UPDATE buildings SET min_insurance_millions = ? WHERE id = ?").run(value, building.id);
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.building_insurance", subjectType: "building", subjectId: building.id, detail: { minInsuranceMillions: value } });
+    res.json({ minInsuranceMillions: value });
   });
 
   app.get("/api/owner/places", requireUser, async (req, res) => {
@@ -246,6 +303,11 @@ export function registerOwnerOffice(app, { db, mail, sendError, requireUser, req
     if (!guard(req, res)) return;
     const month = monthKey();
     const settings = await moneySettings(db);
+    const { platformAiStatus, spendBreakdown, ownerChloeReviewItems } = await import("./chloe-governance.js");
+    const platform = await platformAiStatus(db, settings);
+    const spend = await spendBreakdown(db, month);
+    const review = await ownerChloeReviewItems(db, new Date(Date.now() - 86400000).toISOString());
+    const reviewCount = review.notHelpful.length + review.unanswered.length + review.brokenSources.length + review.documentReadFailures.length + review.pendingKnowledge.length;
     const rows = await db.prepare(`SELECT users.id, users.name, users.email, users.role, COALESCE(SUM(ai_uses.cost_cents), 0) AS spent_cents
       FROM users LEFT JOIN ai_uses ON ai_uses.user_id = users.id AND ai_uses.month = ? AND ai_uses.demo = 0
       WHERE users.role IN ('building_manager', 'oc_manager', 'property_manager', 'contractor')
@@ -270,6 +332,12 @@ export function registerOwnerOffice(app, { db, mail, sendError, requireUser, req
       managerCapCents: settings.aiCapCents,
       contractorCapCents: settings.contractorAiCapCents,
       ownerUncapped: true,
+      platform,
+      spendByDay: spend.byDay,
+      spendByFeature: spend.byFeature,
+      reviewCount,
+      orgAiFairUseEnabled: settings.orgAiFairUseEnabled,
+      orgAiFairUseCapCents: settings.orgAiFairUseCapCents,
       managers: rows.filter(row => row.role !== "contractor").map(shape),
       contractors: rows.filter(row => row.role === "contractor").map(shape)
     });
@@ -285,7 +353,7 @@ export function registerOwnerOffice(app, { db, mail, sendError, requireUser, req
     if (!guard(req, res)) return;
     const today = String(req.body?.today || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return sendError(res, 400, "Give the day to check, as YYYY-MM-DD.");
-    const sent = await sendDueAlerts(db, mail, today);
+    const sent = await sendDueAlerts(db, mail, config, today);
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "owner.reminders_run", subjectType: "documents", subjectId: today, detail: { sent } });
     res.json({ sent });
   });

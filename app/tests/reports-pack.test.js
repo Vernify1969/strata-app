@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { client, lastLink, startApp } from "./helpers.js";
 import { chaseMissingInvoices, sendScheduledReports } from "../src/reports-pack.js";
+import { SAFETY_SCHEMA_VERSION } from "../src/db-safety.js";
 
 function outbox(server) {
   return fs.readFileSync(server.config.outboxPath, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
@@ -62,12 +63,29 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     const db = new DatabaseSync(server.config.databasePath);
     db.prepare("UPDATE jobs SET stage = 'released', approved_cents = 18000, closed_at = ? WHERE id = ?").run(month + "-15T00:00:00.000Z", posted.json.job.id);
     db.prepare(`INSERT INTO job_invoices (id, job_id, number, amount_cents, gst, status, return_reason, stored_name, original_name, content_type, created_at)
-      VALUES ('inv-oct', ?, 'INV-OCT', 18000, 0, 'received', '', '', 'inv.pdf', 'application/pdf', ?)`).run(posted.json.job.id, month + "-16T00:00:00.000Z");
+      VALUES ('inv-oct', ?, 'INV-OCT', 18000, 1, 'received', '', '', 'inv.pdf', 'application/pdf', ?)`).run(posted.json.job.id, month + "-16T00:00:00.000Z");
+    const committee = await alex("GET", "/api/buildings/" + buildingId + "/committee-report?month=" + month);
+    assert.equal(committee.status, 200);
+    assert.match(committee.text, /Monthly Maintenance Report/);
+    assert.match(committee.text, /No budget entered yet/);
+    assert.match(committee.text, /Spend this month/);
+    assert.doesNotMatch(committee.text, /tier budget|Annual tier/i);
+    assert.match(committee.text, /Platform fee GST/);
+    assert.match(committee.text, /same job documents/);
+    const withBudget = await alex("PATCH", "/api/buildings/" + buildingId, { annualMaintenanceBudget: 50000, budgetYearStarts: "2026-01-01" });
+    assert.equal(withBudget.status, 200);
+  assert.equal(withBudget.json.building.annualMaintenanceBudget, 50000);
+    const committeeBudget = await alex("GET", "/api/buildings/" + buildingId + "/committee-report?month=" + month);
+    assert.match(committeeBudget.text, /Spend so far this budget year/);
+    assert.match(committeeBudget.text, /Annual maintenance budget/);
+    assert.match(committeeBudget.text, /Budget left this year/);
     const summary = await alex("GET", "/api/reports/summary?kind=monthly&month=" + month);
     assert.equal(summary.status, 200);
     assert.match(summary.text, /Monthly summary/);
     assert.match(summary.text, /October boiler/);
     assert.match(summary.text, /Print or save as PDF/);
+    assert.match(summary.text, /Platform fee GST/);
+    assert.match(summary.text, /Contractor tax invoices/);
     const csv = await alex("GET", "/api/reports/summary.csv?kind=monthly&month=" + month);
     assert.match(csv.text, /October boiler/);
     assert.match(csv.text, /180\.00/);
@@ -109,10 +127,14 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     assert.equal((await pat("GET", "/api/buildings/" + shopId + "/committee-report")).status, 400);
     assert.equal((await pat("PATCH", "/api/buildings/" + shopId, { ownerName: "Ada Owner", ownerEmail: "ada@owner.example" })).status, 200);
     const rentalJob = await pat("POST", "/api/jobs", { buildingId: shopId, title: "Shop tap", area: "Kitchen", tradeId: "plumbing" });
+    await pat("PATCH", "/api/buildings/" + shopId + "/owner-standing-limit", { ownerStandingLimit: 500 });
     const rentalQuote = await plumber("POST", "/api/jobs/" + rentalJob.json.job.id + "/quotes", {
       price: 90, scope: ["Replace the washer"], date: "2026-10-20", time: "11:00", depositType: "none"
     });
-    assert.equal((await pat("POST", "/api/jobs/" + rentalJob.json.job.id + "/approve", { quoteId: rentalQuote.json.quoteId })).status, 200);
+    assert.equal((await pat("POST", "/api/jobs/" + rentalJob.json.job.id + "/approve", {
+      quoteId: rentalQuote.json.quoteId,
+      confirmOwnerAuthority: true
+    })).status, 200);
     db.prepare("UPDATE jobs SET stage = 'released', approved_cents = 9000, closed_at = ? WHERE id = ?").run(month + "-20T00:00:00.000Z", rentalJob.json.job.id);
     db.prepare(`INSERT INTO job_invoices (id, job_id, number, amount_cents, gst, status, return_reason, stored_name, original_name, content_type, created_at)
       VALUES ('inv-shop', ?, 'INV-SHOP', 9000, 0, 'received', '', '', 'shop.pdf', 'application/pdf', ?)`).run(rentalJob.json.job.id, month + "-21T00:00:00.000Z");
@@ -123,6 +145,13 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     const sentStatement = await pat("POST", "/api/buildings/" + shopId + "/owner-statement/send", { month });
     assert.equal(sentStatement.status, 201);
     assert.equal(sentStatement.json.sentTo, "ada@owner.example");
+    const jobReportView = await pat("GET", "/api/jobs/" + rentalJob.json.job.id + "/job-report");
+    assert.equal(jobReportView.status, 200);
+    assert.match(jobReportView.text, /Managers and contractors/);
+    assert.match(jobReportView.text, /Platform fee GST/);
+    const jobReportPdf = await pat("GET", "/api/jobs/" + rentalJob.json.job.id + "/job-report.pdf");
+    assert.equal(jobReportPdf.status, 200);
+    assert.equal(jobReportPdf.text.slice(0, 5), "%PDF-");
     const jobReport = await pat("POST", "/api/jobs/" + rentalJob.json.job.id + "/job-report/send", {});
     assert.equal(jobReport.status, 201);
     const kept = await pat("GET", "/api/reports/submitted/" + jobReport.json.id);
@@ -138,16 +167,16 @@ test("managers get frozen reports, owner statements and a polite invoice reminde
     assert.equal(await chaseMissingInvoices(db, server.app.locals.mail, firstChase), 1);
     assert.equal(await chaseMissingInvoices(db, server.app.locals.mail, firstChase), 0);
     assert.equal(await chaseMissingInvoices(db, server.app.locals.mail, new Date("2026-11-28T00:00:00.000Z")), 1);
-    const reminders = outbox(server).filter(message => message.text.includes("Uninvoiced drain"));
+    const reminders = outbox(server).filter(message => message.text.includes("Uninvoiced drain") && message.text.includes("polite reminder"));
     assert.equal(reminders.length, 2);
     assert.match(reminders[0].text, /polite reminder/);
     assert.match(reminders[0].text, /can still post new jobs/);
     assert.equal(db.prepare("SELECT payments_paused FROM buildings WHERE id = ?").get(buildingId).payments_paused, 0);
     assert.equal((await alex("POST", "/api/jobs", { buildingId, title: "Another tap", area: "Kitchen", tradeId: "plumbing" })).status, 201);
     assert.equal((await alex("PATCH", "/api/me/report-schedule", { schedule: "monthly" })).status, 200);
-    assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z")), 1);
-    assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z")), 0);
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 28);
+    assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z"), server.config), 1);
+    assert.equal(await sendScheduledReports(db, server.app.locals.mail, new Date("2026-12-01T00:00:00.000Z"), server.config), 0);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, SAFETY_SCHEMA_VERSION);
     db.close();
     const page = await (await fetch(server.base + "/")).text();
     assert.match(page, /Maintenance reports/);

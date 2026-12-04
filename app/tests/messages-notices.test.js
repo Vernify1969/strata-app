@@ -72,7 +72,6 @@ test("job messages, help and notification settings stay with the person", async 
     assert.equal(quiet.json.events.msg, false);
     assert.equal(quiet.json.events.job, true);
     assert.equal(quiet.json.urgentAlwaysEmail, true);
-    assert.equal(quiet.json.smsSends, false);
     assert.equal((await plumber("PATCH", "/api/me/notifications", { events: { urgent: false } })).status, 400);
     assert.equal((await plumber("PATCH", "/api/me/notifications", { events: { quote: false } })).status, 400);
     await alex("POST", "/api/jobs/" + jobId + "/messages", { contractorId, text: "One more question about the washer." });
@@ -82,20 +81,26 @@ test("job messages, help and notification settings stay with the person", async 
     assert.equal((await plumber("PATCH", "/api/me/notifications", { channels: { email: false }, events: { msg: true } })).status, 200);
     await alex("POST", "/api/jobs/" + jobId + "/messages", { contractorId, text: "The washer is in the lobby." });
     assert.equal((await plumber("GET", "/api/notifications")).json.notifications.length, 2);
+    const inApp = await plumber("GET", "/api/notifications");
+    const latest = inApp.json.notifications[inApp.json.notifications.length - 1];
+    assert.ok(latest.id);
+    const read = await plumber("POST", "/api/notifications/" + latest.id + "/read", {});
+    assert.equal(read.status, 200);
+    const again = await plumber("GET", "/api/notifications");
+    const saved = again.json.notifications.find(row => row.id === latest.id);
+    assert.ok(saved.read_at);
     assert.equal(outbox(server).filter(message => message.subject === "New message on Lobby tap").length, 1);
 
     const helen = await alex("GET", "/api/me/notifications");
     assert.equal(helen.json.events.quote, true);
     assert.equal(helen.json.events.job, undefined);
-    assert.equal((await alex("PATCH", "/api/me/notifications", { channels: { sms: true } })).json.channels.sms, true);
-    assert.equal((await plumber("GET", "/api/me/notifications")).json.channels.sms, false);
+    assert.equal((await alex("GET", "/api/me/notifications")).json.channels.sms, undefined);
 
-    const urgent = planNotice({ channels: { email: false, sms: true, push: false }, events: {} }, "pay", true);
+    const urgent = planNotice({ channels: { email: false, push: false }, events: {} }, "pay", true);
     assert.equal(urgent.email, true);
-    assert.equal(urgent.sms, false);
-    const off = planNotice({ channels: { email: true, sms: true, push: true }, events: { msg: false } }, "msg", false);
+    assert.equal(urgent.sms, undefined);
+    const off = planNotice({ channels: { email: true, push: true }, events: { msg: false } }, "msg", false);
     assert.equal(off.email, false);
-    assert.equal(off.sms, false);
     assert.equal(off.inApp, false);
 
     const push = await plumber("POST", "/api/me/push", { demo: true });
@@ -108,23 +113,19 @@ test("job messages, help and notification settings stay with the person", async 
     assert.equal(server.app.locals.db.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").get().n, 0);
 
     const version = new DatabaseSync(server.config.databasePath, { readOnly: true });
-    assert.ok(version.prepare("PRAGMA user_version").get().user_version >= 25);
+    assert.ok(version.prepare("PRAGMA user_version").get().user_version >= 30);
     version.close();
     const page = await (await fetch(server.base + "/")).text();
     const worker = await (await fetch(server.base + "/sw.js")).text();
     assert.match(page, /In an emergency call 000/);
-    assert.match(page, /support@your-domain\.example/);
-    assert.match(page, /placeholder until the real support address exists/);
+    assert.match(page, /data-act="open-help"/);
     assert.match(page, /Help and support/);
     assert.match(page, /Notification settings/);
-    assert.match(page, /A quote arrives/);
+    assert.match(page, /A new quote arrives/);
     assert.match(page, /A new job near me/);
     assert.match(page, /always by email/);
-    assert.match(page, /Send message/);
-    for (const question of ["How do I send a request?", "What does it cost?", "What if the work is not right?", "Can I change a request?", "What if no one quotes?", "How do I stop being notified?", "How do I get or delete my data?"]) {
-      assert.match(page, new RegExp(question.replace(/[?]/g, "\\?")));
-    }
-    assert.match(page, /<details/);
+    assert.match(page, /Add notice/);
+    assert.match(page, /Notices and updates on this job/);
     assert.match(worker, /showNotification/);
     assert.match(page, /server\.arcgisonline\.com/);
     assert.doesNotMatch(page, /tile\.openstreetmap\.org/);

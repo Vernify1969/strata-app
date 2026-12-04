@@ -1,17 +1,33 @@
 import { audit } from "./db.js";
-import { complianceBlock } from "./documents.js";
+import { complianceBlock, contractorVerification } from "./documents.js";
 import { centreOf } from "./area.js";
 import { abnOk, newId } from "./ids.js";
-import { moneySettings, requestCapture } from "./payments.js";
+import { moneySettings, releaseJobPayments, requestCapture } from "./payments.js";
 import { closeReady } from "./payment-requests.js";
 import { deliverNotice } from "./notify.js";
+import { notifyBuildingManagers, notifyUser } from "./notify-helpers.js";
 import { takeNumber } from "./job-papers.js";
-import { approvalFor, depositAllowed, depositCents, hasContact, invoiceDecision, reviewEndsAt } from "./rules.js";
+import { challengeStageForReview } from "./challenge-evidence.js";
+import { approvalFor, depositAllowed, depositCents, hasContact, invoiceDecision, nextChallengeStage, reviewEndsAt } from "./rules.js";
+import { withTransaction } from "./db-safety.js";
+import { clampJobInsuranceMillions, jobInsuranceRequirementMillions } from "./job-insurance.js";
+import { minCoverMillions } from "./documents.js";
+import { locationLabel } from "./building-locations.js";
+import { assetForClient, equipmentPhotosForJob, resolveAssetForJob } from "./assets.js";
+import { readObject } from "./storage.js";
+import {
+  contractorCommissionPercent,
+  favouritesForOrganisation,
+  notifyFavouriteContractors
+} from "./contractor-relationships.js";
+import { ownerAuthorityForQuote } from "./property-approvals.js";
 
 // TODO(owner): the Strata administrator role is not defined, so it is not a role in this app.
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 const NO_STRIKE = new Set(["The site was unsafe", "The manager changed the job or the access"]);
+/** Legacy shared-board messages used an empty contractor_user_id; managers still see these. */
+export const JOB_MESSAGE_BROADCAST = "";
 
 export function registerJobRoutes(app, { db, config = {}, mail, sendError, requireUser, requireJson }) {
   app.patch("/api/me/work", requireJson, requireUser, async (req, res) => {
@@ -27,13 +43,34 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
   });
 
   app.get("/api/jobs", requireUser, async (req, res) => {
-    res.json(await workspace(db, req.user, String(req.query.q || "")));
+    res.json(await workspace(db, req.user, config, String(req.query.q || "")));
+  });
+
+  app.get("/api/jobs/:id/equipment-photos", requireUser, async (req, res) => {
+    const job = await visibleJob(db, req.user, req.params.id);
+    if (!job) return sendError(res, 404, "That job is not on your account.");
+    res.json({ photos: await equipmentPhotosForJob(db, req.user, config, job) });
+  });
+
+  app.get("/api/jobs/:id/equipment-photos/:photoId", requireUser, async (req, res) => {
+    const job = await visibleJob(db, req.user, req.params.id);
+    if (!job) return sendError(res, 404, "That job is not on your account.");
+    if (!job.asset_id) return sendError(res, 404, "This job has no equipment.");
+    if (req.user.role === "contractor" && job.contractor_user_id !== req.user.id) {
+      return sendError(res, 403, "Only the booked contractor can open equipment photos on this job.");
+    }
+    const photo = await db.prepare("SELECT * FROM building_asset_photos WHERE id = ? AND asset_id = ?").get(req.params.photoId, job.asset_id);
+    if (!photo) return sendError(res, 404, "That photo is not on this job.");
+    const bytes = await readObject(config, "photo", photo.stored_name);
+    if (!bytes) return sendError(res, 404, "That photo file is not stored.");
+    res.setHeader("Content-Type", photo.content_type || "image/jpeg");
+    res.send(bytes);
   });
 
   app.get("/api/jobs/:id", requireUser, async (req, res) => {
     const job = await visibleJob(db, req.user, req.params.id);
     if (!job) return sendError(res, 404, "That job is not on your account.");
-    const pack = await workspace(db, req.user);
+    const pack = await workspace(db, req.user, config);
     res.json({
       job: pack.jobs.find(item => item.id === job.id),
       quotes: pack.quotes.filter(item => item.jobId === job.id)
@@ -55,46 +92,99 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const title = String(req.body?.title || "").trim();
     const area = String(req.body?.area || "").trim();
     if (title.length < 2 || area.length < 2) return sendError(res, 400, "Add a title and the place in the building.");
+    const locationId = String(req.body?.locationId || "").trim();
+    if (locationId) {
+      const loc = await db.prepare("SELECT id FROM building_locations WHERE id = ? AND building_id = ? AND organisation_id = ? AND archived_at = ''").get(locationId, building.id, req.user.organisation_id);
+      if (!loc) return sendError(res, 400, "That location is not on this building.");
+    }
+    let assetId = "";
+    try {
+      assetId = (await resolveAssetForJob(db, config, req.user, building, req.body)).assetId;
+    } catch (err) {
+      if (err.message === "ASSET_NOT_FOUND") return sendError(res, 400, "That asset is not on this building.");
+      throw err;
+    }
     const id = newId();
     const now = new Date().toISOString();
+    const settings = await moneySettings(db, config);
+    const platform = minCoverMillions(settings);
     const payload = {
       safety: req.body?.safety || [],
       photos: Number(req.body?.photoCount || 0),
       reference: String(req.body?.reference || ""),
       approver: String(req.body?.approver || req.user.name),
       date: String(req.body?.date || ""),
-      phone: req.user.mobile || ""
+      phone: req.user.mobile || "",
+      insurance: clampJobInsuranceMillions(platform, building, req.body?.insurance)
     };
-    await db.prepare(`INSERT INTO jobs (id, organisation_id, building_id, created_by, title, area, trade_id, instructions, urgency, quote_deadline, owner_approval, payload, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    await db.prepare(`INSERT INTO jobs (id, organisation_id, building_id, created_by, title, area, trade_id, instructions, urgency, quote_deadline, owner_approval, payload, location_id, asset_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, req.user.organisation_id, building.id, req.user.id, title, area,
       String(req.body?.tradeId || "other"), String(req.body?.instructions || "").slice(0, 500),
       String(req.body?.urgency || "standard").toLowerCase(), String(req.body?.deadline || ""),
-      req.body?.ownerApproval ? 1 : 0, JSON.stringify(payload), now
+      req.body?.ownerApproval ? 1 : 0, JSON.stringify(payload), locationId, assetId, now
     );
     await addEvent(db, id, req.user.name, "Request posted.");
-    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.posted", subjectType: "job", subjectId: id, detail: { buildingId: building.id } });
+    if (req.body?.notifyFavourites) {
+      const posted = await jobById(db, id);
+      await notifyFavouriteContractors(db, mail, config, posted, req.user.organisation_id);
+    }
+    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.posted", subjectType: "job", subjectId: id, detail: { buildingId: building.id, notifyFavourites: !!req.body?.notifyFavourites } });
     res.status(201).json({ job: await clientJob(db, await jobById(db, id), req.user) });
+  });
+
+  app.post("/api/jobs/:id/publish", requireJson, requireUser, async (req, res) => {
+    if (!MANAGER.has(req.user.role)) return sendError(res, 403, "Only a manager can post a request.");
+    const job = await visibleJob(db, req.user, req.params.id);
+    if (!job || job.organisation_id !== req.user.organisation_id) return sendError(res, 404, "That job is not on your account.");
+    if (job.stage !== "draft") return sendError(res, 400, "Only a draft request can be posted this way.");
+    await db.prepare("UPDATE jobs SET stage = 'open' WHERE id = ?").run(job.id);
+    await addEvent(db, job.id, req.user.name, "Draft posted as a quote request. Contractors can now quote.");
+    if (req.body?.notifyFavourites) {
+      const posted = await jobById(db, job.id);
+      await notifyFavouriteContractors(db, mail, config, posted, req.user.organisation_id);
+    }
+    res.json({ job: await clientJob(db, await jobById(db, job.id), req.user, [], new Map(), config) });
   });
 
   app.patch("/api/jobs/:id", requireJson, requireUser, async (req, res) => {
     if (!MANAGER.has(req.user.role)) return sendError(res, 403, "Only a manager can edit a request.");
     const job = await visibleJob(db, req.user, req.params.id);
     if (!job) return sendError(res, 404, "That job is not on your account.");
-    if (job.stage !== "open") return sendError(res, 400, "This request can no longer be edited.");
+    if (job.stage !== "open" && job.stage !== "draft") return sendError(res, 400, "This request can no longer be edited.");
     const arrived = (await db.prepare("SELECT COUNT(*) AS n FROM quotes WHERE job_id = ? AND status != 'withdrawn'").get(job.id)).n;
-    if (arrived) return sendError(res, 400, "Quotes have been received, so this request can no longer be edited.");
+    if (arrived && job.stage === "open") return sendError(res, 400, "Quotes have been received, so this request can no longer be edited.");
     const title = req.body?.title == null ? job.title : String(req.body.title).trim();
     const area = req.body?.area == null ? job.area : String(req.body.area).trim();
     const instructions = req.body?.instructions == null ? job.instructions : String(req.body.instructions).slice(0, 500);
     const tradeId = req.body?.tradeId == null ? job.trade_id : String(req.body.tradeId);
     const urgency = req.body?.urgency == null ? job.urgency : String(req.body.urgency).toLowerCase();
     const deadline = req.body?.deadline == null ? job.quote_deadline : String(req.body.deadline);
+    const locationId = req.body?.locationId == null ? job.location_id : String(req.body.locationId || "").trim();
     if (title.length < 2 || area.length < 2) return sendError(res, 400, "Add a title and the place in the building.");
+    if (locationId) {
+      const loc = await db.prepare("SELECT id FROM building_locations WHERE id = ? AND building_id = ? AND organisation_id = ? AND archived_at = ''").get(locationId, job.building_id, req.user.organisation_id);
+      if (!loc) return sendError(res, 400, "That location is not on this building.");
+    }
+    let assetId = job.asset_id || "";
+    if (req.body?.assetId != null || req.body?.assetName != null) {
+      const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
+      try {
+        assetId = (await resolveAssetForJob(db, config, req.user, building, req.body)).assetId;
+      } catch (err) {
+        if (err.message === "ASSET_NOT_FOUND") return sendError(res, 400, "That asset is not on this building.");
+        throw err;
+      }
+    }
     const payload = JSON.parse(job.payload || "{}");
     if (req.body?.date != null) payload.date = String(req.body.date);
-    await db.prepare(`UPDATE jobs SET title = ?, area = ?, trade_id = ?, instructions = ?, urgency = ?, quote_deadline = ?, payload = ? WHERE id = ?`).run(
-      title, area, tradeId, instructions, urgency, deadline || "", JSON.stringify(payload), job.id
+    if (req.body?.insurance != null) {
+      const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
+      const platform = minCoverMillions(await moneySettings(db, config));
+      payload.insurance = clampJobInsuranceMillions(platform, building, req.body.insurance);
+    }
+    await db.prepare(`UPDATE jobs SET title = ?, area = ?, trade_id = ?, instructions = ?, urgency = ?, quote_deadline = ?, payload = ?, location_id = ?, asset_id = ? WHERE id = ?`).run(
+      title, area, tradeId, instructions, urgency, deadline || "", JSON.stringify(payload), locationId, assetId, job.id
     );
     await addEvent(db, job.id, req.user.name, "Request edited by the manager.");
     await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.edited", subjectType: "job", subjectId: job.id, detail: {} });
@@ -188,10 +278,13 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
 
   app.post("/api/jobs/:id/quotes", requireJson, requireUser, async (req, res) => {
     if (req.user.role !== "contractor") return sendError(res, 403, "Only a contractor can make an offer.");
-    const blocked = await complianceBlock(db, req.user.id, new Date().toISOString().slice(0, 10));
-    if (blocked) return sendError(res, 403, blocked);
     const job = await jobById(db, req.params.id);
     if (!job || job.stage !== "open") return sendError(res, 404, "That job is not open for offers.");
+    const blocked = await complianceBlock(db, req.user.id, new Date().toISOString().slice(0, 10), config, {
+      jobTradeId: job.trade_id,
+      buildingId: job.building_id
+    });
+    if (blocked) return sendError(res, 403, blocked);
     const trades = JSON.parse(req.user.trades || "[]");
     if (!trades.includes(job.trade_id) && job.trade_id !== "other") return sendError(res, 403, "This job is outside your licence.");
     const price = Math.round(Number(req.body?.price) * 100);
@@ -203,15 +296,19 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     if (!depositAllowed(depositType, building.dep_cap)) return sendError(res, 400, "That deposit is above what this building accepts.");
     const region = await regionOf(db, building);
     if (job.quote_deadline && job.quote_deadline < todayIn(region.timeZone)) return sendError(res, 400, "The quote deadline has passed.");
+    const settings = await moneySettings(db, config);
+    const commissionPercent = await contractorCommissionPercent(db, req.user.id, settings);
     const id = newId();
-    await db.prepare(`INSERT INTO quotes (id, job_id, contractor_user_id, price_cents, deposit_type, deposit_cents, start_date, start_time, duration, scope, note, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    await db.prepare(`INSERT INTO quotes (id, job_id, contractor_user_id, price_cents, deposit_type, deposit_cents, start_date, start_time, duration, scope, note, created_at, commission_percent)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, job.id, req.user.id, price, depositType, depositCents(price, depositType),
       String(req.body?.date || ""), String(req.body?.time || "09:00"), String(req.body?.duration || "2h"),
-      JSON.stringify(scope), String(req.body?.note || "").slice(0, 500), new Date().toISOString()
+      JSON.stringify(scope), String(req.body?.note || "").slice(0, 500), new Date().toISOString(), commissionPercent
     );
     await addEvent(db, job.id, req.user.name, "Offer sent for $" + (price / 100).toFixed(2) + ".");
-    res.status(201).json({ quoteId: id });
+    await notifyBuildingManagers(db, mail, config, job, "quote", "New quote: " + job.title,
+      req.user.name + " quoted $" + (price / 100).toFixed(2) + " on \"" + job.title + "\".");
+    res.status(201).json({ quoteId: id, commissionPercent, platformFeeShown: true });
   });
 
   app.post("/api/jobs/:id/approve", requireJson, requireUser, async (req, res) => {
@@ -241,29 +338,45 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
         : (decision.missing[0] ? "Needs " + decision.missing[0] + "." : "More quotes are needed, or type the reason for using fewer.");
       return sendError(res, 400, why);
     }
+    if (req.user.role === "property_manager") {
+      if (!req.body?.confirmOwnerAuthority) {
+        return sendError(res, 400, "Confirm the property owner’s recorded approval is enough authority before you commit money.");
+      }
+      const authority = await ownerAuthorityForQuote(db, building, job.id, quote.id, quote.price_cents);
+      if (!authority.ok) {
+        return sendError(res, 400, authority.needRecord
+          ? "Record the owner’s approval in Maintenance reports, or set their standing limit from the management agreement."
+          : "The approved amount or standing limit is not enough for this quote.");
+      }
+    }
     const prepay = quote.deposit_type !== "none";
     const settings = await moneySettings(db, config);
     const urgentJob = job.urgency === "urgent" || job.urgency === "after_hours" || job.urgency === "emergency";
     const depositHours = urgentJob ? settings.urgentDepositHours : settings.depositHours;
     const depositDue = prepay ? new Date(Date.now() + depositHours * 3600 * 1000).toISOString() : "";
-    await db.prepare(`UPDATE jobs SET stage = ?, approved_cents = ?, awarded_quote_id = ?, contractor_user_id = ?, needs_prepay = ?, pay_after = ?, fewer_reason = ?, deposit_due_at = ?, deposit_reminded_at = '' WHERE id = ?`).run(
-      prepay ? "approved" : "paid", quote.price_cents, quote.id, quote.contractor_user_id, prepay ? 1 : 0, prepay ? 0 : 1,
-      String(req.body?.fewerReason || ""), depositDue, job.id
-    );
-    await db.prepare("UPDATE quotes SET status = 'awarded' WHERE id = ?").run(quote.id);
-    const workOrder = job.work_order || await takeNumber(db, "work-order", "WO-");
-    const quoteNumber = quote.quote_number || await takeNumber(db, "quote", "Q-");
-    await db.prepare("UPDATE jobs SET work_order = ? WHERE id = ?").run(workOrder, job.id);
-    await db.prepare("UPDATE quotes SET quote_number = ? WHERE id = ?").run(quoteNumber, quote.id);
-    await addEvent(db, job.id, req.user.name, (prepay ? "Quote approved. Payment before the start is still unpaid. " : "Quote approved. Nothing is paid before the work. ") + "Work order " + workOrder + ".");
-    await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.approved", subjectType: "job", subjectId: job.id, detail: { prepay, quoteId: quote.id } });
+  const workOrder = job.work_order || await takeNumber(db, "work-order", "WO-");
+  const quoteNumber = quote.quote_number || await takeNumber(db, "quote", "Q-");
+    const lockedFee = quote.commission_percent != null ? quote.commission_percent : await contractorCommissionPercent(db, quote.contractor_user_id, settings);
+    await withTransaction(db, async () => {
+      await db.prepare(`UPDATE jobs SET stage = 'approved', approved_cents = ?, awarded_quote_id = ?, contractor_user_id = ?, needs_prepay = ?, pay_after = ?, fewer_reason = ?, deposit_due_at = ?, deposit_reminded_at = '', work_order = ?, commission_percent = ? WHERE id = ?`).run(
+        quote.price_cents, quote.id, quote.contractor_user_id, prepay ? 1 : 0, prepay ? 0 : 1,
+        String(req.body?.fewerReason || ""), depositDue, workOrder, lockedFee, job.id
+      );
+      await db.prepare("UPDATE quotes SET status = 'awarded', quote_number = ? WHERE id = ?").run(quoteNumber, quote.id);
+      await addEvent(db, job.id, req.user.name, (prepay ? "Quote approved. Payment before the start is still unpaid. " : "Quote approved. Nothing is paid before the work. ") + "Work order " + workOrder + ".");
+      await audit(db, { actorId: req.user.id, organisationId: req.user.organisation_id, action: "job.approved", subjectType: "job", subjectId: job.id, detail: { prepay, quoteId: quote.id } });
+    });
     const urgent = job.urgency === "urgent" || job.urgency === "after_hours";
+    const payLine = prepay ? " Pay the deposit to confirm the booking." : " No deposit is required before work.";
+    await notifyUser(db, mail, config, quote.contractor_user_id, "offer", "Quote approved: " + job.title,
+      "Your quote on \"" + job.title + "\" was approved." + payLine);
     res.json({
-      stage: prepay ? "approved" : "paid",
+      stage: "approved",
       paid: false,
+      needsPrepay: prepay,
       urgent,
       urgentFeeCents: urgent ? settings.urgentFeeCents : 0,
-      commissionPercent: settings.commissionPercent,
+      commissionPercent: lockedFee,
       shownBeforeApproval: true
     });
   });
@@ -275,21 +388,33 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     if (!text || text.length > 500) return sendError(res, 400, "Write a message of up to 500 characters.");
     const booked = !!job.awarded_quote_id;
     if (!booked && hasContact(text)) return sendError(res, 400, "Phone numbers and emails cannot be shared before the job is booked.");
-    const contractorId = req.user.role === "contractor" ? req.user.id : String(req.body?.contractorId || "");
-    if (req.user.role === "contractor" && contractorId !== req.user.id) return sendError(res, 403, "You can only write in your own thread.");
-    if (!contractorId) return sendError(res, 400, "Choose the contractor this message is for.");
-    const onJob = await db.prepare("SELECT 1 AS ok FROM quotes WHERE job_id = ? AND contractor_user_id = ?").get(job.id, contractorId) || job.contractor_user_id === contractorId;
-    if (!onJob) return sendError(res, 400, "That contractor is not on this job.");
+    let contractorId;
+    if (req.user.role === "contractor") {
+      if (!booked) {
+        const quoted = await db.prepare("SELECT 1 AS ok FROM quotes WHERE job_id = ? AND contractor_user_id = ? AND status != 'withdrawn'").get(job.id, req.user.id);
+        if (!quoted) return sendError(res, 403, "Only contractors who have quoted can ask a question here.");
+      }
+      contractorId = req.user.id;
+    } else {
+      contractorId = String(req.body?.contractorId || "");
+      if (!contractorId) return sendError(res, 400, "Choose the contractor this message is for.");
+      const onJob = await db.prepare("SELECT 1 AS ok FROM quotes WHERE job_id = ? AND contractor_user_id = ? AND status != 'withdrawn'").get(job.id, contractorId)
+        || job.contractor_user_id === contractorId;
+      if (!onJob) return sendError(res, 400, "That contractor is not on this job.");
+    }
     const id = newId();
     const now = new Date().toISOString();
     await db.prepare(`INSERT INTO job_messages (id, job_id, contractor_user_id, author_user_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
       .run(id, job.id, contractorId, req.user.id, text, now);
     await addEvent(db, job.id, req.user.name, "Message sent.");
-    const recipients = req.user.role === "contractor"
-      ? await db.prepare(`SELECT DISTINCT users.id, users.email FROM users
-          JOIN building_assignments ON building_assignments.user_id = users.id
-          WHERE building_assignments.building_id = ? AND users.id != ?`).all(job.building_id, req.user.id)
-      : [await db.prepare("SELECT id, email FROM users WHERE id = ?").get(contractorId)].filter(Boolean);
+    let recipients;
+    if (req.user.role === "contractor") {
+      recipients = await db.prepare(`SELECT DISTINCT users.id, users.email FROM users
+        JOIN building_assignments ON building_assignments.user_id = users.id
+        WHERE building_assignments.building_id = ? AND users.id != ?`).all(job.building_id, req.user.id);
+    } else {
+      recipients = [await db.prepare("SELECT id, email FROM users WHERE id = ?").get(contractorId)].filter(Boolean);
+    }
     for (const person of recipients) {
       if (!person || person.id === req.user.id) continue;
       await deliverNotice(db, mail, config, {
@@ -327,15 +452,21 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
   app.post("/api/jobs/:id/challenge", requireJson, requireUser, async (req, res) => {
     const job = await visibleJob(db, req.user, req.params.id);
     if (!job || job.organisation_id !== req.user.organisation_id) return sendError(res, 404, "That job is not on your account.");
-    if (job.stage !== "review0" && job.stage !== "review1") return sendError(res, 400, "The work is not in review.");
+    const allowed = nextChallengeStage(job);
+    if (allowed.error) return sendError(res, 400, allowed.error);
     if (!Array.isArray(req.body?.items) || !req.body.items.length) return sendError(res, 400, "Choose at least one item to challenge.");
     const items = req.body.items.map(item => String(item).slice(0, 200)).slice(0, 20);
     const note = String(req.body?.note || "").slice(0, 500);
+    const photoStage = challengeStageForReview(job.stage);
+    const photos = await db.prepare("SELECT id FROM job_evidence WHERE job_id = ? AND stage = ? AND kind = 'photo'").all(job.id, photoStage);
+    if (!photos.length) return sendError(res, 400, "Add at least one photo showing what is wrong before you challenge. The review window is 72 hours.");
     const rounds = JSON.parse(job.challenges || "[]");
-    rounds.push({ items, note, at: new Date().toISOString() });
-    const next = job.stage === "review0" ? "fix1" : "fix2";
+    rounds.push({ items, note, at: new Date().toISOString(), photoIds: photos.map(row => row.id) });
+    const next = allowed.stage;
     await db.prepare("UPDATE jobs SET stage = ?, challenges = ? WHERE id = ?").run(next, JSON.stringify(rounds), job.id);
     await addEvent(db, job.id, req.user.name, "Manager challenged: " + items.join(", ") + ".");
+    await notifyUser(db, mail, config, job.contractor_user_id, "review", "Fix requested: " + job.title,
+      req.user.name + " asked for a fix on \"" + job.title + "\": " + items.join(", ") + ".");
     res.json({ stage: next, round: rounds.length });
   });
 
@@ -346,9 +477,11 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const missing = await evidenceGap(db, job);
     if (missing) return sendError(res, 400, missing);
     if (job.stage === "fix2") {
-      await db.prepare("UPDATE jobs SET stage = 'accepted' WHERE id = ?").run(job.id);
-      await addEvent(db, job.id, req.user.name, "The final fix was submitted. The work counts as accepted. The money is not released by this button.");
-      return res.json({ stage: "accepted", paid: false });
+      const held = await releaseJobPayments(db, config, job);
+      await db.prepare("UPDATE jobs SET stage = 'released' WHERE id = ?").run(job.id);
+      await addEvent(db, job.id, req.user.name,
+        "The final fix was submitted. Payment was released. The platform does not judge disputes—take any further concern up with the contractor outside the app.");
+      return res.json({ stage: "released", paid: held.length > 0, released: held.length });
     }
     const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
     const region = await regionOf(db, building);
@@ -357,6 +490,9 @@ export function registerJobRoutes(app, { db, config = {}, mail, sendError, requi
     const stage = job.stage === "fix1" ? "review1" : "review0";
     await db.prepare("UPDATE jobs SET stage = ?, review_ends_at = ? WHERE id = ?").run(stage, end.at, job.id);
     await addEvent(db, job.id, req.user.name, "Work submitted. The review stays open until " + end.at + (end.extended ? " because the 72 hours land on a weekend or public holiday." : "."));
+    const reviewJob = await jobById(db, job.id);
+    await notifyBuildingManagers(db, mail, config, reviewJob, "review", "Review window open: " + job.title,
+      req.user.name + " submitted work on \"" + job.title + "\". Accept or challenge before " + end.at + ".");
     res.json({ stage, reviewEndsAt: end.at, extended: end.extended });
   });
 }
@@ -371,7 +507,7 @@ function safetyAnswers(raw) {
 }
 
 async function evidenceBundle(db, jobId) {
-  const bundle = { before: [], after: [], fix1: [], fix2: [] };
+  const bundle = { before: [], after: [], fix1: [], fix2: [], challenge1: [], challenge2: [] };
   const rows = await db.prepare("SELECT * FROM job_evidence WHERE job_id = ? ORDER BY created_at").all(jobId);
   for (const row of rows) {
     if (!bundle[row.stage]) continue;
@@ -415,6 +551,7 @@ async function visibleJob(db, user, id) {
     return null;
   }
   if (user.role === "contractor") {
+    if (job.stage === "draft") return null;
     if (job.contractor_user_id === user.id) return job;
     if (job.stage === "open") return job;
   }
@@ -431,6 +568,27 @@ function tiersOf(building) {
 
 async function addEvent(db, jobId, actor, body) {
   await db.prepare("INSERT INTO job_events (job_id, at, actor_name, body) VALUES (?, ?, ?, ?)").run(jobId, new Date().toISOString(), actor, body);
+}
+
+async function contractorPeerNames(db, jobId, viewerId) {
+  const rows = await db.prepare(`SELECT DISTINCT users.name FROM quotes
+    JOIN users ON users.id = quotes.contractor_user_id
+    WHERE quotes.job_id = ? AND quotes.status != 'withdrawn' AND quotes.contractor_user_id != ?`).all(jobId, viewerId);
+  return new Set(rows.map(row => row.name));
+}
+
+async function timelineForJob(db, job, user) {
+  const rows = await db.prepare("SELECT at, actor_name, body FROM job_events WHERE job_id = ? ORDER BY id").all(job.id);
+  if (user.role !== "contractor") {
+    return rows.map(event => ({ t: event.at, who: event.actor_name, text: event.body, x: event.body }));
+  }
+  const peers = await contractorPeerNames(db, job.id, user.id);
+  return rows.filter(event => {
+    if (event.actor_name === user.name) return true;
+    if (peers.has(event.actor_name)) return false;
+    if (/Offer sent for \$/.test(event.body) && event.actor_name !== user.name) return false;
+    return true;
+  }).map(event => ({ t: event.at, who: event.actor_name, text: event.body, x: event.body }));
 }
 
 function todayIn(timeZone) {
@@ -455,7 +613,7 @@ async function regionOf(db, building) {
   return { id: region?.id || "AU-VIC", timeZone: region?.time_zone || "Australia/Melbourne" };
 }
 
-async function workspace(db, user, query = "") {
+async function workspace(db, user, config = {}, query = "") {
   let jobs;
   if (user.role === "contractor") {
     jobs = await db.prepare("SELECT * FROM jobs WHERE stage = 'open' OR contractor_user_id = ?").all(user.id);
@@ -477,37 +635,72 @@ async function workspace(db, user, query = "") {
   const quotes = [];
   const contractors = new Map();
   const clientJobs = [];
-  for (const job of jobs) clientJobs.push(await clientJob(db, job, user, quotes, contractors));
-  return { jobs: clientJobs, quotes, contractors: [...contractors.values()] };
+  const favourites = MANAGER.has(user.role) ? await favouritesForOrganisation(db, user.organisation_id) : {};
+  for (const job of jobs) clientJobs.push(await clientJob(db, job, user, quotes, contractors, config, favourites));
+  const people = [...contractors.values()];
+  for (const [contractorId, fav] of Object.entries(favourites)) {
+    if (contractors.has(contractorId)) {
+      const entry = contractors.get(contractorId);
+      entry.favourite = true;
+      entry.favouriteNote = fav.note || "";
+    }
+  }
+  return {
+    jobs: clientJobs,
+    quotes,
+    contractors: user.role === "contractor" ? people.filter(person => person.id === user.id) : people,
+    contractorFavourites: favourites
+  };
 }
 
-async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
+async function clientJob(db, job, user, quotes = [], contractors = new Map(), config = {}, favourites = {}) {
   const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
   const booked = job.contractor_user_id && (user.role !== "contractor" || job.contractor_user_id === user.id);
   const showAddress = user.role !== "contractor" || (job.contractor_user_id === user.id && job.stage !== "open");
+  const approximate = user.role === "contractor" && !showAddress;
+  const areaCentre = approximate ? centreOf(building.postcode || "") : null;
   const payload = JSON.parse(job.payload || "{}");
   const rows = (await db.prepare("SELECT * FROM quotes WHERE job_id = ? AND status != 'withdrawn'").all(job.id))
     .filter(quote => user.role !== "contractor" || quote.contractor_user_id === user.id);
   for (const quote of rows) {
     const person = await db.prepare("SELECT * FROM users WHERE id = ?").get(quote.contractor_user_id);
-    const home = centreOf(person.base_postcode || "");
-    contractors.set(person.id, {
-      id: person.id,
-      name: person.name,
-      trades: JSON.parse(person.trades || "[]"),
-      years: 0,
-      gst: !!person.gst_registered,
-      abn: person.abn,
-      licence: "Licence details are checked by staff",
-      licenceUntil: "2099-01-01",
-      insuranceUntil: "2099-01-01",
-      description: person.business_name,
-      postcode: person.base_postcode || "",
-      lat: home ? home.lat : null,
-      lng: home ? home.lng : null,
-      consentPublic: true,
-      sample: false
-    });
+    if (!contractors.has(person.id)) {
+      const home = centreOf(person.base_postcode || "");
+      const status = await contractorVerification(db, person.id, config);
+      const managerView = ["building_manager", "oc_manager", "property_manager"].includes(user.role);
+      const entry = {
+        id: person.id,
+        name: person.name,
+        verified: status.verified,
+        badge: managerView ? (status.verified ? "Verified" : "") : status.badge,
+        description: person.business_name,
+        years: 0,
+        consentPublic: true,
+        sample: false
+      };
+      if (!managerView) {
+        Object.assign(entry, {
+          trades: JSON.parse(person.trades || "[]"),
+          gst: !!person.gst_registered,
+          abn: person.abn,
+          licence: status.licenceLabel,
+          licenceUntil: status.licenceExpiry || "",
+          insuranceUntil: status.insuranceExpiry || "",
+          cover: status.coverMillions || 0,
+          postcode: person.base_postcode || "",
+          lat: home ? home.lat : null,
+          lng: home ? home.lng : null
+        });
+      } else {
+        entry.trades = JSON.parse(person.trades || "[]");
+      }
+      const fav = favourites[person.id];
+      if (fav) {
+        entry.favourite = true;
+        entry.favouriteNote = fav.note || "";
+      }
+      contractors.set(person.id, entry);
+    }
     quotes.push({
       id: quote.id,
       jobId: job.id,
@@ -523,7 +716,8 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
       depositType: quote.deposit_type,
       status: quote.status || "open",
       declineReason: quote.decline_reason || "",
-      number: quote.quote_number || ""
+      number: quote.quote_number || "",
+      commissionPercent: quote.commission_percent != null ? quote.commission_percent : null
     });
   }
   return {
@@ -540,8 +734,15 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
     safety: payload.safety || ["no", "no", "no", "no", "no", "no", "no"],
     urgency: job.urgency,
     date: payload.date || "",
+    insuranceMillions: await jobInsuranceRequirementMillions(db, config, job, building),
     quoteDeadline: job.quote_deadline || "",
     workOrder: job.work_order || "",
+    budgetCodeId: job.budget_code_id || "",
+    locationId: showAddress ? (job.location_id || "") : "",
+    locationName: showAddress ? await locationLabel(db, job.location_id) : "",
+    assetId: job.asset_id || "",
+    asset: await assetForClient(db, user, config, job),
+    equipmentPhotos: await equipmentPhotosForJob(db, user, config, job),
     variations: (await db.prepare("SELECT * FROM job_variations WHERE job_id = ? ORDER BY created_at").all(job.id)).map(row => ({
       id: row.id, number: row.number, amount: row.amount_cents / 100, reason: row.reason, status: row.status, declineReason: row.decline_reason
     })),
@@ -556,11 +757,18 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
     messages: (await db.prepare(`SELECT job_messages.id, job_messages.body, job_messages.created_at, job_messages.contractor_user_id, users.name AS author
       FROM job_messages JOIN users ON users.id = job_messages.author_user_id
       WHERE job_messages.job_id = ? ORDER BY job_messages.created_at`).all(job.id))
-      .filter(row => user.role !== "contractor" || row.contractor_user_id === user.id)
+      .filter(row => {
+        if (user.role !== "contractor") return true;
+        return row.contractor_user_id === user.id;
+      })
       .map(row => ({ id: row.id, contractorId: row.contractor_user_id, author: row.author, text: row.body, at: row.created_at })),
+    messagesShared: false,
     closeState: job.closed_at ? "closed" : (await closeReady(db, job)).ok ? "ready" : "",
     closedAt: job.closed_at || "",
     stage: job.stage,
+    complianceReview: !!job.compliance_review,
+    reviewEndsAt: job.review_ends_at || "",
+    depositDueAt: job.deposit_due_at || "",
     postedAt: Date.parse(job.created_at) || Date.now(),
     access: showAddress ? building.access_note : "",
     phone: showAddress ? (payload.phone || "") : "",
@@ -570,7 +778,7 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
     needsPrepay: !!job.needs_prepay,
     fundsStatus: await fundsStatus(db, job),
     approved: (job.approved_cents || 0) / 100,
-    timeline: (await db.prepare("SELECT at, actor_name, body FROM job_events WHERE job_id = ? ORDER BY id").all(job.id)).map(event => ({ t: event.at, who: event.actor_name, text: event.body, x: event.body })),
+    timeline: await timelineForJob(db, job, user),
     evidence: await evidenceBundle(db, job.id),
     challenges: JSON.parse(job.challenges || "[]"),
     arrival: job.arrival_status || null,
@@ -578,15 +786,19 @@ async function clientJob(db, job, user, quotes = [], contractors = new Map()) {
     arrivalAt: job.arrival_at ? Date.parse(job.arrival_at) : null,
     arrivalDistance: job.arrival_distance_m,
     arrivalConfirmed: job.arrival_confirmed === 1,
+    arrivalReleaseDueAt: job.arrival_release_due_at || "",
+    arrivalDisputed: !!job.arrival_dispute_at,
+    arrivalDisputeReason: job.arrival_dispute_reason || "",
+    depositArrivalReleased: !!(await db.prepare("SELECT 1 AS ok FROM payments WHERE job_id = ? AND release_on = 'arrival' AND status = 'succeeded' AND released_at != ''").get(job.id)),
     safetyOnSite: safetyAnswers(job.safety_answers),
     stoppedUnsafe: job.stopped_unsafe === 1,
     place: {
       buildingName: showAddress ? building.name : building.suburb,
       streetNumber: showAddress ? building.street_number : "",
-      street: building.street,
+      street: showAddress ? building.street : "",
       suburb: building.suburb,
-      lat: building.lat,
-      lng: building.lng,
+      lat: showAddress ? building.lat : (areaCentre ? areaCentre.lat : null),
+      lng: showAddress ? building.lng : (areaCentre ? areaCentre.lng : null),
       oc: showAddress ? building.oc_plan : "",
       access: showAddress ? building.access_note : "",
       open: building.open_time,

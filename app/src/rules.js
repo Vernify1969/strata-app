@@ -101,6 +101,14 @@ function addIsoDays(iso, days) {
   return date.toISOString().slice(0, 10);
 }
 
+export function calendarAddDays(iso, days) {
+  return addIsoDays(iso, days);
+}
+
+export function wallClockToUtc(isoDay, hm, timeZone) {
+  return new Date(zonedTimeToMs(isoDay, hm, timeZone)).toISOString();
+}
+
 function weekday(iso) {
   const [year, month, day] = iso.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
@@ -137,6 +145,30 @@ export function reviewEndsAt(startMs, holidays, timeZone = "Australia/Melbourne"
   let day = parts.iso;
   do { day = addIsoDays(day, 1); } while (!isWorkingDay(day, holidays));
   return { at: new Date(zonedTimeToMs(day, "17:00", timeZone)).toISOString(), extended: true, localDay: day };
+}
+
+export function nextChallengeStage(job) {
+  let rounds = [];
+  try {
+    rounds = JSON.parse(job.challenges || "[]");
+  } catch {
+    rounds = [];
+  }
+  if (!Array.isArray(rounds)) rounds = [];
+  if (rounds.length >= 2) {
+    return {
+      error: "This job already has one fix and a final fix. The platform does not run further challenges. Take any dispute up with the contractor outside the app."
+    };
+  }
+  if (job.stage === "review0") {
+    if (rounds.length > 0) return { error: "Wait for the contractor to hand in the first fix inside the app." };
+    return { stage: "fix1" };
+  }
+  if (job.stage === "review1") {
+    if (rounds.length !== 1) return { error: "The first fix must be reviewed before a final fix can be requested." };
+    return { stage: "fix2" };
+  }
+  return { error: "The work is not in review." };
 }
 
 export function depositAllowed(type, capPercent) {

@@ -1,8 +1,11 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
-import { moneySettings } from "./payments.js";
-import { feeOfCents } from "./rules.js";
+import { feePercentForJob, moneySettings } from "./payments.js";
+import { feeOfCents, gstInCents } from "./rules.js";
 import { saveObject, readObject } from "./storage.js";
+import { APP_NAME } from "./branding.js";
+import { MAX_UPLOAD_BYTES, dataUrlByteLength } from "./upload-limits.js";
+import { sendPdf } from "./pdf-export.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 
@@ -103,6 +106,22 @@ export function registerJobPaperRoutes(app, { db, config, sendError, requireUser
     res.send(variationPage(db, job, row));
   });
 
+  for (const kind of ["work-order", "quote", "invoice", "fee"]) {
+    app.get("/api/jobs/:id/documents/" + kind + ".pdf", requireUser, async (req, res) => {
+      const job = await seen(db, req.user, req.params.id);
+      if (!job || !job.work_order) return sendError(res, 404, "That job has no work order yet.");
+      if (req.user.role === "contractor" && kind === "fee" && job.contractor_user_id !== req.user.id) {
+        return sendError(res, 403, "The fee invoice goes to the contractor only.");
+      }
+      if (kind === "fee" && req.user.role !== "contractor" && req.user.role !== "platform_owner") {
+        return sendError(res, 403, "The fee invoice goes to the contractor only.");
+      }
+      const lines = await documentLines(db, config, job, kind);
+      if (!lines) return sendError(res, 404, "That document is not available.");
+      sendPdf(res, lines, kind + "-" + job.work_order + ".pdf");
+    });
+  }
+
   app.get("/api/jobs/:id/documents/:kind", requireUser, async (req, res) => {
     const job = await seen(db, req.user, req.params.id);
     if (!job || !job.work_order) return sendError(res, 404, "That job has no work order yet.");
@@ -122,7 +141,6 @@ export function registerJobPaperRoutes(app, { db, config, sendError, requireUser
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(page);
   });
-
 }
 
 async function decideInvoice(db, req, res, sendError, status, event) {
@@ -144,7 +162,11 @@ async function storeFile(config, data, fileName) {
   const match = /^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/.exec(data);
   if (!match) return { error: "That file could not be read." };
   const bytes = Buffer.from(match[2], "base64");
-  if (!bytes.length || bytes.length > 8 * 1024 * 1024) return { error: "That file is empty or too large." };
+  if (!bytes.length) return { error: "That file is empty or too large." };
+  if (typeof data === "string" && data.startsWith("data:") && dataUrlByteLength(data) > MAX_UPLOAD_BYTES) {
+    return { error: "That file is empty or too large." };
+  }
+  if (bytes.length > MAX_UPLOAD_BYTES) return { error: "That file is empty or too large." };
   const id = newId();
   const name = "invoice-" + id;
   await saveObject(config, "photo", name, bytes, match[1]);
@@ -202,7 +224,8 @@ async function workOrderPage(db, job) {
 <h2>To</h2><p>${esc(contractor?.name || "")}</p><h2>Site</h2><p>${esc(building.name)}<br>${esc(building.street_number)} ${esc(building.street)}, ${esc(building.suburb)}</p><p>${esc(job.area)}</p>
 <h2>The job</h2><p><strong>${esc(job.title)}</strong></p><p>${esc(job.instructions)}</p><ul>${scope}</ul>${extraLines}
 <p>Agreed price ${money(job.approved_cents)}</p><p>Quote ${esc(quote?.quote_number || "")}</p>
-<p class="muted">Send your tax invoice for this work order through TaskSpeck Strata. The amount should match the agreed price.</p>`);
+<p class="muted">Managers and contractors open this work order from the job. The quote and invoice use the same details.</p>
+<p class="muted">Send your tax invoice for this work order through ${APP_NAME}. The amount should match the agreed price.</p>`);
 }
 
 async function quotePage(db, job) {
@@ -211,7 +234,7 @@ async function quotePage(db, job) {
   const scope = JSON.parse(quote?.scope || "[]").map(item => "<li>" + esc(item) + "</li>").join("");
   return page("Quote " + (quote?.quote_number || ""), `<p class="muted">Quote</p><h1>${esc(quote?.quote_number || "Quote")}</h1>
 <p>From ${esc(contractor?.name || "")}</p><p><strong>${esc(job.title)}</strong></p><ul>${scope}</ul><p>Total ${money(quote?.price_cents)}</p>
-<p class="muted">If this quote is approved, the work order uses the same details.</p>`);
+<p class="muted">Managers and contractors open this quote from the job. If it is approved, the work order and invoice use the same details.</p>`);
 }
 
 function variationPage(db, job, row) {
@@ -223,22 +246,99 @@ async function invoicePage(db, job) {
   const row = await db.prepare("SELECT * FROM job_invoices WHERE job_id = ? AND status != 'returned' ORDER BY created_at DESC LIMIT 1").get(job.id)
     || await db.prepare("SELECT * FROM job_invoices WHERE job_id = ? ORDER BY created_at DESC LIMIT 1").get(job.id);
   if (!row) return null;
-  return page("Invoice " + row.number, `<p class="muted">Invoice</p><h1>${esc(row.number)}</h1>
-<p>${esc(job.title)} · ${esc(job.work_order)}</p><p>Amount ${money(row.amount_cents)}</p><p>Status ${esc(row.status)}</p>
+  const gstBlock = row.gst
+    ? `<p>GST included: ${money(gstInCents(row.amount_cents))}</p><p><strong>Tax invoice</strong> from the contractor.</p>`
+    : "<p>No GST shown on this invoice.</p>";
+  return page((row.gst ? "Tax invoice " : "Invoice ") + row.number, `<p class="muted">${row.gst ? "Tax invoice" : "Invoice"}</p><h1>${esc(row.number)}</h1>
+<p>${esc(job.title)} · ${esc(job.work_order)}</p><p>Amount ${money(row.amount_cents)}</p>${gstBlock}<p>Status ${esc(row.status)}</p>
 <p>File ${esc(row.original_name || "uploaded invoice")}</p>${row.return_reason ? "<p>" + esc(row.return_reason) + "</p>" : ""}
-<p class="muted">The uploaded file is stored with the job. This page is the printable copy.</p>`);
+<p class="muted">Managers and contractors open this invoice from the job. The uploaded file is stored with the job. This page is the printable copy.</p>`);
 }
 
 async function feePage(db, config, job) {
   const settings = await moneySettings(db, config);
-  const fee = feeOfCents(job.approved_cents || 0, settings.commissionPercent, settings.gstOnFee);
+  const commissionPercent = await feePercentForJob(db, job, settings);
+  const fee = feeOfCents(job.approved_cents || 0, commissionPercent, settings.gstOnFee);
   const number = "TS-" + String(job.work_order || "").replace(/^WO-/, "");
   const gstLine = settings.gstOnFee
     ? `<p>GST on the fee ${money(fee.gst)}. This is a tax invoice.</p>`
     : "<p>GST on the fee: not charged. The platform is not registered for GST, so this is not a tax invoice yet.</p>";
-  return page(number, `<p class="muted">TaskSpeck Strata</p><h1>${settings.gstOnFee ? "Tax invoice" : "Invoice"} ${esc(number)}</h1>
+  return page(number, `<p class="muted">${APP_NAME}</p><h1>${settings.gstOnFee ? "Tax invoice" : "Invoice"} ${esc(number)}</h1>
 <p>Platform fee on ${esc(job.work_order)}</p><p>${esc(job.title)}</p>
-<p>Agreed price ${money(job.approved_cents)}</p><p>Platform fee (${settings.commissionPercent}%) ${money(fee.fee)}</p>
+<p>Agreed price ${money(job.approved_cents)}</p><p>Platform fee (${commissionPercent}%) ${money(fee.fee)}</p>
 ${gstLine}
 <p>The fee is taken from the contractor’s payout. The manager does not receive this invoice and pays no fee.</p>`);
+}
+
+async function documentLines(db, config, job, kind) {
+  if (kind === "work-order") return await workOrderLines(db, job);
+  if (kind === "quote") return await quoteLines(db, job);
+  if (kind === "invoice") return await invoiceLines(db, job);
+  if (kind === "fee") return await feeLines(db, config, job);
+  return null;
+}
+
+async function workOrderLines(db, job) {
+  const building = await db.prepare("SELECT * FROM buildings WHERE id = ?").get(job.building_id);
+  const contractor = await db.prepare("SELECT * FROM users WHERE id = ?").get(job.contractor_user_id);
+  const quote = await db.prepare("SELECT * FROM quotes WHERE id = ?").get(job.awarded_quote_id);
+  const scope = JSON.parse(quote?.scope || "[]");
+  const extras = await db.prepare("SELECT * FROM job_variations WHERE job_id = ? AND status = 'approved'").all(job.id);
+  const lines = [
+    "Work order " + job.work_order,
+    "To: " + (contractor?.name || ""),
+    "Site: " + [building.name, building.street_number, building.street, building.suburb].filter(Boolean).join(" "),
+    "Area: " + (job.area || ""),
+    "Job: " + job.title,
+    job.instructions || ""
+  ];
+  scope.forEach(item => lines.push("- " + item));
+  extras.forEach(row => lines.push("Extra " + row.number + ": " + money(row.amount_cents) + " — " + row.reason));
+  lines.push("Agreed price " + money(job.approved_cents), "Quote " + (quote?.quote_number || ""));
+  return lines;
+}
+
+async function quoteLines(db, job) {
+  const quote = await db.prepare("SELECT * FROM quotes WHERE id = ?").get(job.awarded_quote_id);
+  if (!quote) return null;
+  const contractor = await db.prepare("SELECT * FROM users WHERE id = ?").get(quote.contractor_user_id);
+  const scope = JSON.parse(quote.scope || "[]");
+  const lines = [
+    "Quote " + (quote.quote_number || ""),
+    "From: " + (contractor?.name || ""),
+    "Job: " + job.title,
+    "Total " + money(quote.price_cents)
+  ];
+  scope.forEach(item => lines.push("- " + item));
+  return lines;
+}
+
+async function invoiceLines(db, job) {
+  const row = await db.prepare("SELECT * FROM job_invoices WHERE job_id = ? AND status != 'returned' ORDER BY created_at DESC LIMIT 1").get(job.id)
+    || await db.prepare("SELECT * FROM job_invoices WHERE job_id = ? ORDER BY created_at DESC LIMIT 1").get(job.id);
+  if (!row) return null;
+  return [
+    "Invoice " + row.number,
+    job.title + " · " + job.work_order,
+    "Amount " + money(row.amount_cents),
+    "Status " + row.status,
+    "File " + (row.original_name || "uploaded invoice"),
+    row.return_reason || ""
+  ].filter(Boolean);
+}
+
+async function feeLines(db, config, job) {
+  const settings = await moneySettings(db, config);
+  const commissionPercent = await feePercentForJob(db, job, settings);
+  const fee = feeOfCents(job.approved_cents || 0, commissionPercent, settings.gstOnFee);
+  const number = "TS-" + String(job.work_order || "").replace(/^WO-/, "");
+  const lines = [
+    settings.gstOnFee ? "Tax invoice " + number : "Invoice " + number,
+    "Platform fee on " + job.work_order,
+    job.title,
+    "Agreed price " + money(job.approved_cents),
+    "Platform fee (" + commissionPercent + "%) " + money(fee.fee)
+  ];
+  lines.push(settings.gstOnFee ? "GST on the fee " + money(fee.gst) : "GST on the fee: not charged");
+  return lines;
 }

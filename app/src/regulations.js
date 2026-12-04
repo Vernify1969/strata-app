@@ -1,6 +1,6 @@
 import { newId } from "./ids.js";
 
-export const DISCLAIMER = "General information, not legal advice. Check the source or ask a qualified professional.";
+export const DISCLAIMER = "General information only, not legal advice.";
 export const CHECKED = "2026-11-18";
 
 const CLASSES = {
@@ -269,16 +269,20 @@ export async function searchSources(db, query, buildingClass = "") {
 export function citedAnswer(sources) {
   if (!sources.length) {
     return {
-      text: "I could not find a stored official source for that. I will not guess a rule. Check the Victorian Building Authority (https://www.vba.vic.gov.au/) or the Victorian legislation site (https://www.legislation.vic.gov.au/).",
+      text: "I could not find that in the approved Victoria sources. I will not guess a rule or a section number. Try rephrasing, or check the regulator or a solicitor.\n\nJurisdiction: Victoria, Australia\nGeneral information only, not legal advice.",
       citations: [],
       disclaimer: DISCLAIMER,
       sourced: false
     };
   }
-  const text = sources.map(source => `${source.excerpt}\nSource: ${source.title}, ${source.section}. ${source.url} Last checked ${source.lastChecked}.`).join("\n\n");
+  const body = sources.map(source => `${source.excerpt}`).join("\n\n");
+  const footer = sources.map(source =>
+    `Jurisdiction: Victoria, Australia\nSource: ${source.title} — ${source.url}\nSection: ${source.section}\nLast checked: ${source.lastChecked}\nGeneral information only, not legal advice.`
+  ).join("\n\n");
+  const text = body + "\n\n" + footer;
   return {
     text,
-    citations: sources.map(source => ({ title: source.title, url: source.url, section: source.section, lastChecked: source.lastChecked })),
+    citations: sources.map(source => ({ title: source.title, url: source.url, section: source.section, lastChecked: source.lastChecked, jurisdiction: "Victoria, Australia" })),
     disclaimer: DISCLAIMER,
     sourced: true
   };

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { client, dayOffset, lastLink, startApp } from "./helpers.js";
+import { client, dayOffset, lastLink, startApp, TINY_JPEG, MINIMAL_MP4 } from "./helpers.js";
 import { remindOpenReviews } from "../src/maintenance.js";
 
 async function signIn(api, server, details) {
@@ -52,17 +52,18 @@ test("arrival, evidence and a safety stop are saved, and the review reminder goe
     assert.equal((await plumber("POST", "/api/jobs/" + id + "/safety", { answers: ["yes", "yes", "yes", "yes", "yes"] })).status, 200);
     assert.equal((await plumber("POST", "/api/jobs/" + id + "/start", {})).json.stage, "onsite");
 
-    assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng, far: true })).status, 400);
+    assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng, far: true, data: TINY_JPEG })).status, 400);
     for (let n = 0; n < 3; n += 1) {
-      assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng })).status, 201);
-      assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "photo", lat: building.lat, lng: building.lng })).status, 201);
+      assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "before", kind: "photo", lat: building.lat, lng: building.lng, data: TINY_JPEG })).status, 201);
+      assert.equal((await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "photo", lat: building.lat, lng: building.lng, data: TINY_JPEG })).status, 201);
     }
-    const video = await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "video", lat: building.lat, lng: building.lng });
+    const video = await plumber("POST", "/api/jobs/" + id + "/evidence", { stage: "after", kind: "video", lat: building.lat, lng: building.lng, data: MINIMAL_MP4 });
     assert.equal(video.status, 201);
     const file = await plumber("GET", "/api/jobs/" + id + "/evidence/" + video.json.id);
     assert.equal(file.status, 200);
     const submitted = await plumber("POST", "/api/jobs/" + id + "/submit-work", {});
     assert.equal(submitted.json.stage, "review0");
+    assert.equal((await alex("POST", "/api/jobs/" + id + "/challenge-evidence", { data: TINY_JPEG })).status, 201);
     const challenged = await alex("POST", "/api/jobs/" + id + "/challenge", { items: ["Replace the washer"], note: "It still drips" });
     assert.equal(challenged.json.stage, "fix1");
     assert.equal((await alex("GET", "/api/jobs/" + id)).json.job.challenges[0].note, "It still drips");
@@ -70,7 +71,7 @@ test("arrival, evidence and a safety stop are saved, and the review reminder goe
     const stopped = await book("Unsafe stair");
     const unsafe = await plumber("POST", "/api/jobs/" + stopped + "/unsafe", {});
     assert.equal(unsafe.json.strike, false);
-    assert.equal(unsafe.json.stage, "paid");
+    assert.equal(unsafe.json.stage, "approved");
 
     const db = new DatabaseSync(server.config.databasePath, { readOnly: true });
     assert.ok(db.prepare("PRAGMA user_version").get().user_version >= 22);
@@ -78,8 +79,8 @@ test("arrival, evidence and a safety stop are saved, and the review reminder goe
     db.close();
     const openDb = server.app.locals.db;
     openDb.prepare("UPDATE jobs SET stage = 'review0', review_ends_at = ?, review_reminded_at = '' WHERE id = ?").run(new Date(Date.now() + 20 * 3600 * 1000).toISOString(), id);
-    assert.equal(await remindOpenReviews(openDb, server.app.locals.mail, new Date()), 1);
-    assert.equal(await remindOpenReviews(openDb, server.app.locals.mail, new Date()), 0);
+    assert.equal(await remindOpenReviews(openDb, server.app.locals.mail, server.config, new Date()), 1);
+    assert.equal(await remindOpenReviews(openDb, server.app.locals.mail, server.config, new Date()), 0);
     const mail = server.app.locals.mail.readAll();
     assert.ok(mail.some(item => item.to === "alex@harbour.example" && item.subject === "24 hours left to review the work"));
     const record = await alex("GET", "/api/jobs/" + id + "/evidence.txt");

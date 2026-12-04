@@ -1,8 +1,9 @@
 import { audit } from "./db.js";
 import { newId } from "./ids.js";
-import { moneySettings, releaseJobPayments, releasePrepaidOnArrival } from "./payments.js";
+import { feePercentForJob, moneySettings, releaseJobPayments } from "./payments.js";
 import { feeOfCents } from "./rules.js";
 import { liveKeyProblem } from "./security-gate.js";
+import { APP_NAME } from "./branding.js";
 
 const MANAGER = new Set(["building_manager", "oc_manager", "property_manager"]);
 
@@ -41,7 +42,7 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
     await mail.send({
       to,
       subject: (again ? "Payment request sent again: " : "Payment request ") + row.number,
-      text: `Please pay ${money(row.amount_cents)} for ${job.title}. Payment request ${row.number}. Due ${row.due_on}. Pay only through the app. TaskSpeck Strata does not send bank details.`
+      text: `Please pay ${money(row.amount_cents)} for ${job.title}. Payment request ${row.number}. Due ${row.due_on}. Pay only through the app. ${APP_NAME} does not send bank details.`
     });
     await db.prepare("UPDATE payment_requests SET status = 'sent', payer_email = ?, sent_at = ?, failure_reason = '' WHERE id = ?").run(to, new Date().toISOString(), row.id);
     await addEvent(db, job.id, req.user.name, (again ? "Sent payment request again: " : "Sent payment request ") + row.number + ".");
@@ -61,14 +62,14 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
     const fail = req.body?.outcome === "fail";
     const live = liveKeyProblem(config.stripeSecretKey, config.stripePublishableKey);
     if (live) return sendError(res, 400, live);
-    const split = feeOfCents(row.amount_cents, settings.commissionPercent, settings.gstOnFee);
+    const commissionPercent = await feePercentForJob(db, job, settings);
+    const split = feeOfCents(row.amount_cents, commissionPercent, settings.gstOnFee);
     const id = newId();
     const now = new Date().toISOString();
     const releaseOn = row.kind === "final" ? "complete" : "arrival";
-    const simulate = fail || !!config.demoMode || !config.stripeSecretKey;
     let providerRef = "test_" + id;
-    let status = fail ? "failed" : "succeeded";
-    if (!simulate) {
+    let status = fail ? "failed" : "requires_payment";
+    if (!fail && config.stripeSecretKey) {
       const Stripe = (await import("stripe")).default;
       const stripe = new Stripe(config.stripeSecretKey);
       const intent = await stripe.paymentIntents.create({
@@ -78,7 +79,6 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
         metadata: { jobId: job.id, paymentId: id, requestId: row.id }
       }, { idempotencyKey: key });
       providerRef = intent.id;
-      status = "requires_payment";
     }
     await db.prepare(`INSERT INTO payments (id, job_id, organisation_id, amount_cents, fee_cents, net_cents, status, idempotency_key, provider_ref, holder, created_at, kind, urgent_fee_cents, authorize_expires_at, release_on, failure_reason)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, 0, ?, ?, ?)`).run(
@@ -90,16 +90,8 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
       await addEvent(db, job.id, req.user.name, "Payment failed for " + row.number + ". Nothing was taken. You can try again.");
       return res.status(402).json({ failed: true, reason: "The card was declined.", request: publicRequest(await db.prepare("SELECT * FROM payment_requests WHERE id = ?").get(row.id)), repeated: false });
     }
-    if (status !== "succeeded") {
-      await db.prepare("UPDATE payment_requests SET payment_id = ? WHERE id = ?").run(id, row.id);
-      await addEvent(db, job.id, req.user.name, "Payment started for " + row.number + ". Stripe has not confirmed it yet.");
-      return res.status(201).json({ ...publicPayment(await db.prepare("SELECT * FROM payments WHERE id = ?").get(id)), request: publicRequest(await db.prepare("SELECT * FROM payment_requests WHERE id = ?").get(row.id)), repeated: false });
-    }
-    await db.prepare("UPDATE payment_requests SET status = 'paid', paid_at = ?, payment_id = ?, failure_reason = '' WHERE id = ?").run(now, id, row.id);
-    if (row.kind !== "final" && job.stage === "approved") await db.prepare("UPDATE jobs SET stage = 'paid' WHERE id = ?").run(job.id);
-    const freshJob = await db.prepare("SELECT * FROM jobs WHERE id = ?").get(job.id);
-    if (freshJob.arrival_confirmed === 1) await releasePrepaidOnArrival(db, config, freshJob);
-    await addEvent(db, job.id, req.user.name, "Payment received for " + row.number + ".");
+    await db.prepare("UPDATE payment_requests SET payment_id = ? WHERE id = ?").run(id, row.id);
+    await addEvent(db, job.id, req.user.name, "Payment started for " + row.number + ". Stripe has not confirmed it yet.");
     res.status(201).json({ ...publicPayment(await db.prepare("SELECT * FROM payments WHERE id = ?").get(id)), request: publicRequest(await db.prepare("SELECT * FROM payment_requests WHERE id = ?").get(row.id)), repeated: false });
   });
 
@@ -145,7 +137,7 @@ export function registerPaymentRequestRoutes(app, { db, config, mail, sendError,
     const status = ["open", "won", "lost"].includes(req.body?.status) ? req.body.status : "";
     if (!status) return sendError(res, 400, "A dispute is open, won, or lost.");
     const reason = String(req.body?.reason || "").trim();
-    if (reason.length < 3) return sendError(res, 400, "Add a short reason. TaskSpeck does not decide who is right.");
+    if (reason.length < 3) return sendError(res, 400, `Add a short reason. ${APP_NAME} does not decide who is right.`);
     const pause = status !== "won";
     await db.prepare("UPDATE payments SET dispute_status = ?, payout_paused = ?, payout_pause_reason = ? WHERE id = ?").run(
       status, pause ? 1 : 0, pause ? reason : "", payment.id
@@ -189,7 +181,7 @@ export async function chaseOverdueRequests(db, mail, config, now = new Date()) {
     const first = Number(row.reminders || 0) === 0;
     const since = row.last_reminded_at ? wholeDays(row.last_reminded_at.slice(0, 10), today) : every;
     if (!first && since < every) continue;
-    const text = `Hello,\n\nThis is a polite reminder about payment request ${row.number} for "${job.title}". It was due on ${row.due_on}. The amount is ${money(row.amount_cents)}.\n\nPlease pay it in the app when you can. New jobs for the building can still be posted.\n\nTaskSpeck Strata`;
+    const text = `Hello,\n\nThis is a polite reminder about payment request ${row.number} for "${job.title}". It was due on ${row.due_on}. The amount is ${money(row.amount_cents)}.\n\nPlease pay it in the app when you can. New jobs for the building can still be posted.\n\n${APP_NAME}`;
     if (row.payer_email) {
       await mail.send({
         to: row.payer_email,

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import { createApp } from "../src/create-app.js";
+import { startServerTimers, stopServerTimers } from "../src/maintenance.js";
 
 export async function startApp(overrides = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "strata-"));
@@ -14,11 +15,12 @@ export async function startApp(overrides = {}) {
     outboxPath: path.join(dir, "outbox.jsonl"),
     devMailbox: true,
     cookieSecure: false,
-    smtp: { host: "", port: 587, user: "", password: "", from: "TaskSpeck Strata <notices@example.com>" },
+    smtp: { host: "", port: 587, user: "", password: "", from: (await import("../src/branding.js")).defaultSmtpFrom() },
     owner: { email: "", password: "", name: "" },
     stripeSecretKey: "",
     stripePublishableKey: "",
     stripeWebhookSecret: "",
+    contractorDocsOptional: true,
     ...overrides
   };
   const app = await createApp(config);
@@ -27,11 +29,15 @@ export async function startApp(overrides = {}) {
   const { port } = server.address();
   const listenBase = `http://127.0.0.1:${port}`;
   if (!overrides.publicBaseUrl) config.publicBaseUrl = listenBase;
+  const timers = overrides.serverTimers === false
+    ? null
+    : startServerTimers({ db: app.locals.db, mail: app.locals.mail, config });
   return {
     base: listenBase,
     config,
     app,
     async close() {
+      if (timers) stopServerTimers();
       await new Promise(resolve => server.close(resolve));
     }
   };
@@ -42,6 +48,9 @@ export function dayOffset(days) {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
+
+export const TINY_JPEG = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+export const MINIMAL_MP4 = "data:video/mp4;base64," + Buffer.from("000000186674797069736f6d0000020049736f6d69736f32617663316d703431", "hex").toString("base64");
 
 export function client(base, extraHeaders = {}) {
   const jar = new Map();
