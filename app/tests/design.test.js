@@ -58,8 +58,9 @@ test("the app serves the council map, self-hosted fonts, tokens, and the new lay
     const font = await fetch(server.base + "/fonts/roboto-400.woff2");
     assert.equal(font.status, 200);
     const tokens = await (await fetch(server.base + "/design-tokens.css")).text();
-    assert.match(tokens, /--navy:\s*#0a2149/i);
+    assert.match(tokens, /--navy:\s*#0b3b2e/i);
     assert.match(tokens, /--green:\s*#1a8f63/i);
+    assert.match(tokens, /--chrome-active:\s*#14543f/i);
     const page = await (await fetch(server.base + "/")).text();
     assert.doesNotMatch(page, /fonts\.googleapis\.com/);
     assert.match(page, /Roboto/);

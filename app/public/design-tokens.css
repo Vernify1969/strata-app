@@ -42,10 +42,6 @@
   --radius-xl: 20px;
   --radius-pill: 999px;
 
-  /* Shadows */
-  --shadow: 0 1px 2px rgba(10, 33, 73, 0.06);
-  --shadow-md: 0 8px 24px rgba(10, 33, 73, 0.08);
-
   /* Typography */
   --font-sans: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
   --text-page-title: 2rem;
@@ -62,22 +58,24 @@
   --weight-bold: 700;
 
   /* TaskSpeck palette (default look) */
-  --navy: #0a2149;
+  --navy: #0b3b2e;
   --green: #1a8f63;
   --green-light: #2dbe8a;
   --text-grey: #4a5568;
-  --bg-soft: #f4f6f8;
+  --text-heading: #10241d;
+  --bg-soft: #f4f7f5;
   --surface: #ffffff;
   --warn-yellow: #f5c518;
   --warn-yellow-ink: #4a3b00;
   --error-red: #c41e3a;
   --error-red-ink: #ffffff;
+  --chrome-active: #14543f;
 
   --bg: var(--bg-soft);
-  --ink: var(--text-grey);
-  --heading: var(--navy);
+  --ink: var(--text-heading);
+  --heading: var(--text-heading);
   --muted: var(--text-grey);
-  --line: #e2e8f0;
+  --line: #dce5e0;
   --brand: var(--green);
   --brand-ink: #ffffff;
   --on-brand: #ffffff;
@@ -96,22 +94,26 @@
   --bad-bg: #fde8ec;
   --emergency: var(--error-red);
   --emergency-ink: var(--error-red-ink);
-  --sample-bg: #eef2f6;
-  --sample-ink: var(--navy);
-  --map: #e8edf2;
-  --river: #9bb8ae;
-  --grid: #e2e8f0;
+  --sample-bg: #edf2ef;
+  --sample-ink: var(--text-heading);
+  --map: #e4ebe7;
+  --river: #7fb39a;
+  --grid: #dce5e0;
   --chrome: var(--navy);
   --chrome-ink: #ffffff;
-  --chrome-muted: #c5d0e0;
+  --chrome-muted: #ffffff;
+  --chrome-icon: var(--green-light);
   --page: var(--bg-soft);
   --btn-primary-bg: var(--green);
+  --btn-primary-hover: #147350;
   --btn-primary-ink: #ffffff;
   --link: var(--green);
+  --shadow: 0 1px 2px rgba(11, 59, 46, 0.06);
+  --shadow-md: 0 8px 24px rgba(11, 59, 46, 0.08);
 }
 
 :root[data-look="taskspeck"] {
-  /* Same as default; explicit look id for settings UI */
+  /* Explicit TaskSpeck look (matches default :root palette) */
 }
 
 :root[data-look="grove"],

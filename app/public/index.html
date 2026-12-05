@@ -265,7 +265,7 @@ textarea { min-height: 120px; resize: vertical; }
 .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
 .thumb {
   width: 128px; min-height: 96px; border-radius: 10px; padding: 10px;
-  background: hsl(var(--hue, 217) 28% 32%); color: white;
+  background: hsl(var(--hue, 150) 28% 32%); color: white;
   display: flex; flex-direction: column; justify-content: flex-end; font-size: 12px; font-weight: 500;
 }
 .thumb.thumb-photo { padding: 0; overflow: hidden; display: block; }
@@ -385,10 +385,22 @@ textarea { min-height: 120px; resize: vertical; }
   background: var(--warn-bg); color: var(--warn); font-size: 11px; font-weight: var(--weight-medium);
 }
 .rail button.tab .badge-profile, .tabbar button .badge-profile { margin-left: auto; }
+:root[data-look="taskspeck"] .rail button.tab,
+:root[data-look="taskspeck"] .tabbar button {
+  color: var(--chrome-ink);
+}
+:root[data-look="taskspeck"] .rail button.tab .ico,
+:root[data-look="taskspeck"] .tabbar button .ico {
+  color: var(--chrome-icon);
+}
 :root[data-look="taskspeck"] .rail button.tab[aria-current="page"],
 :root[data-look="taskspeck"] .tabbar button[aria-current="page"] {
-  color: var(--accent-on-dark);
-  background: color-mix(in srgb, var(--accent-on-dark) 18%, transparent);
+  background: var(--chrome-active);
+  color: var(--chrome-ink);
+}
+:root[data-look="taskspeck"] .rail button.tab[aria-current="page"] .ico,
+:root[data-look="taskspeck"] .tabbar button[aria-current="page"] .ico {
+  color: var(--chrome-ink);
 }
 .rail { display: none; }
 .toast {
@@ -446,10 +458,6 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   :root[data-look="daylight"] .tabbar button[aria-current="page"] { color: var(--brand); }
   .rail button.tab .ico { width: 18px; height: 18px; }
   .rail button.tab[aria-current="page"] { background: var(--accent-bg); color: var(--chrome-ink); }
-  :root[data-look="taskspeck"] .rail button.tab[aria-current="page"] {
-    background: color-mix(in srgb, var(--accent-on-dark) 22%, transparent);
-    color: var(--accent-on-dark);
-  }
   .rail button.tab .badge { position: static; margin-left: auto; }
   .tabbar { display: none; }
   .main { padding: 32px 32px 56px; max-width: none; width: 100%; }
@@ -733,7 +741,7 @@ button.stat { cursor: pointer; }
 .ring-bg { fill: none; stroke: var(--line); stroke-width: 6; }
 .ring-fg { fill: none; stroke: var(--brand); stroke-width: 6; stroke-linecap: round; }
 .ring.gold .ring-fg { stroke: #C4A15A; }
-.ring.teal .ring-fg { stroke: #0F766E; }
+.ring.teal .ring-fg { stroke: var(--brand); }
 .avatar {
   width: 46px; height: 46px; border-radius: 50%; flex: none;
   display: grid; place-items: center; font-weight: 700; color: var(--brand);
@@ -788,6 +796,26 @@ button.stat { cursor: pointer; }
 :root[data-theme="dark"] .cal-card { box-shadow: none; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+:root[data-look="taskspeck"] .topbar {
+  background: var(--chrome);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--chrome-ink) 14%, transparent);
+}
+:root[data-look="taskspeck"] .hero {
+  background: var(--chrome);
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--chrome) 32%, transparent);
+}
+:root[data-look="taskspeck"] .hero::before { display: none; }
+:root[data-look="taskspeck"] .hero.hero-photo {
+  background-image:
+    linear-gradient(180deg, color-mix(in srgb, var(--chrome) 55%, transparent), color-mix(in srgb, var(--chrome) 82%, transparent)),
+    var(--hero);
+}
+:root[data-look="taskspeck"] .btn-primary:hover {
+  background: var(--btn-primary-hover);
+  filter: none;
 }
 </style>
 
@@ -1768,8 +1796,10 @@ const PHOTOS = {
       drawLivePoints(map, chosen);
       fetch("/maps/melbourne-lgas.geojson").then(res => res.json()).then(data => {
         const kept = Object.assign({}, data, { features: (data.features || []).filter(feature => councilShown(feature, chosen)) });
+        const mapStroke = cssToken("--brand", "#1A8F63");
+        const mapFill = cssToken("--accent-bg", "#E6F5EF");
         const councils = L.geoJSON(kept, {
-          style: { color: "#0F766E", weight: 2, fillColor: "#99F6E4", fillOpacity: 0.12 }
+          style: { color: mapStroke, weight: 2, fillColor: mapFill, fillOpacity: 0.35 }
         }).addTo(map);
         labelCouncils(map, councils);
         map.on("zoomend", () => labelCouncils(map, councils));
@@ -1936,7 +1966,7 @@ const PHOTOS = {
     const parts = String(c.name || "").split(" ").filter(Boolean);
     const letters = ((parts[0] && parts[0][0]) || "S") + (parts[1] ? parts[1][0] : "");
     const hue = 205 + (c.name.charCodeAt(0) % 24);
-    return '<span class="avatar" style="--hue:' + hue + '" aria-hidden="true">' + esc(letters.toUpperCase()) + "</span>";
+    return '<span class="avatar" style="--hue:' + lookHue(hue) + '" aria-hidden="true">' + esc(letters.toUpperCase()) + "</span>";
   }
   function licenceChip(c) {
     const text = String(c.licence || "Licence checked").split(".")[0];
@@ -2129,10 +2159,21 @@ const PHOTOS = {
     return fn();
   }
 
+  function lookHue(hue) {
+    if (lookId() !== "taskspeck") return hue;
+    if (hue >= 180 && hue <= 265) return 142 + (hue % 28);
+    return hue;
+  }
   function tileHue(id) {
-    const blues = [214, 222, 206, 230, 198, 218, 236, 190];
+    const palette = lookId() === "taskspeck"
+      ? [152, 158, 145, 165, 140, 155, 170, 135]
+      : [214, 222, 206, 230, 198, 218, 236, 190];
     const i = POPULAR_IDS.indexOf(id);
-    return blues[i === -1 ? 0 : i];
+    return palette[i === -1 ? 0 : i];
+  }
+  function cssToken(name, fallback) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
   }
   function emptyState(message, next) {
     return '<div class="empty"><span class="bubble">' + icon("clipboard") + "</span><p>" + message + "</p>" + (next ? '<p class="small">' + next + "</p>" : "") + "</div>";
@@ -2934,7 +2975,7 @@ const PHOTOS = {
         : "Insurance to " + fmtDateShort(c.insuranceUntil) + ", $" + c.cover + "m cover";
       const favTag = c.favourite ? '<span class="pill pill-muted">Favourite</span>' : "";
       return '<article class="card stack person-card"><div class="between"><h2>' + esc(c.name) + "</h2><div class=\"row\">" + favTag + (managerLive ? badge : (insuranceExpired(c) ? '<span class="pill pill-warn">Check insurance</span>' : badge)) + "</div></div>" +
-        '<p><span class="pill pill-trade" style="--hue:' + tradeById(c.trades[0]).hue + '">' + esc(names) + "</span></p>" +
+        '<p><span class="pill pill-trade" style="--hue:' + lookHue(tradeById(c.trades[0]).hue) + '">' + esc(names) + "</span></p>" +
         (managerLive ? "" : '<p class="cred">' + esc(c.licence) + " · valid to " + fmtDateShort(c.licenceUntil) + "</p><p class=\"cred\">" + esc(ins) + "</p>") +
         (show ? "<p>" + esc(c.years) + " years in the trade</p><p>" + esc(c.description) + "</p>" : '<p class="muted">Profile hidden until the contractor agrees to share it.</p>') +
         '<div class="row"><button class="btn btn-secondary" type="button" data-act="open-person" data-id="' + c.id + '">View profile</button>' +
@@ -2999,7 +3040,7 @@ const PHOTOS = {
       (isEmergency(job) ? '<span class="pill pill-emergency">Emergency</span>' : "") +
       (job.sample ? '<span class="pill pill-muted">Sample</span>' : "") +
       '<span class="pill pill-warn">' + esc(statusLabel(job)) + "</span>" +
-      '<span class="pill pill-trade" style="--hue:' + tradeById(job.tradeId).hue + '">' + esc(tradeById(job.tradeId).name) + "</span></div>" +
+      '<span class="pill pill-trade" style="--hue:' + lookHue(tradeById(job.tradeId).hue) + '">' + esc(tradeById(job.tradeId).name) + "</span></div>" +
       '<h2>' + esc(job.title) + "</h2><p>" + esc(p.buildingName) + " · " + esc(job.area) + "</p>" +
       '<p class="small muted">' + esc(ago(job.postedAt)) + " · " + quotes + (quotes === 1 ? " quote" : " quotes") + "</p>" +
       '<button class="btn btn-secondary" type="button" data-act="open-job" data-id="' + job.id + '">Open</button></article>';
@@ -3239,7 +3280,7 @@ const PHOTOS = {
       '<div class="row"><button class="btn btn-secondary auto" type="button" data-act="draft-photo"' + (d.photos.length >= 10 ? " disabled" : "") + '>Take a photo</button><button class="btn btn-secondary auto" type="button" data-act="draft-video"' + (d.video ? " disabled" : "") + ">Take a video</button></div></div>";
   }
   function mediaThumbs(items, hue) {
-    return items.map(item => '<div class="thumb" style="--hue:' + (item.hue || hue || 168) + '"><span>' + (item.kind === "video" ? "Video" : "Photo") + "</span><span>" + esc(fmtStamp(item.at)) + (item.distanceM != null ? " · " + item.distanceM + " m" : "") + (item.seconds ? " · " + item.seconds + " seconds" : "") + "</span></div>").join("");
+    return items.map(item => '<div class="thumb" style="--hue:' + lookHue(item.hue || hue || 168) + '"><span>' + (item.kind === "video" ? "Video" : "Photo") + "</span><span>" + esc(fmtStamp(item.at)) + (item.distanceM != null ? " · " + item.distanceM + " m" : "") + (item.seconds ? " · " + item.seconds + " seconds" : "") + "</span></div>").join("");
   }
   function assetPhotoThumbs(assetId, photos) {
     return (photos || []).map(p => '<a class="thumb thumb-photo" href="/api/assets/' + esc(assetId) + '/photos/' + p.id + '" target="_blank" rel="noopener"><img src="/api/assets/' + esc(assetId) + '/photos/' + p.id + '" alt="' + esc(p.originalName || "Equipment photo") + '"></a>').join("");
@@ -3463,7 +3504,7 @@ const PHOTOS = {
         '<button class="btn btn-primary" type="button" data-act="publish-job" data-id="' + job.id + '">Post quote request</button>' +
         '<button class="btn btn-secondary" type="button" data-act="edit-job" data-id="' + job.id + '">Review and edit</button></div>';
     }
-    const head = '<div class="card stack"><div class="row">' + (isEmergency(job) ? '<span class="pill pill-emergency">Emergency</span>' : "") + '<span class="pill pill-warn">' + esc(statusLabel(job)) + "</span>" + '<span class="pill pill-trade" style="--hue:' + tradeById(job.tradeId).hue + '">' + esc(tradeById(job.tradeId).name) + "</span></div>" +
+    const head = '<div class="card stack"><div class="row">' + (isEmergency(job) ? '<span class="pill pill-emergency">Emergency</span>' : "") + '<span class="pill pill-warn">' + esc(statusLabel(job)) + "</span>" + '<span class="pill pill-trade" style="--hue:' + lookHue(tradeById(job.tradeId).hue) + '">' + esc(tradeById(job.tradeId).name) + "</span></div>" +
       "<p><strong>" + esc(p.buildingName) + "</strong><br>" + esc(addressFull(job)) + "</p>" +
       "<p>Area: " + esc(job.area) + "</p>" +
       (job.asset && job.asset.name ? "<p>Equipment: " + esc(job.asset.name) + (job.asset.number ? " · " + esc(job.asset.number) : "") + "</p>" : "") +
@@ -3691,7 +3732,7 @@ const PHOTOS = {
     return '<article class="card stack"><div class="row">' +
       (isEmergency(job) ? '<span class="pill pill-emergency">Emergency</span>' : "") +
       (isNew(job) ? '<span class="pill pill-new">New</span>' : "") +
-      '<span class="pill pill-trade" style="--hue:' + tradeById(job.tradeId).hue + '">' + esc(tradeById(job.tradeId).name) + "</span></div>" +
+      '<span class="pill pill-trade" style="--hue:' + lookHue(tradeById(job.tradeId).hue) + '">' + esc(tradeById(job.tradeId).name) + "</span></div>" +
       '<button class="btn btn-ghost" type="button" data-act="open-job" data-id="' + job.id + '" style="justify-content:flex-start;padding-left:0"><strong>' + esc(job.title) + "</strong></button>" +
       "<p>" + esc(p.suburb) + " · " + esc(p.street) + "</p><p>" + esc(job.area) + "</p>" +
       '<p class="small muted">' + kmText(jobKm(job)) + " from the CBD · " + esc(ago(job.postedAt)) + "</p>" +
@@ -3814,7 +3855,7 @@ const PHOTOS = {
     const awarded = job.awardedTo === state.meId;
     const paid = ["paid", "onsite", "review0", "fix1", "review1", "fix2", "released"].indexOf(job.stage) !== -1;
     let top = '<div class="card stack"><div class="row">' + (isEmergency(job) ? '<span class="pill pill-emergency">Emergency</span>' : "") + (isNew(job) && job.stage === "open" ? '<span class="pill pill-new">New</span>' : "") +
-      '<span class="pill pill-trade" style="--hue:' + tradeById(job.tradeId).hue + '">' + esc(tradeById(job.tradeId).name) + "</span></div>";
+      '<span class="pill pill-trade" style="--hue:' + lookHue(tradeById(job.tradeId).hue) + '">' + esc(tradeById(job.tradeId).name) + "</span></div>";
     if (awarded && paid) {
       top += "<h2>" + esc(p.buildingName) + "</h2><p>" + esc(addressFull(job)) + "</p><p>" + esc(job.area) + "</p><p>" + kmText(jobKm(job)) + " from the CBD</p>";
     } else {
