@@ -221,7 +221,7 @@
   --calendar-today-ink: #ffffff;
 }
 
-:root[data-look="taskspeck"][data-theme="dark"] {
+:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) {
   --bg: #0f1b33;
   --page: #0f1b33;
   --bg-soft: #0f1b33;
@@ -404,7 +404,7 @@
   --link: var(--brand);
 }
 
-:root[data-theme="dark"]:not([data-look="taskspeck"]) {
+:root[data-theme="dark"]:is([data-look="grove"], [data-look="clear"], [data-look="harbour"], [data-look="warm"], [data-look="daylight"], [data-look="modern"]) {
   --bg: #0b120f;
   --surface: #141f1a;
   --ink: #eaf2ee;

@@ -38,7 +38,7 @@ function tokenInBlock(css, blockPattern, name) {
 }
 
 const TASKSPECK_LIGHT_BLOCK = /:root\[data-look="taskspeck"\]\s*\{([^}]*)\}/;
-const TASKSPECK_DARK_BLOCK = /:root\[data-look="taskspeck"\]\[data-theme="dark"\]\s*\{([^}]*)\}/;
+const TASKSPECK_DARK_BLOCK = /:root\[data-theme="dark"\]:not\(\[data-look="grove"\]\):not\(\[data-look="harbour"\]\):not\(\[data-look="daylight"\]\):not\(\[data-look="warm"\]\):not\(\[data-look="modern"\]\)\s*\{([^}]*)\}/;
 
 test("cleanDesignTheme defaults to TaskSpeck and still recognises legacy looks", () => {
   assert.equal(cleanDesignTheme(), "taskspeck");

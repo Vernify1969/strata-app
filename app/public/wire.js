@@ -20,6 +20,15 @@
     try { localStorage.setItem("strata-last-email", email); } catch (err) { /* this browser cannot store the email */ }
   }
 
+  function normalizeDesignTheme(value) {
+    const raw = String(value || "taskspeck").trim().toLowerCase();
+    if (raw === "clear") return "taskspeck";
+    if (raw === "warm") return "harbour";
+    if (raw === "modern") return "daylight";
+    if (raw === "taskspeck" || raw === "grove" || raw === "harbour" || raw === "daylight") return raw;
+    return "taskspeck";
+  }
+
   function isoDay(date) {
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
@@ -354,7 +363,7 @@
         api.state.devices = [];
         const health = await call("GET", "/api/health");
         if (health.ok) {
-          if (health.json.designTheme) api.state.look = health.json.designTheme;
+          if (health.json.designTheme) api.state.look = normalizeDesignTheme(health.json.designTheme);
           if (health.json.minCoverMillions != null) api.state.platformMinCoverMillions = health.json.minCoverMillions;
           api.state.branding = { appName: health.json.appName || "", appSubtitle: health.json.appSubtitle || "" };
         }
@@ -362,7 +371,7 @@
         api.render();
         return;
       }
-      if (res.json.designTheme) api.state.look = res.json.designTheme;
+      if (res.json.designTheme) api.state.look = normalizeDesignTheme(res.json.designTheme);
       if (res.json.minCoverMillions != null) api.state.platformMinCoverMillions = res.json.minCoverMillions;
       api.state.assetsEnabled = !!res.json.assetsEnabled;
       api.state.account = res.json.user;
@@ -664,7 +673,7 @@
       const api = hooks();
       const res = await call("PATCH", "/api/owner/settings", { designTheme: look });
       if (!res.ok) { api.toast((res.json && res.json.error) || "Only the owner can save the look."); return; }
-      api.state.look = res.json.designTheme || look;
+      api.state.look = normalizeDesignTheme(res.json.designTheme || look);
       api.state.lookTry = "";
       try { sessionStorage.removeItem("strata-look-try"); } catch (err) { /* storage unavailable */ }
       api.toast("Saved this look for everyone.");

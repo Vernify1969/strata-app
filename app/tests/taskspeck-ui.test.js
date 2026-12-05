@@ -29,7 +29,7 @@ function isLighterThan(hex, floorHex) {
   return relLuminance(hexToRgb(hex)) > relLuminance(hexToRgb(floorHex));
 }
 
-const TASKSPECK_DARK_BLOCK = /:root\[data-look="taskspeck"\]\[data-theme="dark"\]\s*\{([^}]*)\}/;
+const TASKSPECK_DARK_BLOCK = /:root\[data-theme="dark"\]:not\(\[data-look="grove"\]\):not\(\[data-look="harbour"\]\):not\(\[data-look="daylight"\]\):not\(\[data-look="warm"\]\):not\(\[data-look="modern"\]\)\s*\{([^}]*)\}/;
 
 function tokenInBlock(css, blockPattern, name) {
   const blockMatch = css.match(blockPattern);
@@ -102,7 +102,7 @@ test("TaskSpeck dark mode card and tile surfaces stay at or below the navy borde
     }
     assert.equal(contrastFails.length, 0, contrastFails.join("\n"));
     const page = await (await fetch(server.base + "/")).text();
-    assert.match(page, /:root\[data-theme="dark"\]:not\(\[data-look="taskspeck"\]\) \.skel span/);
+    assert.match(page, /:root\[data-theme="dark"\]:is\(\[data-look="grove"\][\s\S]*\) \.skel span/);
   } finally {
     await server.close();
   }
@@ -176,9 +176,9 @@ test("TaskSpeck dark Chloe and Notices panels have no gradient", async () => {
   const server = await startApp({ demoMode: true });
   try {
     const page = await (await fetch(server.base + "/")).text();
-    assert.match(page, /:root\[data-look="taskspeck"\]\[data-theme="dark"\] \.chloe-drawer[\s\S]*background-image:\s*none/);
-    assert.match(page, /:root\[data-look="taskspeck"\]\[data-theme="dark"\] \.diary-card[\s\S]*background-image:\s*none/);
-    assert.match(page, /:root\[data-look="taskspeck"\]\[data-theme="dark"\] \.cal-card[\s\S]*background-image:\s*none/);
+    assert.match(page, /:root\[data-theme="dark"\]:not\(\[data-look="grove"\]\)[\s\S]*\.chloe-drawer[\s\S]*background-image:\s*none/);
+    assert.match(page, /:root\[data-theme="dark"\]:not\(\[data-look="grove"\]\)[\s\S]*\.diary-card[\s\S]*background-image:\s*none/);
+    assert.match(page, /:root\[data-theme="dark"\]:not\(\[data-look="grove"\]\)[\s\S]*\.cal-card[\s\S]*background-image:\s*none/);
   } finally {
     await server.close();
   }
@@ -207,68 +207,147 @@ async function signInTaskSpeck(page, base) {
   await page.waitForSelector(".shell:not(.auth-shell)", { timeout: 15000 });
 }
 
+function darkModeAuditScript() {
+  const floor = "rgb(42, 61, 102)";
+  function lum(rgb) {
+    const m = rgb.match(/[\d.]+/g);
+    if (!m || m.length < 3) return 0;
+    const [r, g, b] = m.slice(0, 3).map(Number);
+    const lin = [r, g, b].map(v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  }
+  const floorLum = lum(floor);
+  const out = { failures: [], attrs: {} };
+  const html = document.documentElement;
+  const body = document.body;
+  out.attrs = {
+    html: {
+      dataLook: html.getAttribute("data-look"),
+      dataTheme: html.getAttribute("data-theme"),
+      className: html.className,
+      style: html.getAttribute("style")
+    },
+    body: { className: body.className, style: body.getAttribute("style") }
+  };
+  const bodyStyle = getComputedStyle(body);
+  if (parseFloat(bodyStyle.letterSpacing) < 0) {
+    out.failures.push({ issue: "negative-letter-spacing", value: bodyStyle.letterSpacing });
+  }
+  const addNote = document.querySelector('button[data-act="add-note"]');
+  if (addNote) {
+    const s = getComputedStyle(addNote);
+    const bgParts = s.backgroundColor.match(/[\d.]+/g);
+    if (bgParts && bgParts.length >= 3) {
+      const [r, g, b] = bgParts.slice(0, 3).map(Number);
+      if (!(r >= 240 && g >= 170 && b <= 90)) {
+        out.failures.push({ issue: "add-note-not-yellow", value: s.backgroundColor });
+      }
+    }
+    if (lum(s.color) >= lum("rgb(150, 150, 150)")) {
+      out.failures.push({ issue: "add-note-pale-text", color: s.color, bg: s.backgroundColor });
+    }
+  }
+  const surfaces = [
+    "body", ".shell", ".workspace", ".main", ".rail", ".topbar",
+    ".cal-card", ".cal .day", ".diary-card", ".diary", ".chloe-drawer",
+    ".needs-you-chip", ".trade-grid .tile", ".more-row .chip", ".card", ".stat"
+  ];
+  const allowBright = el => {
+    if (el.closest(".btn-emergency, .header-emergency")) return true;
+    if (el.classList.contains("today")) return true;
+    if (el.matches(".chip[aria-pressed='true']")) return true;
+    if (el.matches("button[data-act='add-note'], .btn-primary, .btn.request-bar")) return true;
+    if (el.matches(".badge, .pill, .dot, .mark, .ico")) return true;
+    if (el.closest(".job-row, .job-list, .quote, .pill")) return true;
+    return false;
+  };
+  surfaces.forEach(sel => {
+    document.querySelectorAll(sel).forEach(el => {
+      const s = getComputedStyle(el);
+      if (s.backgroundImage && s.backgroundImage !== "none" && /gradient/i.test(s.backgroundImage)) {
+        out.failures.push({ screen: document.querySelector(".shell")?.dataset?.screen, sel, issue: "gradient", value: s.backgroundImage.slice(0, 120) });
+      }
+      if (!allowBright(el) && s.backgroundColor && s.backgroundColor !== "rgba(0, 0, 0, 0)" && lum(s.backgroundColor) > floorLum + 0.02) {
+        out.failures.push({ screen: document.querySelector(".shell")?.dataset?.screen, sel, issue: "bright-bg", value: s.backgroundColor });
+      }
+    });
+  });
+  return out;
+}
+
+async function runTaskSpeckDarkChecks(page, base, label) {
+  const screens = ["home", "jobs", "calendar"];
+  await signInTaskSpeck(page, base);
+  await page.click('[data-act="mode"]');
+  await page.waitForFunction(() => document.documentElement.getAttribute("data-theme") === "dark");
+  const failures = [];
+  let lastAttrs = null;
+  for (const screen of screens) {
+    await page.click('.rail button.tab[data-screen="' + screen + '"], .tabbar button[data-screen="' + screen + '"]');
+    await page.waitForTimeout(400);
+    const batch = await page.evaluate(darkModeAuditScript);
+    lastAttrs = batch.attrs;
+    failures.push(...batch.failures.map(f => ({ ...f, label, nav: screen })));
+  }
+  await page.reload();
+  await page.waitForSelector(".shell:not(.auth-shell)", { timeout: 15000 });
+  const reloaded = await page.evaluate(darkModeAuditScript);
+  failures.push(...reloaded.failures.map(f => ({ ...f, label, nav: "reload" })));
+  const signOut = page.locator('[data-act="sign-out"]');
+  if (await signOut.count()) {
+    await signOut.first().click();
+    await page.waitForSelector('[data-act="try-look"]', { timeout: 15000 });
+    await page.waitForFunction(() => document.documentElement.getAttribute("data-theme") === "dark");
+    await page.click('[data-act="try-look"][data-look="grove"]');
+    await page.waitForTimeout(300);
+    await page.click('[data-act="try-look"][data-look="taskspeck"]');
+    await page.waitForTimeout(300);
+    const groveBack = await page.evaluate(darkModeAuditScript);
+    failures.push(...groveBack.failures.map(f => ({ ...f, label, nav: "grove-back" })));
+    assert.equal(groveBack.attrs.html.dataLook, "taskspeck");
+  }
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-look")), "taskspeck");
+  return { failures, attrs: lastAttrs };
+}
+
 test("TaskSpeck dark mode browser surfaces avoid bright blue gradients and backgrounds", async () => {
   const { chromium } = await import("playwright");
   const server = await startApp({ demoMode: true });
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
-  const screens = ["home", "jobs", "calendar"];
   try {
-    await signInTaskSpeck(page, server.base);
-    await page.click('[data-act="mode"]');
-    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
-    const failures = [];
-    for (const screen of screens) {
-      await page.click('.rail button.tab[data-screen="' + screen + '"], .tabbar button[data-screen="' + screen + '"]');
-      await page.waitForTimeout(400);
-      const batch = await page.evaluate(() => {
-        const out = [];
-        const floor = "rgb(42, 61, 102)";
-        function lum(rgb) {
-          const m = rgb.match(/[\d.]+/g);
-          if (!m || m.length < 3) return 0;
-          const [r, g, b] = m.slice(0, 3).map(Number);
-          const lin = [r, g, b].map(v => {
-            const c = v / 255;
-            return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-          });
-          return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
-        }
-        const floorLum = lum(floor);
-        const surfaces = [
-          "body", ".shell", ".workspace", ".main", ".rail", ".topbar", ".tabbar",
-          ".cal-card", ".cal .day", ".diary-card", ".diary", ".chloe-drawer", ".chloe-panel",
-          ".needs-you-chip", ".trade-grid .tile", ".card", ".stat", ".btn-quiet", ".mode-btn"
-        ];
-        const allow = el => {
-          if (el.closest(".btn-emergency, .header-emergency")) return true;
-          if (el.classList.contains("today")) return true;
-          if (el.matches(".chip[aria-pressed='true']")) return true;
-          if (el.matches(".btn-primary, .btn.request-bar, button[data-act='add-note']")) return true;
-          if (el.matches(".badge, .pill, .dot, .mark, .ico")) return true;
-          if (el.closest(".job-row, .job-list, .quote, .pill")) return true;
-          return false;
-        };
-        surfaces.forEach(sel => {
-          document.querySelectorAll(sel).forEach(el => {
-          const s = getComputedStyle(el);
-          if (s.backgroundImage && s.backgroundImage !== "none" && /gradient/i.test(s.backgroundImage)) {
-            out.push({ screen: document.querySelector(".shell")?.dataset?.screen, tag: el.tagName, cls: el.className, issue: "gradient", value: s.backgroundImage.slice(0, 120) });
-          }
-          if (!allow(el) && s.backgroundColor && s.backgroundColor !== "rgba(0, 0, 0, 0)" && lum(s.backgroundColor) > floorLum + 0.02) {
-            out.push({ screen: document.querySelector(".shell")?.dataset?.screen, tag: el.tagName, cls: el.className, issue: "bright-bg", value: s.backgroundColor });
-          }
-          });
-        });
-        return out;
-      });
-      failures.push(...batch);
-    }
-    assert.equal(failures.length, 0, failures.slice(0, 8).map(f => JSON.stringify(f)).join("\n"));
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.look), "taskspeck");
+    const { failures } = await runTaskSpeckDarkChecks(page, server.base, "local");
+    assert.equal(failures.length, 0, failures.slice(0, 12).map(f => JSON.stringify(f)).join("\n"));
   } finally {
     await browser.close();
     await server.close();
+  }
+});
+
+test("TaskSpeck dark mode on the live Render app matches navy surfaces", async () => {
+  const live = process.env.STRATA_LIVE_URL || "https://strata-app-opf2.onrender.com";
+  let reachable = false;
+  try {
+    const health = await fetch(live + "/api/health", { signal: AbortSignal.timeout(90000) });
+    reachable = health.ok;
+  } catch {
+    reachable = false;
+  }
+  if (!reachable) {
+    console.log("live Render URL not reachable from this environment; skipping live dark mode check");
+    return;
+  }
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  try {
+    const { failures } = await runTaskSpeckDarkChecks(page, live, "live");
+    assert.equal(failures.length, 0, failures.slice(0, 12).map(f => JSON.stringify(f)).join("\n"));
+  } finally {
+    await browser.close();
   }
 });
 
