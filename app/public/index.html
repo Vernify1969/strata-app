@@ -395,8 +395,10 @@ textarea { min-height: 120px; resize: vertical; }
   color: var(--rail-ink);
 }
 :root[data-look="taskspeck"] .rail .sign-out-tab,
-:root[data-look="taskspeck"] .tabbar .sign-out-tab {
-  color: var(--navy);
+:root[data-look="taskspeck"] .tabbar .sign-out-tab,
+:root[data-look="taskspeck"] .rail .help-tab,
+:root[data-look="taskspeck"] .tabbar .help-tab {
+  color: var(--rail-ink);
   font-weight: var(--weight-medium);
   opacity: 0.88;
 }
@@ -421,12 +423,26 @@ textarea { min-height: 120px; resize: vertical; }
 :root[data-look="taskspeck"] .rail button.tab[aria-current="page"],
 :root[data-look="taskspeck"] .tabbar button[aria-current="page"] {
   background: var(--rail-active-bg);
-  color: var(--navy);
+  color: var(--rail-active-ink);
+  font-weight: var(--weight-medium);
+  min-height: 44px;
   box-shadow: inset 3px 0 0 0 var(--accent-bar);
+  border: 0;
+  outline: none;
 }
 :root[data-look="taskspeck"] .rail button.tab[aria-current="page"] .ico,
 :root[data-look="taskspeck"] .tabbar button[aria-current="page"] .ico {
-  color: var(--accent-bar);
+  color: var(--rail-active-icon);
+}
+:root[data-look="taskspeck"] .rail .rail-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-3);
+}
+:root[data-look="taskspeck"] .rail .rail-footer .sign-out-tab {
+  margin-top: 0;
 }
 .rail { display: none; }
 .toast {
@@ -834,10 +850,10 @@ button.stat { cursor: pointer; }
 }
 :root[data-look="taskspeck"] .topbar .brand,
 :root[data-look="taskspeck"] .topbar .top-title {
-  color: var(--navy);
+  color: var(--topbar-ink);
 }
 :root[data-look="taskspeck"] .topbar-signed {
-  color: var(--navy);
+  color: var(--topbar-ink);
   font-weight: var(--weight-medium);
 }
 :root[data-look="taskspeck"] .topbar .role-pill {
@@ -850,8 +866,8 @@ button.stat { cursor: pointer; }
   gap: var(--space-2);
 }
 :root[data-look="taskspeck"] .ask-chloe {
-  background: var(--navy);
-  color: #ffffff;
+  background: var(--header-ask-bg);
+  color: var(--header-ask-ink);
   border: 0;
   min-height: 40px;
   height: 40px;
@@ -859,6 +875,19 @@ button.stat { cursor: pointer; }
   padding: 0 22px;
   box-shadow: none;
   font-weight: var(--weight-medium);
+}
+:root[data-look="taskspeck"] .ask-chloe .ico,
+:root[data-look="taskspeck"] .ask-chloe .tab-label,
+:root[data-look="taskspeck"] .ask-chloe span {
+  color: var(--header-ask-ink);
+}
+:root[data-look="taskspeck"] .ask-chloe:hover {
+  background: var(--header-ask-hover);
+  color: var(--header-ask-ink);
+}
+:root[data-look="taskspeck"] .ask-chloe:hover .ico,
+:root[data-look="taskspeck"] .ask-chloe:hover span {
+  color: var(--header-ask-ink);
 }
 :root[data-look="taskspeck"] .header-actions .mode-btn,
 :root[data-look="taskspeck"] .header-actions .header-emergency {
@@ -873,15 +902,23 @@ button.stat { cursor: pointer; }
   box-shadow: none;
 }
 :root[data-look="taskspeck"] .header-actions .mode-btn {
-  border: 1px solid var(--outline-border);
-  background: transparent;
-  color: var(--navy);
+  border: 1px solid var(--header-mode-border);
+  background: var(--header-mode-bg);
+  color: var(--header-mode-ink);
   justify-content: center;
+}
+:root[data-look="taskspeck"] .header-actions .mode-btn .ico,
+:root[data-look="taskspeck"] .header-actions .mode-btn .theme-label {
+  color: var(--header-mode-ink);
 }
 :root[data-look="taskspeck"] .header-actions .header-emergency {
   border: 0;
-  background: var(--emergency);
-  color: var(--emergency-ink);
+  background: var(--header-emergency-bg);
+  color: var(--header-emergency-ink);
+}
+:root[data-look="taskspeck"] .header-actions .header-emergency .ico,
+:root[data-look="taskspeck"] .header-emergency .em-label {
+  color: var(--header-emergency-ink);
 }
 :root[data-look="taskspeck"] .header-emergency .em-label {
   position: static;
@@ -891,6 +928,7 @@ button.stat { cursor: pointer; }
   overflow: visible;
   clip: auto;
   font-size: var(--text-small);
+  font-weight: var(--weight-medium);
 }
 :root[data-look="taskspeck"] .samplebar,
 :root[data-look="taskspeck"] .demo-banner {
@@ -940,9 +978,12 @@ button.stat { cursor: pointer; }
   background: var(--btn-primary-hover);
   filter: none;
 }
+:root[data-look="taskspeck"] .btn-primary[data-act="add-note"] {
+  background: var(--btn-notice-bg);
+  color: var(--btn-notice-ink);
+}
 :root[data-look="taskspeck"] .btn-primary[data-act^="save"],
-:root[data-look="taskspeck"] .btn-primary[data-act^="add-"],
-:root[data-look="taskspeck"] .btn-primary[data-act="add-note"],
+:root[data-look="taskspeck"] .btn-primary[data-act^="add-"]:not([data-act="add-note"]),
 :root[data-look="taskspeck"] .btn-primary[data-act="approve"],
 :root[data-look="taskspeck"] .btn-primary[data-act^="approve-"],
 :root[data-look="taskspeck"] .btn-primary[data-act="office-doc-review"],
@@ -950,9 +991,12 @@ button.stat { cursor: pointer; }
   background: var(--btn-confirm-bg);
   color: var(--btn-confirm-ink);
 }
+:root[data-look="taskspeck"] .btn-primary[data-act="add-note"]:hover {
+  background: var(--btn-notice-bg);
+  filter: brightness(0.96);
+}
 :root[data-look="taskspeck"] .btn-primary[data-act^="save"]:hover,
-:root[data-look="taskspeck"] .btn-primary[data-act^="add-"]:hover,
-:root[data-look="taskspeck"] .btn-primary[data-act="add-note"]:hover,
+:root[data-look="taskspeck"] .btn-primary[data-act^="add-"]:not([data-act="add-note"]):hover,
 :root[data-look="taskspeck"] .btn-primary[data-act="approve"]:hover,
 :root[data-look="taskspeck"] .btn-primary[data-act^="approve-"]:hover,
 :root[data-look="taskspeck"] .btn-primary[data-act="office-doc-review"]:hover,
@@ -995,6 +1039,13 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .dash,
 :root[data-look="taskspeck"] .home-primary.stack {
   gap: var(--space-4);
+}
+:root[data-look="taskspeck"] .trade-grid {
+  align-items: stretch;
+}
+:root[data-look="taskspeck"] .trade-grid .tile {
+  height: 100%;
+  min-height: 148px;
 }
 :root[data-look="taskspeck"] .stat-k,
 :root[data-look="taskspeck"] .needs-you-k,
@@ -1069,13 +1120,14 @@ button.stat { cursor: pointer; }
   stroke: var(--accent-bar);
 }
 :root[data-look="taskspeck"] .day.today {
-  background: var(--accent-bar);
-  color: #ffffff;
+  background: var(--calendar-today-bg);
+  color: var(--calendar-today-ink);
   box-shadow: none;
   font-weight: var(--weight-medium);
+  border-radius: var(--radius-pill);
 }
 :root[data-look="taskspeck"] .day.today .dot.filled {
-  background: #ffffff;
+  background: var(--calendar-today-ink);
 }
 :root[data-look="taskspeck"] :focus-visible {
   outline-color: var(--focus-ring);
@@ -1115,6 +1167,106 @@ button.stat { cursor: pointer; }
   color: var(--topbar-ink);
   background: transparent;
   box-shadow: none;
+}
+:root[data-look="taskspeck"][data-theme="dark"] .shell {
+  background: var(--page);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .card,
+:root[data-look="taskspeck"][data-theme="dark"] .diary-card,
+:root[data-look="taskspeck"][data-theme="dark"] .stat,
+:root[data-look="taskspeck"][data-theme="dark"] .cal-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"][data-theme="dark"] .diary-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .notice.dash-card,
+:root[data-look="taskspeck"][data-theme="dark"] .notice.diary-pin,
+:root[data-look="taskspeck"][data-theme="dark"] button.notice.diary-feed {
+  background: var(--notice-bg);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"][data-theme="dark"] .dash-badge {
+  background: var(--notice-bg);
+  color: var(--rail-active-icon);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"][data-theme="dark"] .dash-badge .ico {
+  color: var(--rail-active-icon);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .diary-filters .chip {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .diary-filters .chip[aria-pressed="true"],
+:root[data-look="taskspeck"][data-theme="dark"] .chip[aria-pressed="true"] {
+  background: var(--chip-active-bg);
+  color: var(--chip-active-ink);
+  border-color: var(--chip-active-bg);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .more-row .chip {
+  background: var(--tile-surface-dark);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .diary .field textarea,
+:root[data-look="taskspeck"][data-theme="dark"] .diary-card textarea {
+  background: var(--page);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .btn-primary[data-act="add-note"] {
+  background: var(--btn-notice-bg);
+  color: var(--btn-notice-ink);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .badge {
+  background: var(--header-emergency-bg);
+  color: var(--header-emergency-ink);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .skel span {
+  background: var(--line);
+  background-size: auto;
+  animation: none;
+}
+:root[data-look="taskspeck"][data-theme="dark"] .quote,
+:root[data-look="taskspeck"][data-theme="dark"] .hero,
+:root[data-look="taskspeck"][data-theme="dark"] .notice.dash-card {
+  background-image: none;
+}
+:root[data-look="taskspeck"][data-theme="dark"] .topbar,
+:root[data-look="taskspeck"][data-theme="dark"] .rail,
+:root[data-look="taskspeck"][data-theme="dark"] .tabbar,
+:root[data-look="taskspeck"][data-theme="dark"] .main,
+:root[data-look="taskspeck"][data-theme="dark"] .diary,
+:root[data-look="taskspeck"][data-theme="dark"] .diary-card,
+:root[data-look="taskspeck"][data-theme="dark"] .rail button.tab,
+:root[data-look="taskspeck"][data-theme="dark"] .tabbar button,
+:root[data-look="taskspeck"][data-theme="dark"] .btn,
+:root[data-look="taskspeck"][data-theme="dark"] p,
+:root[data-look="taskspeck"][data-theme="dark"] h1,
+:root[data-look="taskspeck"][data-theme="dark"] h2,
+:root[data-look="taskspeck"][data-theme="dark"] h3 {
+  text-shadow: none;
+  letter-spacing: normal;
+}
+:root[data-look="taskspeck"][data-theme="dark"] .rail button.tab[aria-current="page"],
+:root[data-look="taskspeck"][data-theme="dark"] .tabbar button[aria-current="page"] {
+  background: var(--rail-active-bg);
+  color: var(--rail-active-ink);
+  box-shadow: inset 3px 0 0 0 var(--accent-bar);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .rail button.tab[aria-current="page"] .ico,
+:root[data-look="taskspeck"][data-theme="dark"] .tabbar button[aria-current="page"] .ico {
+  color: var(--rail-active-icon);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .rail button.tab .badge-profile {
+  color: var(--warn-yellow-ink);
 }
 @media (min-width: 1280px) {
   :root[data-look="taskspeck"] .home-layout {
@@ -1890,7 +2042,8 @@ const PHOTOS = {
       users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
       user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
       alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
-      logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'
+      logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+      help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>'
     };
     const d = p[name] || p.other;
     return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round">' + d + "</svg>";
@@ -2357,7 +2510,7 @@ const PHOTOS = {
       bar = brandMark() + '<div class="section-label">' + esc(section || appName()) + '</div><div class="spacer"></div><div class="roles" role="group" aria-label="Choose who you are"><button type="button" data-act="role" data-role="manager" aria-pressed="' + (state.role === "manager" ? "true" : "false") + '">Manager</button><button type="button" data-act="role" data-role="contractor" aria-pressed="' + (state.role === "contractor" ? "true" : "false") + '">Contractor</button></div>';
     }
     const modeBtn = onAuth ? "" : '<button class="icon-btn mode-btn" type="button" data-act="mode" aria-label="' + (mode === "dark" ? "Switch to light mode" : "Switch to dark mode") + '">' + icon(mode === "dark" ? "sun" : "moon") + '<span class="theme-label">' + (mode === "dark" ? "Light mode" : "Dark mode") + "</span></button>";
-    const askBtn = onAuth ? "" : '<button class="btn btn-secondary ask-chloe" type="button" data-act="chloe-open">Ask ' + esc(askName) + "</button>";
+    const askBtn = onAuth ? "" : '<button class="btn ask-chloe" type="button" data-act="chloe-open">Ask ' + esc(askName) + "</button>";
     const askTab = onAuth ? "" : '<button class="tab ask-tab" type="button" data-act="chloe-open" aria-pressed="' + (state.chloeOpen ? "true" : "false") + '">' + icon("spark") + '<span class="tab-label">Ask ' + esc(askName) + "</span></button>";
     const drawer = !onAuth && state.chloeOpen ? '<aside class="chloe-drawer">' + chloeDock() + "</aside>" : "";
     const signedLine = state.account ? (state.account.banner || "Signed in.") : "";
@@ -2368,11 +2521,13 @@ const PHOTOS = {
     };
     const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Use Stripe test mode for payments. QR sheets cannot be printed.") : "";
     const sample = demoBanner + (onAuth ? "" : bannerDetails(signedLine || "Sample data. The people, buildings and jobs are fictional."));
-    const menuSignOut = state.account ? '<button class="tab sign-out-tab" type="button" data-act="sign-out" aria-label="Sign out of this device"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="tab-label">Sign out</span></button>' : "";
+    const menuHelp = state.account ? '<button class="tab help-tab" type="button" data-act="open-help" aria-label="Help">' + icon("help") + '<span class="tab-label">Help</span></button>' : "";
+    const menuSignOut = state.account ? '<button class="tab sign-out-tab" type="button" data-act="sign-out" aria-label="Sign out of this device">' + icon("logout") + '<span class="tab-label">Sign out</span></button>' : "";
     const emergencyTopBtn = onAuth || state.screen === "emergency" ? "" : '<button class="btn btn-emergency header-emergency" type="button" data-act="emergency" aria-label="Emergency">' + icon("alert") + '<span class="em-label">Emergency</span></button>';
     const emergencyBar = onAuth || state.screen === "emergency" || lookId() === "taskspeck" ? "" : '<div class="emergency-bar" role="region" aria-label="Emergency"><button class="btn btn-emergency" type="button" data-act="emergency" aria-label="Emergency">' + icon("alert") + " Emergency</button></div>";
-    const rail = onAuth ? "" : '<aside class="rail">' + brandMark() + tabsHtml("rail") + menuSignOut + "</aside>";
-    const nav = onAuth ? "" : '<nav class="tabbar" aria-label="Sections">' + tabsHtml("bar") + askTab + (state.account ? menuSignOut : "") + "</nav>";
+    const menuFooter = state.account ? '<div class="rail-footer">' + menuHelp + menuSignOut + "</div>" : "";
+    const rail = onAuth ? "" : '<aside class="rail">' + brandMark() + tabsHtml("rail") + menuFooter + "</aside>";
+    const nav = onAuth ? "" : '<nav class="tabbar" aria-label="Sections">' + tabsHtml("bar") + askTab + (state.account ? menuHelp + menuSignOut : "") + "</nav>";
     const stage = screenHtml();
     const sideNotices = !onAuth && !detail && (state.role === "manager" || state.role === "contractor");
     const mainStage = sideNotices
@@ -2519,11 +2674,20 @@ const PHOTOS = {
     const i = POPULAR_IDS.indexOf(id);
     return palette[i === -1 ? 0 : i];
   }
+  function tradeTileColorIndex(id) {
+    const tradeIndex = TRADES.findIndex(t => t.id === id);
+    if (tradeIndex !== -1) return tradeIndex;
+    const moreIndex = MORE.findIndex(t => t.id === id);
+    if (moreIndex !== -1) return TRADES.length + moreIndex;
+    let hash = 0;
+    for (let i = 0; i < id.length; i++) hash = (hash + id.charCodeAt(i) * (i + 1)) % 997;
+    return hash % TASKSPECK_TILE_BG.length;
+  }
   function tileAccentStyle(id) {
     if (lookId() !== "taskspeck") return "--hue:" + tileHue(id);
-    const i = POPULAR_IDS.indexOf(id);
-    const idx = (i === -1 ? 0 : i) % TASKSPECK_TILE_BG.length;
-    return "--tile-bg:" + TASKSPECK_TILE_BG[idx];
+    const idx = tradeTileColorIndex(id) % TASKSPECK_TILE_BG.length;
+    const color = TASKSPECK_TILE_BG[idx];
+    return "--tile-bg:" + color + ";background-color:" + color;
   }
   function cssToken(name, fallback) {
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();

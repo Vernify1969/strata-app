@@ -6,6 +6,40 @@ import { DEMO_OWNER, DEMO_MANAGER } from "../src/demo-seed.js";
 import { cleanDesignTheme } from "../src/payments.js";
 import { client, startApp } from "./helpers.js";
 
+function hexToRgb(hex) {
+  const raw = hex.trim().replace(/^#/, "");
+  const norm = raw.length === 3 ? raw.split("").map(ch => ch + ch).join("") : raw;
+  const n = Number.parseInt(norm, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function relLuminance({ r, g, b }) {
+  const lin = [r, g, b].map(v => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+}
+
+function contrastRatio(fg, bg) {
+  const l1 = relLuminance(hexToRgb(fg));
+  const l2 = relLuminance(hexToRgb(bg));
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function tokenInBlock(css, blockPattern, name) {
+  const blockMatch = css.match(blockPattern);
+  assert.ok(blockMatch, "missing CSS block for token --" + name);
+  const tokenMatch = blockMatch[1].match(new RegExp("--" + name + ":\\s*([^;]+);", "i"));
+  assert.ok(tokenMatch, "missing token --" + name);
+  return tokenMatch[1].trim();
+}
+
+const TASKSPECK_LIGHT_BLOCK = /:root\[data-look="taskspeck"\]\s*\{([^}]*)\}/;
+const TASKSPECK_DARK_BLOCK = /:root\[data-look="taskspeck"\]\[data-theme="dark"\]\s*\{([^}]*)\}/;
+
 test("cleanDesignTheme defaults to TaskSpeck and still recognises legacy looks", () => {
   assert.equal(cleanDesignTheme(), "taskspeck");
   assert.equal(cleanDesignTheme("clear"), "taskspeck");
@@ -86,6 +120,36 @@ test("the app serves the council map, self-hosted fonts, tokens, and the new lay
     assert.doesNotMatch(page, /header-sign-out/);
     const root = fs.readFileSync(new URL("../../index.html", import.meta.url), "utf8");
     assert.doesNotMatch(root, /fonts\.googleapis\.com/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("TaskSpeck header and chrome tokens meet 4.5:1 contrast in light and dark", async () => {
+  const server = await startApp({ demoMode: true });
+  try {
+    const css = await (await fetch(server.base + "/design-tokens.css")).text();
+    const pairs = [
+      ["light ask chloe", tokenInBlock(css, TASKSPECK_LIGHT_BLOCK, "header-ask-ink"), tokenInBlock(css, TASKSPECK_LIGHT_BLOCK, "header-ask-bg")],
+      ["light dark-mode button", tokenInBlock(css, TASKSPECK_LIGHT_BLOCK, "header-mode-ink"), "#ffffff"],
+      ["light emergency", tokenInBlock(css, TASKSPECK_LIGHT_BLOCK, "header-emergency-ink"), tokenInBlock(css, TASKSPECK_LIGHT_BLOCK, "header-emergency-bg")],
+      ["light active menu", tokenInBlock(css, TASKSPECK_LIGHT_BLOCK, "rail-active-ink"), tokenInBlock(css, TASKSPECK_LIGHT_BLOCK, "rail-active-bg")],
+      ["light add notice", tokenInBlock(css, TASKSPECK_LIGHT_BLOCK, "btn-notice-ink"), tokenInBlock(css, TASKSPECK_LIGHT_BLOCK, "btn-notice-bg")],
+      ["dark ask chloe", tokenInBlock(css, TASKSPECK_DARK_BLOCK, "header-ask-ink"), tokenInBlock(css, TASKSPECK_DARK_BLOCK, "header-ask-bg")],
+      ["dark light-mode button", tokenInBlock(css, TASKSPECK_DARK_BLOCK, "header-mode-ink"), tokenInBlock(css, TASKSPECK_DARK_BLOCK, "page")],
+      ["dark emergency", tokenInBlock(css, TASKSPECK_DARK_BLOCK, "header-emergency-ink"), tokenInBlock(css, TASKSPECK_DARK_BLOCK, "header-emergency-bg")],
+      ["dark active menu", tokenInBlock(css, TASKSPECK_DARK_BLOCK, "rail-active-ink"), tokenInBlock(css, TASKSPECK_DARK_BLOCK, "rail-active-bg")],
+      ["dark add notice", tokenInBlock(css, TASKSPECK_DARK_BLOCK, "btn-notice-ink"), tokenInBlock(css, TASKSPECK_DARK_BLOCK, "btn-notice-bg")]
+    ];
+    const failures = [];
+    for (const [label, fg, bg] of pairs) {
+      const ratio = contrastRatio(fg, bg);
+      if (ratio < 4.5) failures.push(label + " " + ratio.toFixed(2) + ":1 (" + fg + " on " + bg + ")");
+    }
+    assert.equal(failures.length, 0, failures.join("\n"));
+    const page = await (await fetch(server.base + "/")).text();
+    assert.match(page, /help-tab/);
+    assert.match(page, /data-act="open-help"/);
   } finally {
     await server.close();
   }
