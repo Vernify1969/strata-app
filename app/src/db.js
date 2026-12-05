@@ -492,7 +492,7 @@ async function migrate(db) {
   if (await userVersion(db) < 19) await db.exec("PRAGMA user_version = 19");
   const settingColumns = (await db.prepare("PRAGMA table_info(platform_settings)").all()).map(column => column.name);
   if (!settingColumns.includes("design_theme")) {
-    await db.exec("ALTER TABLE platform_settings ADD COLUMN design_theme TEXT NOT NULL DEFAULT 'clear'");
+    await db.exec("ALTER TABLE platform_settings ADD COLUMN design_theme TEXT NOT NULL DEFAULT 'taskspeck'");
   }
   if (await userVersion(db) < 20) await db.exec("PRAGMA user_version = 20");
   if (!await columnExists(db, "quotes", "decline_reason")) {
