@@ -213,8 +213,8 @@
   --header-mode-border: #b9c6be;
   --header-emergency-bg: #c62828;
   --header-emergency-ink: #ffffff;
-  --btn-notice-bg: #0a2149;
-  --btn-notice-ink: #ffffff;
+  --btn-notice-bg: #ffc93c;
+  --btn-notice-ink: #10241d;
   --rail-active-ink: #0a2149;
   --rail-active-icon: #147350;
   --calendar-today-bg: #147350;
@@ -404,7 +404,7 @@
   --link: var(--brand);
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"]:not([data-look="taskspeck"]) {
   --bg: #0b120f;
   --surface: #141f1a;
   --ink: #eaf2ee;

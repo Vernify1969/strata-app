@@ -184,14 +184,90 @@ test("TaskSpeck dark Chloe and Notices panels have no gradient", async () => {
   }
 });
 
-test("TaskSpeck home needs-you counters use 2, 3, and 5 column grids", async () => {
+test("TaskSpeck home needs-you counters use 2, 3, and 20 column grids", async () => {
   const server = await startApp({ demoMode: true });
   try {
     const page = await (await fetch(server.base + "/")).text();
     assert.match(page, /:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(2,/);
     assert.match(page, /@media \(min-width: 768px\)[\s\S]*:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(3,/);
-    assert.match(page, /@media \(min-width: 1280px\)[\s\S]*:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(5,/);
+    assert.match(page, /@media \(min-width: 1280px\)[\s\S]*:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(20,/);
+    assert.match(page, /:root\[data-look="taskspeck"\] \.needs-you-chip:nth-child\(n \+ 6\)[\s\S]*span 5/);
   } finally {
+    await server.close();
+  }
+});
+
+async function signInTaskSpeck(page, base) {
+  await page.goto(base + "/");
+  await page.click('button[data-act="auth-goto"][data-screen="signin"]');
+  await page.waitForSelector("#f-auth-email");
+  await page.fill("#f-auth-email", "mina.costa@harbour.example");
+  await page.fill("#f-auth-password", "Harbour1");
+  await page.click('button[data-act="auth-signin"]');
+  await page.waitForSelector(".shell:not(.auth-shell)", { timeout: 15000 });
+}
+
+test("TaskSpeck dark mode browser surfaces avoid bright blue gradients and backgrounds", async () => {
+  const { chromium } = await import("playwright");
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const screens = ["home", "jobs", "calendar"];
+  try {
+    await signInTaskSpeck(page, server.base);
+    await page.click('[data-act="mode"]');
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    const failures = [];
+    for (const screen of screens) {
+      await page.click('.rail button.tab[data-screen="' + screen + '"], .tabbar button[data-screen="' + screen + '"]');
+      await page.waitForTimeout(400);
+      const batch = await page.evaluate(() => {
+        const out = [];
+        const floor = "rgb(42, 61, 102)";
+        function lum(rgb) {
+          const m = rgb.match(/[\d.]+/g);
+          if (!m || m.length < 3) return 0;
+          const [r, g, b] = m.slice(0, 3).map(Number);
+          const lin = [r, g, b].map(v => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+        }
+        const floorLum = lum(floor);
+        const surfaces = [
+          "body", ".shell", ".workspace", ".main", ".rail", ".topbar", ".tabbar",
+          ".cal-card", ".cal .day", ".diary-card", ".diary", ".chloe-drawer", ".chloe-panel",
+          ".needs-you-chip", ".trade-grid .tile", ".card", ".stat", ".btn-quiet", ".mode-btn"
+        ];
+        const allow = el => {
+          if (el.closest(".btn-emergency, .header-emergency")) return true;
+          if (el.classList.contains("today")) return true;
+          if (el.matches(".chip[aria-pressed='true']")) return true;
+          if (el.matches(".btn-primary, .btn.request-bar, button[data-act='add-note']")) return true;
+          if (el.matches(".badge, .pill, .dot, .mark, .ico")) return true;
+          if (el.closest(".job-row, .job-list, .quote, .pill")) return true;
+          return false;
+        };
+        surfaces.forEach(sel => {
+          document.querySelectorAll(sel).forEach(el => {
+          const s = getComputedStyle(el);
+          if (s.backgroundImage && s.backgroundImage !== "none" && /gradient/i.test(s.backgroundImage)) {
+            out.push({ screen: document.querySelector(".shell")?.dataset?.screen, tag: el.tagName, cls: el.className, issue: "gradient", value: s.backgroundImage.slice(0, 120) });
+          }
+          if (!allow(el) && s.backgroundColor && s.backgroundColor !== "rgba(0, 0, 0, 0)" && lum(s.backgroundColor) > floorLum + 0.02) {
+            out.push({ screen: document.querySelector(".shell")?.dataset?.screen, tag: el.tagName, cls: el.className, issue: "bright-bg", value: s.backgroundColor });
+          }
+          });
+        });
+        return out;
+      });
+      failures.push(...batch);
+    }
+    assert.equal(failures.length, 0, failures.slice(0, 8).map(f => JSON.stringify(f)).join("\n"));
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.look), "taskspeck");
+  } finally {
+    await browser.close();
     await server.close();
   }
 });
