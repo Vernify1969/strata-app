@@ -224,6 +224,7 @@
 :root[data-look="taskspeck"][data-theme="dark"] {
   --bg: #0f1b33;
   --page: #0f1b33;
+  --bg-soft: #0f1b33;
   --surface: #16264a;
   --field: #0f1b33;
   --rail-bg: #16264a;
@@ -268,8 +269,8 @@
   --btn-confirm-bg: #2a3d66;
   --btn-confirm-hover: #3a5080;
   --btn-confirm-ink: #e6ecf5;
-  --btn-notice-bg: #e6ecf5;
-  --btn-notice-ink: #0a2149;
+  --btn-notice-bg: #ffc93c;
+  --btn-notice-ink: #10241d;
   --brand: #3dbe8c;
   --brand-ink: #0a2149;
   --on-brand: #0a2149;

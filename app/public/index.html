@@ -547,11 +547,26 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   margin-right: auto;
   width: 100%;
 }
+:root[data-look="taskspeck"] .stage > .stack,
+:root[data-look="taskspeck"] .stage > form {
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
+}
 .home-layout {
   max-width: 1280px;
   margin-left: auto;
   margin-right: auto;
   width: 100%;
+}
+:root[data-look="taskspeck"] .home-layout {
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
+}
+:root[data-look="taskspeck"] .shell:not(.auth-shell) .workspace .main {
+  padding-left: var(--space-5);
+  padding-right: var(--space-5);
 }
 .list-head {
   display: flex;
@@ -816,22 +831,54 @@ button.stat { cursor: pointer; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes skel-out { 0% { opacity: .95; } 55% { opacity: .7; } 100% { opacity: 0; visibility: hidden; } }
 @keyframes drift { from { background-position: 0 0; } to { background-position: 32px 16px; } }
-:root[data-theme="dark"] .skel span { background: linear-gradient(90deg, #132844, #1E3A5C, #132844); background-size: 200% 100%; }
+:root[data-theme="dark"]:not([data-look="taskspeck"]) .skel span { background: linear-gradient(90deg, #132844, #1E3A5C, #132844); background-size: 200% 100%; }
 :root[data-theme="dark"] .ring-fg { stroke: var(--brand); }
 :root[data-theme="dark"] .ring.gold .ring-fg { stroke: #E4C36A; }
-:root[data-theme="dark"] .avatar { color: #E8F0FA; }
-:root[data-theme="dark"] .btn-primary { background: var(--gold); color: var(--on-gold); }
-:root[data-theme="dark"] .btn.request-bar { box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35); }
-:root[data-theme="dark"] .tile .bubble {
+:root[data-theme="dark"]:not([data-look="taskspeck"]) .avatar { color: #E8F0FA; }
+:root[data-theme="dark"]:not([data-look="taskspeck"]) .btn-primary { background: var(--gold); color: var(--on-gold); }
+:root[data-theme="dark"]:not([data-look="taskspeck"]) .btn.request-bar { box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35); }
+:root[data-theme="dark"]:not([data-look="taskspeck"]) .tile .bubble {
   background: linear-gradient(165deg, hsl(var(--hue) 32% 26%), hsl(var(--hue) 28% 16%));
   color: hsl(var(--hue) 70% 88%);
   box-shadow: inset 0 0 0 1px hsl(var(--hue) 30% 34%);
 }
-:root[data-theme="dark"] .empty { background: #121826; border-color: #334155; }
-:root[data-theme="dark"] .dash-badge, :root[data-theme="dark"] .empty .bubble { background: var(--accent-bg); color: var(--brand); box-shadow: none; }
-:root[data-theme="dark"] .quote { background: linear-gradient(180deg, #172033, var(--surface) 46%); border-color: #243044; }
+:root[data-theme="dark"]:not([data-look="taskspeck"]) .empty { background: #121826; border-color: #334155; }
+:root[data-theme="dark"]:not([data-look="taskspeck"]) .dash-badge,
+:root[data-theme="dark"]:not([data-look="taskspeck"]) .empty .bubble { background: var(--accent-bg); color: var(--brand); box-shadow: none; }
+:root[data-theme="dark"]:not([data-look="taskspeck"]) .quote { background: linear-gradient(180deg, #172033, var(--surface) 46%); border-color: #243044; }
 :root[data-theme="dark"] .price { color: var(--brand); }
-:root[data-theme="dark"] .cal-card { box-shadow: none; }
+:root[data-theme="dark"]:not([data-look="taskspeck"]) .cal-card { box-shadow: none; }
+:root[data-look="taskspeck"][data-theme="dark"] body,
+:root[data-look="taskspeck"][data-theme="dark"] .shell,
+:root[data-look="taskspeck"][data-theme="dark"] .main,
+:root[data-look="taskspeck"][data-theme="dark"] .workspace {
+  background: var(--page);
+  background-image: none;
+}
+:root[data-look="taskspeck"][data-theme="dark"] .hero {
+  background: var(--page);
+  color: var(--ink);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .hero h1,
+:root[data-look="taskspeck"][data-theme="dark"] .hero p,
+:root[data-look="taskspeck"][data-theme="dark"] .hero .lead,
+:root[data-look="taskspeck"][data-theme="dark"] .hero-stat,
+:root[data-look="taskspeck"][data-theme="dark"] .hero-stat strong,
+:root[data-look="taskspeck"][data-theme="dark"] .eyebrow {
+  color: var(--ink);
+  font-weight: var(--weight-regular);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .eyebrow,
+:root[data-look="taskspeck"][data-theme="dark"] .stat-k,
+:root[data-look="taskspeck"][data-theme="dark"] .needs-you-k {
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .stat-v,
+:root[data-look="taskspeck"][data-theme="dark"] .needs-you-v {
+  font-weight: var(--weight-bold);
+  color: var(--heading);
+}
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
@@ -1082,7 +1129,7 @@ button.stat { cursor: pointer; }
   overflow: visible;
   padding: 0;
 }
-@media (min-width: 900px) {
+@media (min-width: 768px) {
   :root[data-look="taskspeck"] .needs-you-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1141,13 +1188,18 @@ button.stat { cursor: pointer; }
 }
 .screen-nav {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-3);
 }
 .screen-nav .btn-quiet {
-  min-height: 40px;
-  padding: 0 var(--space-3);
+  width: auto;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 14px;
   font-weight: var(--weight-medium);
   color: var(--navy, var(--heading));
   border-color: var(--outline-border, var(--line));
@@ -1164,11 +1216,98 @@ button.stat { cursor: pointer; }
 }
 .screen-nav .nav-forward {
   display: none;
+  margin-left: auto;
 }
 @media (min-width: 720px) {
   .screen-nav .nav-forward {
     display: inline-flex;
   }
+}
+:root[data-look="taskspeck"] .home-request-row {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+@media (max-width: 599px) {
+  :root[data-look="taskspeck"] .home-request-row {
+    grid-template-columns: 1fr;
+  }
+}
+:root[data-look="taskspeck"] .home-request-row .btn {
+  width: 100%;
+  min-height: 48px;
+}
+:root[data-look="taskspeck"] .home-request-row .request-bar {
+  min-height: 48px;
+  font-size: var(--text-button);
+}
+@media (min-width: 900px) {
+  :root[data-look="taskspeck"] .needs-you-row {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+:root[data-look="taskspeck"] .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+:root[data-look="taskspeck"] .hero.hero-photo {
+  min-height: 140px;
+  padding: 16px 24px;
+}
+:root[data-look="taskspeck"] .card-grid {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 768px) {
+  :root[data-look="taskspeck"] .card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1280px) {
+  :root[data-look="taskspeck"] .card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+:root[data-look="taskspeck"] .job-card.stack {
+  gap: 6px;
+  padding: 12px 14px;
+}
+:root[data-look="taskspeck"] .job-card h2 {
+  font-size: 1.05rem;
+  margin: 0;
+  line-height: 1.25;
+}
+:root[data-look="taskspeck"] .job-card p {
+  margin: 0;
+  line-height: 1.35;
+}
+:root[data-look="taskspeck"] .job-card .row {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+:root[data-look="taskspeck"] .job-card .btn {
+  width: auto;
+  margin-top: 4px;
+  min-height: 36px;
+  align-self: flex-start;
+}
+:root[data-look="taskspeck"] .cal-card .cal {
+  width: 100%;
+}
+:root[data-look="taskspeck"] .cal .day {
+  min-height: 52px;
+}
+@media (min-width: 900px) {
+  :root[data-look="taskspeck"] .cal .day {
+    min-height: 72px;
+  }
+}
+:root[data-look="taskspeck"] .cal-legend {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.35em;
+  overflow-x: auto;
+  white-space: nowrap;
+  margin: 0;
 }
 :root[data-look="taskspeck"] .tile {
   font-weight: var(--weight-medium);
@@ -1270,8 +1409,8 @@ button.stat { cursor: pointer; }
   background: var(--tile-surface-dark) !important;
   border: 1px solid #2a3d66;
   color: #e6ecf5;
-  font-weight: var(--weight-medium);
-  box-shadow: inset 0 3px 0 0 var(--tile-accent, transparent);
+  font-weight: var(--weight-regular);
+  box-shadow: inset 0 3px 0 0 color-mix(in srgb, var(--tile-accent, #1f3358) 42%, #1f3358);
 }
 :root[data-look="taskspeck"][data-theme="dark"] .tile .bubble,
 :root[data-look="taskspeck"][data-theme="dark"] .tile .ico,
@@ -1389,17 +1528,17 @@ button.stat { cursor: pointer; }
 @media (min-width: 1280px) {
   :root[data-look="taskspeck"] .home-layout {
     display: grid;
-    grid-template-columns: 1fr minmax(0, 900px) 1fr 380px;
+    grid-template-columns: minmax(0, 1fr) 380px;
     gap: var(--space-4);
     max-width: none;
     margin: 0;
     width: 100%;
   }
   :root[data-look="taskspeck"] .home-layout > .home-primary {
-    grid-column: 2;
+    grid-column: 1;
   }
   :root[data-look="taskspeck"] .home-layout > .diary {
-    grid-column: 4;
+    grid-column: 2;
   }
 }
 @media (max-width: 899px) {
@@ -2692,7 +2831,7 @@ const PHOTOS = {
     const canForward = state.forward.length > 0;
     return '<nav class="screen-nav" aria-label="Screen history">' +
       '<button type="button" class="btn btn-secondary btn-quiet nav-back" data-act="nav-back"' + (canBack ? "" : " disabled") + ">" + icon("back") + " Back</button>" +
-      '<button type="button" class="btn btn-secondary btn-quiet nav-forward" data-act="nav-forward"' + (canForward ? "" : " disabled") + ">" + icon("forward") + " Forward</button>" +
+      '<button type="button" class="btn btn-secondary btn-quiet nav-forward" data-act="nav-forward"' + (canForward ? "" : " disabled") + ">Forward " + icon("forward") + "</button>" +
       "</nav>";
   }
 
@@ -2904,6 +3043,7 @@ const PHOTOS = {
     if (lookId() !== "taskspeck") return "--hue:" + tileHue(id);
     const idx = tradeTileColorIndex(id) % TASKSPECK_TILE_BG.length;
     const color = TASKSPECK_TILE_BG[idx];
+    if (state.mode === "dark") return "--tile-accent:" + color + ";";
     return "--tile-accent:" + color + ";--tile-bg:" + color;
   }
   function cssToken(name, fallback) {
@@ -3158,10 +3298,11 @@ const PHOTOS = {
       "</div>";
     const primary = '<div class="home-primary stack"><section class="hero' + heroPhoto + '><p class="eyebrow">For managers</p><h1>What do you need?</h1><p>Describe the job. A licensed contractor can make an offer.</p></section>' +
       '<p class="small">Ask Chloe from the top of the page, or the Ask tab on a phone. Drafts only.</p>' +
+      '<div class="home-request-row">' +
       '<button class="btn btn-primary request-bar" type="button" data-act="new-request">New request</button>' +
+      (state.manager.role === "property" ? '<span aria-hidden="true"></span>' : '<button class="btn btn-secondary request-bar" type="button" data-act="open-reports">Resident reports</button>') +
+      '<button class="btn btn-secondary request-bar" type="button" data-act="open-pack">Maintenance reports</button></div>' +
       (state.account && state.account.role === "platform_owner" ? '<button class="btn btn-secondary" type="button" data-act="open-office">Back office</button><a class="btn btn-secondary" href="/admin">Admin console</a>' : "") +
-      (state.manager.role === "property" ? "" : '<button class="btn btn-secondary" type="button" data-act="open-reports">Resident reports</button>') +
-      '<button class="btn btn-secondary" type="button" data-act="open-pack">Maintenance reports</button>' +
       renderNeedsYouRow() +
       stats +
       '<div class="trade-grid">' + tiles + "</div>" +
@@ -3928,7 +4069,7 @@ const PHOTOS = {
     const view = state.cal.view || "month";
     const toggle = '<div class="list-toolbar" role="group"><button class="chip" type="button" data-act="cal-view" data-view="month" aria-pressed="' + (view === "month" ? "true" : "false") + '">Month</button>' +
       '<button class="chip" type="button" data-act="cal-view" data-view="list" aria-pressed="' + (view === "list" ? "true" : "false") + '">List</button></div>';
-    const legend = '<p class="small muted">Filled = booked · Outlined = quote date · Teal = planned maintenance · Red = overdue · Grey = public holiday (Victoria).</p>';
+    const legend = '<p class="small muted cal-legend">Filled = booked · Outlined = quote date · Teal = planned maintenance · Red = overdue · Grey = public holiday (Victoria).</p>';
     let listPanel = "";
     if (view === "list") {
       const feed = state.calendarFeed || {};

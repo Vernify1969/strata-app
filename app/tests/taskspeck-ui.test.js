@@ -25,6 +25,20 @@ function contrastRatio(fg, bg) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+function isLighterThan(hex, floorHex) {
+  return relLuminance(hexToRgb(hex)) > relLuminance(hexToRgb(floorHex));
+}
+
+const TASKSPECK_DARK_BLOCK = /:root\[data-look="taskspeck"\]\[data-theme="dark"\]\s*\{([^}]*)\}/;
+
+function tokenInBlock(css, blockPattern, name) {
+  const blockMatch = css.match(blockPattern);
+  assert.ok(blockMatch, "missing CSS block for token --" + name);
+  const tokenMatch = blockMatch[1].match(new RegExp("--" + name + ":\\s*([^;]+);", "i"));
+  assert.ok(tokenMatch, "missing token --" + name);
+  return tokenMatch[1].trim();
+}
+
 test("TaskSpeck dark service tiles meet 4.5:1 text contrast", async () => {
   const server = await startApp({ demoMode: true });
   try {
@@ -61,6 +75,39 @@ test("TaskSpeck home counter label and number pairs meet 4.5:1", async () => {
   }
 });
 
+test("TaskSpeck dark mode card and tile surfaces stay at or below the navy border tone", async () => {
+  const server = await startApp({ demoMode: true });
+  try {
+    const tokens = await (await fetch(server.base + "/design-tokens.css")).text();
+    const floor = "#2A3D66";
+    const surfaces = [
+      ["page", tokenInBlock(tokens, TASKSPECK_DARK_BLOCK, "page")],
+      ["surface", tokenInBlock(tokens, TASKSPECK_DARK_BLOCK, "surface")],
+      ["tile-surface-dark", tokenInBlock(tokens, TASKSPECK_DARK_BLOCK, "tile-surface-dark")],
+      ["notice-bg", tokenInBlock(tokens, TASKSPECK_DARK_BLOCK, "notice-bg")]
+    ];
+    const failures = surfaces.filter(([, hex]) => isLighterThan(hex, floor)).map(([name, hex]) => name + " " + hex);
+    assert.equal(failures.length, 0, "surfaces brighter than " + floor + ": " + failures.join(", "));
+    const pairs = [
+      ["dark body on surface", "#E6ECF5", "#16264A"],
+      ["dark muted on surface", "#B5C2D9", "#16264A"],
+      ["dark chip on tile surface", "#E6ECF5", "#1F3358"],
+      ["dark add notice", tokenInBlock(tokens, TASKSPECK_DARK_BLOCK, "btn-notice-ink"), tokenInBlock(tokens, TASKSPECK_DARK_BLOCK, "btn-notice-bg")],
+      ["dark ask chloe", tokenInBlock(tokens, TASKSPECK_DARK_BLOCK, "header-ask-ink"), tokenInBlock(tokens, TASKSPECK_DARK_BLOCK, "header-ask-bg")]
+    ];
+    const contrastFails = [];
+    for (const [label, fg, bg] of pairs) {
+      const ratio = contrastRatio(fg, bg);
+      if (ratio < 4.5) contrastFails.push(label + " " + ratio.toFixed(2) + ":1");
+    }
+    assert.equal(contrastFails.length, 0, contrastFails.join("\n"));
+    const page = await (await fetch(server.base + "/")).text();
+    assert.match(page, /:root\[data-theme="dark"\]:not\(\[data-look="taskspeck"\]\) \.skel span/);
+  } finally {
+    await server.close();
+  }
+});
+
 test("in-app Back and Forward chrome is wired for history", async () => {
   const server = await startApp({ demoMode: true });
   try {
@@ -72,6 +119,24 @@ test("in-app Back and Forward chrome is wired for history", async () => {
     assert.match(page, /forwardNav: forwardNav/);
     assert.match(page, /state\.forward/);
     assert.match(page, /function popNavBack\(/);
+    assert.match(page, /\.screen-nav[\s\S]*justify-content:\s*space-between/);
+    assert.match(page, /\.screen-nav \.btn-quiet[\s\S]*min-height:\s*32px/);
+    assert.match(page, /\.screen-nav \.btn-quiet[\s\S]*width:\s*auto/);
+    assert.match(page, />Forward /);
+  } finally {
+    await server.close();
+  }
+});
+
+test("TaskSpeck manager jobs list uses a responsive card grid", async () => {
+  const server = await startApp({ demoMode: true });
+  try {
+    const page = await (await fetch(server.base + "/")).text();
+    assert.match(page, /function jobCardManager\(/);
+    assert.match(page, /card-grid/);
+    assert.match(page, /jobCardManager/);
+    assert.match(page, /:root\[data-look="taskspeck"\] \.card-grid[\s\S]*repeat\(3, minmax\(0, 1fr\)\)/);
+    assert.match(page, /class="home-request-row"/);
   } finally {
     await server.close();
   }
