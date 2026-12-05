@@ -5,7 +5,8 @@ import {
   DEMO_MANAGER,
   DEMO_OC_MANAGER,
   DEMO_OWNER,
-  DEMO_PROPERTY_MANAGER
+  DEMO_PROPERTY_MANAGER,
+  seedDemo
 } from "../src/demo-seed.js";
 import { client, startApp } from "./helpers.js";
 
@@ -63,6 +64,50 @@ test("demo accounts on the sign-in page can sign in and land on the right home c
       assert.equal(me.json.user.world, account.world, account.label + " world");
       assert.equal(me.json.user.role, account.role, account.label + " role on /api/me");
     }
+  } finally {
+    await server.close();
+  }
+});
+
+test("demo seed adds Leo when the other demo accounts already exist", async () => {
+  const server = await startApp({
+    demoMode: true,
+    owner: { email: "admin@example.com", password: "Ownerpass99", name: "Admin" }
+  });
+  try {
+    const db = server.app.locals.db;
+    const minaBefore = await db.prepare("SELECT password_hash FROM users WHERE email = ?").get(DEMO_MANAGER.email);
+    const jobsBefore = (await db.prepare("SELECT COUNT(*) AS c FROM jobs").get()).c;
+    const paymentsBefore = (await db.prepare("SELECT COUNT(*) AS c FROM payments").get()).c;
+    const userCountBefore = (await db.prepare("SELECT COUNT(*) AS c FROM users").get()).c;
+
+    const leo = await db.prepare("SELECT id, organisation_id FROM users WHERE email = ?").get(DEMO_PROPERTY_MANAGER.email);
+    await db.prepare("DELETE FROM building_assignments WHERE user_id = ?").run(leo.id);
+    await db.prepare("DELETE FROM users WHERE id = ?").run(leo.id);
+    await db.prepare("DELETE FROM buildings WHERE organisation_id = ?").run(leo.organisation_id);
+    await db.prepare("DELETE FROM organisations WHERE id = ?").run(leo.organisation_id);
+
+    const seeded = await seedDemo(db);
+    assert.equal(seeded.seeded, true);
+
+    const api = client(server.base);
+    const signed = await api("POST", "/api/login", {
+      email: DEMO_PROPERTY_MANAGER.email,
+      password: DEMO_PROPERTY_MANAGER.password
+    });
+    assert.equal(signed.status, 200, signed.json && signed.json.error);
+    assert.equal(signed.json.user.role, "property_manager");
+
+    const rental = await db.prepare(
+      "SELECT b.name FROM buildings b JOIN building_assignments ba ON ba.building_id = b.id JOIN users u ON u.id = ba.user_id WHERE u.email = ?"
+    ).get(DEMO_PROPERTY_MANAGER.email);
+    assert.equal(rental.name, "12 Clarendon Street rental");
+
+    const minaAfter = await db.prepare("SELECT password_hash FROM users WHERE email = ?").get(DEMO_MANAGER.email);
+    assert.equal(minaAfter.password_hash, minaBefore.password_hash);
+    assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM jobs").get()).c, jobsBefore);
+    assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM payments").get()).c, paymentsBefore);
+    assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM users").get()).c, userCountBefore);
   } finally {
     await server.close();
   }
