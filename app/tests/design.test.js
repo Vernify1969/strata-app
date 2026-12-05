@@ -59,7 +59,9 @@ test("the app serves the council map, self-hosted fonts, tokens, and the new lay
     assert.equal(font.status, 200);
     const tokens = await (await fetch(server.base + "/design-tokens.css")).text();
     assert.match(tokens, /--navy:\s*#0b3b2e/i);
-    assert.match(tokens, /--green:\s*#1a8f63/i);
+    assert.match(tokens, /--btn-primary-bg:\s*#147350/i);
+    assert.match(tokens, /--btn-primary-hover:\s*#0f5c40/i);
+    assert.match(tokens, /--link:\s*#147350/i);
     assert.match(tokens, /--chrome-active:\s*#14543f/i);
     const page = await (await fetch(server.base + "/")).text();
     assert.doesNotMatch(page, /fonts\.googleapis\.com/);
