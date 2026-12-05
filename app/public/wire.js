@@ -32,6 +32,12 @@
     if (cal.month > 11) { cal.month = 0; cal.year += 1; }
   }
 
+  function shiftIsoDay(iso, days) {
+    const d = new Date(iso + "T12:00:00");
+    d.setDate(d.getDate() + (Number(days) || 0));
+    return isoDay(d);
+  }
+
   function vapidBytes(value) {
     const pad = "=".repeat((4 - (value.length % 4)) % 4);
     const raw = atob(String(value).replace(/-/g, "+").replace(/_/g, "/") + pad);
@@ -446,8 +452,10 @@
         return true;
       }
       if (act === "note-nav") {
-        if (!state.noteCal) state.noteCal = { year: new Date().getFullYear(), month: new Date().getMonth() };
-        shiftCal(state.noteCal, t.dataset.dir);
+        const base = state.noteDay && state.noteDay !== "all" ? state.noteDay : isoDay(new Date());
+        state.noteDay = shiftIsoDay(base, t.dataset.dir);
+        const picked = new Date(state.noteDay + "T12:00:00");
+        state.noteCal = { year: picked.getFullYear(), month: picked.getMonth() };
         this.schedulePrefs();
         api.render();
         return true;
@@ -459,6 +467,9 @@
       }
       if (act === "cal-day" && state.remote && state.cal) {
         state.cal.selected = t.dataset.date;
+        state.noteDay = t.dataset.date;
+        const picked = new Date(t.dataset.date + "T12:00:00");
+        state.noteCal = { year: picked.getFullYear(), month: picked.getMonth() };
         this.schedulePrefs();
         api.render();
         return true;

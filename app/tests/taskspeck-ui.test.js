@@ -128,15 +128,69 @@ test("in-app Back and Forward chrome is wired for history", async () => {
   }
 });
 
-test("TaskSpeck manager jobs list uses a responsive card grid", async () => {
+test("TaskSpeck manager jobs list uses full-width rows", async () => {
   const server = await startApp({ demoMode: true });
   try {
     const page = await (await fetch(server.base + "/")).text();
+    assert.match(page, /function jobRowHtml\(/);
     assert.match(page, /function jobCardManager\(/);
-    assert.match(page, /card-grid/);
-    assert.match(page, /jobCardManager/);
-    assert.match(page, /:root\[data-look="taskspeck"\] \.card-grid[\s\S]*repeat\(3, minmax\(0, 1fr\)\)/);
+    assert.match(page, /class="job-list"/);
+    assert.match(page, /class="job-row/);
+    assert.match(page, /class="job-section-title"/);
     assert.match(page, /class="home-request-row"/);
+    assert.doesNotMatch(page, /pick: "note-day"/);
+    assert.match(page, /diaryDateNavHtml/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("TaskSpeck calendar day cells are rectangles not pills", async () => {
+  const server = await startApp({ demoMode: true });
+  try {
+    const page = await (await fetch(server.base + "/")).text();
+    assert.match(page, /:root\[data-look="taskspeck"\] \.day\.today[\s\S]*border-radius:\s*6px/);
+    assert.doesNotMatch(page, /:root\[data-look="taskspeck"\] \.day\.today[\s\S]*radius-pill/);
+    assert.match(page, /:root\[data-look="taskspeck"\] \.cal \.day[\s\S]*border-radius:\s*6px/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("TaskSpeck disables synthesized bold and uses self-hosted Roboto weights", async () => {
+  const server = await startApp({ demoMode: true });
+  try {
+    const tokens = await (await fetch(server.base + "/design-tokens.css")).text();
+    const page = await (await fetch(server.base + "/")).text();
+    assert.match(tokens, /font-weight:\s*400[\s\S]*roboto-400\.woff2/);
+    assert.match(tokens, /font-weight:\s*500[\s\S]*roboto-500\.woff2/);
+    assert.match(tokens, /font-weight:\s*700[\s\S]*roboto-700\.woff2/);
+    assert.match(page, /font-synthesis:\s*none/);
+    assert.doesNotMatch(page, /-webkit-text-stroke/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("TaskSpeck dark Chloe and Notices panels have no gradient", async () => {
+  const server = await startApp({ demoMode: true });
+  try {
+    const page = await (await fetch(server.base + "/")).text();
+    assert.match(page, /:root\[data-look="taskspeck"\]\[data-theme="dark"\] \.chloe-drawer[\s\S]*background-image:\s*none/);
+    assert.match(page, /:root\[data-look="taskspeck"\]\[data-theme="dark"\] \.diary-card[\s\S]*background-image:\s*none/);
+    assert.match(page, /:root\[data-look="taskspeck"\]\[data-theme="dark"\] \.cal-card[\s\S]*background-image:\s*none/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("TaskSpeck home needs-you counters use 2, 3, and 5 column grids", async () => {
+  const server = await startApp({ demoMode: true });
+  try {
+    const page = await (await fetch(server.base + "/")).text();
+    assert.match(page, /:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(2,/);
+    assert.match(page, /@media \(min-width: 768px\)[\s\S]*:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(3,/);
+    assert.match(page, /@media \(min-width: 1280px\)[\s\S]*:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(5,/);
   } finally {
     await server.close();
   }
