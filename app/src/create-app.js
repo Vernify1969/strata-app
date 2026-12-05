@@ -764,8 +764,11 @@ export async function createApp(config) {
     next(err);
   });
 
-  await ensureOwner(db, config);
-  if (config.demoMode) await seedDemo(db);
+  if (config.demoMode) {
+    await seedDemo(db);
+  } else {
+    await ensureOwner(db, config);
+  }
   app.locals.db = db;
   app.locals.mail = mail;
   return app;

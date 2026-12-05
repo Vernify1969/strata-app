@@ -56,8 +56,8 @@ export function ownerSetupProblem(config) {
 }
 
 export async function seedDemo(db) {
-  const existing = await db.prepare("SELECT COUNT(*) AS n FROM users").get();
-  if (Number(existing.n) > 0) return { seeded: false };
+  const existing = await db.prepare("SELECT id FROM users WHERE email = ?").get(DEMO_MANAGER.email);
+  if (existing) return { seeded: false };
 
   const now = new Date().toISOString();
   const managerOrg = newId();
