@@ -385,22 +385,44 @@ textarea { min-height: 120px; resize: vertical; }
   background: var(--warn-bg); color: var(--warn); font-size: 11px; font-weight: var(--weight-medium);
 }
 .rail button.tab .badge-profile, .tabbar button .badge-profile { margin-left: auto; }
+:root[data-look="taskspeck"] .rail,
+:root[data-look="taskspeck"] .tabbar {
+  background: var(--rail-bg);
+  color: var(--rail-ink);
+  border-color: color-mix(in srgb, var(--rail-ink) 12%, transparent);
+}
+:root[data-look="taskspeck"] .rail .brand,
+:root[data-look="taskspeck"] .rail .sign-out-tab,
+:root[data-look="taskspeck"] .tabbar .sign-out-tab {
+  color: var(--rail-ink);
+}
+:root[data-look="taskspeck"] .rail .brand > span:last-child {
+  font-weight: var(--weight-bold);
+}
+:root[data-look="taskspeck"] .rail .mark,
+:root[data-look="taskspeck"] .tabbar .brand .mark {
+  background: transparent;
+  color: var(--rail-ink);
+  box-shadow: none;
+}
 :root[data-look="taskspeck"] .rail button.tab,
 :root[data-look="taskspeck"] .tabbar button {
-  color: var(--chrome-ink);
+  color: var(--rail-ink);
+  font-weight: var(--weight-medium);
 }
 :root[data-look="taskspeck"] .rail button.tab .ico,
 :root[data-look="taskspeck"] .tabbar button .ico {
-  color: var(--chrome-icon);
+  color: var(--rail-icon);
 }
 :root[data-look="taskspeck"] .rail button.tab[aria-current="page"],
 :root[data-look="taskspeck"] .tabbar button[aria-current="page"] {
-  background: var(--chrome-active);
-  color: var(--chrome-ink);
+  background: var(--rail-active-bg);
+  color: var(--rail-ink);
+  box-shadow: inset 3px 0 0 0 var(--accent-bar);
 }
 :root[data-look="taskspeck"] .rail button.tab[aria-current="page"] .ico,
 :root[data-look="taskspeck"] .tabbar button[aria-current="page"] .ico {
-  color: var(--chrome-ink);
+  color: var(--accent-bar);
 }
 .rail { display: none; }
 .toast {
@@ -798,24 +820,272 @@ button.stat { cursor: pointer; }
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
 :root[data-look="taskspeck"] .topbar {
-  background: var(--chrome);
+  background: var(--topbar-bg);
+  color: var(--topbar-ink);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--chrome-ink) 14%, transparent);
+  box-shadow: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--topbar-ink) 18%, #000);
+  min-height: 56px;
+}
+:root[data-look="taskspeck"] .topbar-signed {
+  color: var(--topbar-ink);
+  font-weight: var(--weight-medium);
+}
+:root[data-look="taskspeck"] .topbar .role-pill {
+  background: transparent;
+  border: 1px solid var(--topbar-pill-border);
+  color: var(--topbar-pill-ink);
+  font-weight: var(--weight-medium);
+}
+:root[data-look="taskspeck"] .header-actions {
+  gap: var(--space-2);
+}
+:root[data-look="taskspeck"] .ask-chloe {
+  background: #ffffff;
+  color: var(--navy);
+  border: 0;
+  min-height: 40px;
+  height: 40px;
+  width: auto;
+  padding: 0 18px;
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .header-actions .mode-btn,
+:root[data-look="taskspeck"] .header-actions .header-emergency {
+  width: 104px;
+  min-width: 104px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-weight: var(--weight-medium);
+  gap: 6px;
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .header-actions .mode-btn {
+  border: 1px solid var(--topbar-pill-border);
+  background: transparent;
+  color: var(--topbar-ink);
+  justify-content: center;
+}
+:root[data-look="taskspeck"] .header-actions .header-emergency {
+  border: 0;
+  background: var(--emergency);
+  color: var(--emergency-ink);
+}
+:root[data-look="taskspeck"] .header-emergency .em-label {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  font-size: var(--text-small);
+}
+:root[data-look="taskspeck"] .samplebar,
+:root[data-look="taskspeck"] .demo-banner {
+  background: var(--sample-bg);
+  color: var(--sample-ink);
+  border-bottom: 1px solid var(--line);
 }
 :root[data-look="taskspeck"] .hero {
-  background: var(--chrome);
-  box-shadow: 0 14px 36px color-mix(in srgb, var(--chrome) 32%, transparent);
+  background: var(--topbar-bg);
+  box-shadow: none;
 }
 :root[data-look="taskspeck"] .hero::before { display: none; }
 :root[data-look="taskspeck"] .hero.hero-photo {
   background-image:
-    linear-gradient(180deg, color-mix(in srgb, var(--chrome) 55%, transparent), color-mix(in srgb, var(--chrome) 82%, transparent)),
+    linear-gradient(0deg, rgba(10, 33, 73, 0.7), rgba(10, 33, 73, 0.7)),
     var(--hero);
+  background-size: cover;
+  background-position: center 40%;
+}
+:root[data-look="taskspeck"] .hero h1 { text-shadow: none; font-weight: var(--weight-medium); }
+:root[data-look="taskspeck"] .eyebrow { font-weight: var(--weight-medium); color: color-mix(in srgb, #fff 88%, transparent); }
+:root[data-look="taskspeck"] .btn-primary {
+  box-shadow: none;
 }
 :root[data-look="taskspeck"] .btn-primary:hover {
   background: var(--btn-primary-hover);
   filter: none;
+}
+:root[data-look="taskspeck"] .btn-secondary:hover {
+  background: var(--rail-bg);
+}
+:root[data-look="taskspeck"] .btn.request-bar {
+  font-weight: var(--weight-medium);
+  box-shadow: none;
+  border-radius: var(--card-radius);
+}
+:root[data-look="taskspeck"] .card,
+:root[data-look="taskspeck"] .notice,
+:root[data-look="taskspeck"] .summary-card,
+:root[data-look="taskspeck"] .stat,
+:root[data-look="taskspeck"] .tile,
+:root[data-look="taskspeck"] .cal-card,
+:root[data-look="taskspeck"] .diary-card {
+  border-radius: var(--card-radius);
+  box-shadow: none;
+  border-color: var(--line);
+}
+:root[data-look="taskspeck"] .card,
+:root[data-look="taskspeck"] .diary-card {
+  padding: clamp(var(--space-4), 2vw, 20px);
+}
+:root[data-look="taskspeck"] .stat,
+:root[data-look="taskspeck"] .tile {
+  padding: var(--space-4);
+}
+:root[data-look="taskspeck"] .stat-grid,
+:root[data-look="taskspeck"] .trade-grid,
+:root[data-look="taskspeck"] .dash,
+:root[data-look="taskspeck"] .home-primary.stack {
+  gap: var(--space-4);
+}
+:root[data-look="taskspeck"] .stat-k,
+:root[data-look="taskspeck"] .needs-you-k,
+:root[data-look="taskspeck"] .diary-day {
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+}
+:root[data-look="taskspeck"] .stat-v,
+:root[data-look="taskspeck"] .needs-you-v,
+:root[data-look="taskspeck"] .count {
+  font-weight: var(--weight-medium);
+  color: var(--heading);
+}
+:root[data-look="taskspeck"] .tile {
+  font-weight: var(--weight-medium);
+  transform: none;
+}
+:root[data-look="taskspeck"] .tile:hover,
+:root[data-look="taskspeck"] .tile:active {
+  transform: none;
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .tile .bubble {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--rail-bg);
+  color: var(--accent-bar);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .tile-name {
+  color: var(--heading);
+  font-weight: var(--weight-medium);
+}
+:root[data-look="taskspeck"] .more-row .chip {
+  background: var(--surface);
+  border-color: var(--line);
+}
+:root[data-look="taskspeck"] .notice.dash-card,
+:root[data-look="taskspeck"] .notice.diary-pin {
+  box-shadow: none;
+  background: var(--notice-bg);
+}
+:root[data-look="taskspeck"] .diary-item.unread,
+:root[data-look="taskspeck"] .diary-item.unread button.notice {
+  background: var(--notice-highlight-bg);
+}
+:root[data-look="taskspeck"] .diary-filters .chip[aria-pressed="true"],
+:root[data-look="taskspeck"] .chip[aria-pressed="true"] {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  border-color: var(--btn-primary-bg);
+}
+:root[data-look="taskspeck"] .ring-bg {
+  stroke: var(--line);
+}
+:root[data-look="taskspeck"] .ring-fg,
+:root[data-look="taskspeck"] .ring.teal .ring-fg {
+  stroke: var(--accent-bar);
+}
+:root[data-look="taskspeck"] .day.today {
+  background: var(--accent-bar);
+  color: #ffffff;
+  box-shadow: none;
+  font-weight: var(--weight-medium);
+}
+:root[data-look="taskspeck"] .day.today .dot.filled {
+  background: #ffffff;
+}
+:root[data-look="taskspeck"] :focus-visible {
+  outline-color: var(--accent-bar);
+  outline-width: 2px;
+  outline-offset: 2px;
+}
+:root[data-look="taskspeck"] input:focus-visible,
+:root[data-look="taskspeck"] textarea:focus-visible,
+:root[data-look="taskspeck"] select:focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--accent-bar);
+  outline-offset: 2px;
+}
+:root[data-look="taskspeck"] .pill-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .btn-primary,
+:root[data-look="taskspeck"][data-theme="dark"] .btn.request-bar {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"][data-theme="dark"] .tile .bubble {
+  background: var(--line);
+  color: var(--accent-bar);
+  box-shadow: none;
+}
+@media (min-width: 1280px) {
+  :root[data-look="taskspeck"] .home-layout {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 900px) 1fr 380px;
+    gap: var(--space-4);
+    max-width: none;
+    margin: 0;
+    width: 100%;
+  }
+  :root[data-look="taskspeck"] .home-layout > .home-primary {
+    grid-column: 2;
+  }
+  :root[data-look="taskspeck"] .home-layout > .diary {
+    grid-column: 4;
+  }
+}
+@media (max-width: 899px) {
+  :root[data-look="taskspeck"] .header-actions .theme-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  :root[data-look="taskspeck"] .header-actions .mode-btn,
+  :root[data-look="taskspeck"] .header-actions .header-emergency {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  :root[data-look="taskspeck"] .header-emergency .em-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+@media (max-width: 480px) {
+  :root[data-look="taskspeck"] .header-actions .mode-btn,
+  :root[data-look="taskspeck"] .header-actions .header-emergency {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
 }
 </style>
 
@@ -2008,7 +2278,7 @@ const PHOTOS = {
     } else {
       bar = brandMark() + '<div class="section-label">' + esc(section || appName()) + '</div><div class="spacer"></div><div class="roles" role="group" aria-label="Choose who you are"><button type="button" data-act="role" data-role="manager" aria-pressed="' + (state.role === "manager" ? "true" : "false") + '">Manager</button><button type="button" data-act="role" data-role="contractor" aria-pressed="' + (state.role === "contractor" ? "true" : "false") + '">Contractor</button></div>';
     }
-    const modeBtn = onAuth ? "" : '<button class="icon-btn mode-btn" type="button" data-act="mode" aria-label="' + (mode === "dark" ? "Switch to light mode" : "Switch to dark mode") + '">' + icon(mode === "dark" ? "sun" : "moon") + '<span class="theme-label">' + (mode === "dark" ? "Light" : "Dark") + "</span></button>";
+    const modeBtn = onAuth ? "" : '<button class="icon-btn mode-btn" type="button" data-act="mode" aria-label="' + (mode === "dark" ? "Switch to light mode" : "Switch to dark mode") + '">' + icon(mode === "dark" ? "sun" : "moon") + '<span class="theme-label">' + (mode === "dark" ? "Light mode" : "Dark mode") + "</span></button>";
     const askBtn = onAuth ? "" : '<button class="btn btn-secondary ask-chloe" type="button" data-act="chloe-open">Ask ' + esc(askName) + "</button>";
     const askTab = onAuth ? "" : '<button class="tab ask-tab" type="button" data-act="chloe-open" aria-pressed="' + (state.chloeOpen ? "true" : "false") + '">' + icon("spark") + '<span class="tab-label">Ask ' + esc(askName) + "</span></button>";
     const drawer = !onAuth && state.chloeOpen ? '<aside class="chloe-drawer">' + chloeDock() + "</aside>" : "";
@@ -2021,7 +2291,8 @@ const PHOTOS = {
     const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Use Stripe test mode for payments. QR sheets cannot be printed.") : "";
     const sample = demoBanner + (onAuth ? "" : bannerDetails(signedLine || "Sample data. The people, buildings and jobs are fictional."));
     const menuSignOut = state.account ? '<button class="tab sign-out-tab" type="button" data-act="sign-out" aria-label="Sign out of this device"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="tab-label">Sign out</span></button>' : "";
-    const emergencyBar = onAuth || state.screen === "emergency" ? "" : '<div class="emergency-bar" role="region" aria-label="Emergency"><button class="btn btn-emergency" type="button" data-act="emergency" aria-label="Emergency">' + icon("alert") + " Emergency</button></div>";
+    const emergencyTopBtn = onAuth || state.screen === "emergency" ? "" : '<button class="btn btn-emergency header-emergency" type="button" data-act="emergency" aria-label="Emergency">' + icon("alert") + '<span class="em-label">Emergency</span></button>';
+    const emergencyBar = onAuth || state.screen === "emergency" || lookId() === "taskspeck" ? "" : '<div class="emergency-bar" role="region" aria-label="Emergency"><button class="btn btn-emergency" type="button" data-act="emergency" aria-label="Emergency">' + icon("alert") + " Emergency</button></div>";
     const rail = onAuth ? "" : '<aside class="rail">' + brandMark() + tabsHtml("rail") + menuSignOut + "</aside>";
     const nav = onAuth ? "" : '<nav class="tabbar" aria-label="Sections">' + tabsHtml("bar") + askTab + (state.account ? menuSignOut : "") + "</nav>";
     const stage = screenHtml();
@@ -2031,7 +2302,7 @@ const PHOTOS = {
       : stage;
     return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + (onAuth ? " auth-shell" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
       rail +
-      '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + askBtn + modeBtn + "</div></header>" + sample +
+      '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + askBtn + modeBtn + (lookId() === "taskspeck" ? emergencyTopBtn : "") + "</div></header>" + sample +
       '<main class="main" id="main"><div class="stage"><div class="skel" aria-hidden="true"><span></span><span></span><span></span></div>' + mainStage + "</div></main></div>" +
       drawer + emergencyBar + "</div>" +
       nav;
