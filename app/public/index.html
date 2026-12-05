@@ -389,12 +389,16 @@ textarea { min-height: 120px; resize: vertical; }
 :root[data-look="taskspeck"] .tabbar {
   background: var(--rail-bg);
   color: var(--rail-ink);
-  border-color: color-mix(in srgb, var(--rail-ink) 12%, transparent);
+  border-color: var(--line);
 }
-:root[data-look="taskspeck"] .rail .brand,
+:root[data-look="taskspeck"] .rail .brand {
+  color: var(--rail-ink);
+}
 :root[data-look="taskspeck"] .rail .sign-out-tab,
 :root[data-look="taskspeck"] .tabbar .sign-out-tab {
-  color: var(--rail-ink);
+  color: var(--navy);
+  font-weight: var(--weight-medium);
+  opacity: 0.88;
 }
 :root[data-look="taskspeck"] .rail .brand > span:last-child {
   font-weight: var(--weight-bold);
@@ -417,7 +421,7 @@ textarea { min-height: 120px; resize: vertical; }
 :root[data-look="taskspeck"] .rail button.tab[aria-current="page"],
 :root[data-look="taskspeck"] .tabbar button[aria-current="page"] {
   background: var(--rail-active-bg);
-  color: var(--rail-ink);
+  color: var(--navy);
   box-shadow: inset 3px 0 0 0 var(--accent-bar);
 }
 :root[data-look="taskspeck"] .rail button.tab[aria-current="page"] .ico,
@@ -825,31 +829,36 @@ button.stat { cursor: pointer; }
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--topbar-ink) 18%, #000);
+  border-bottom: 1px solid var(--topbar-border);
   min-height: 56px;
 }
+:root[data-look="taskspeck"] .topbar .brand,
+:root[data-look="taskspeck"] .topbar .top-title {
+  color: var(--navy);
+}
 :root[data-look="taskspeck"] .topbar-signed {
-  color: var(--topbar-ink);
+  color: var(--navy);
   font-weight: var(--weight-medium);
 }
 :root[data-look="taskspeck"] .topbar .role-pill {
-  background: transparent;
-  border: 1px solid var(--topbar-pill-border);
-  color: var(--topbar-pill-ink);
+  background: var(--role-pill-bg);
+  border: 1px solid var(--role-pill-border);
+  color: var(--role-pill-ink);
   font-weight: var(--weight-medium);
 }
 :root[data-look="taskspeck"] .header-actions {
   gap: var(--space-2);
 }
 :root[data-look="taskspeck"] .ask-chloe {
-  background: #ffffff;
-  color: var(--navy);
+  background: var(--navy);
+  color: #ffffff;
   border: 0;
   min-height: 40px;
   height: 40px;
   width: auto;
-  padding: 0 18px;
+  padding: 0 22px;
   box-shadow: none;
+  font-weight: var(--weight-medium);
 }
 :root[data-look="taskspeck"] .header-actions .mode-btn,
 :root[data-look="taskspeck"] .header-actions .header-emergency {
@@ -864,9 +873,9 @@ button.stat { cursor: pointer; }
   box-shadow: none;
 }
 :root[data-look="taskspeck"] .header-actions .mode-btn {
-  border: 1px solid var(--topbar-pill-border);
+  border: 1px solid var(--outline-border);
   background: transparent;
-  color: var(--topbar-ink);
+  color: var(--navy);
   justify-content: center;
 }
 :root[data-look="taskspeck"] .header-actions .header-emergency {
@@ -890,33 +899,77 @@ button.stat { cursor: pointer; }
   border-bottom: 1px solid var(--line);
 }
 :root[data-look="taskspeck"] .hero {
-  background: var(--topbar-bg);
+  background: var(--bg-soft);
   box-shadow: none;
+  color: var(--navy);
 }
 :root[data-look="taskspeck"] .hero::before { display: none; }
 :root[data-look="taskspeck"] .hero.hero-photo {
   background-image:
-    linear-gradient(0deg, rgba(10, 33, 73, 0.7), rgba(10, 33, 73, 0.7)),
+    linear-gradient(0deg, rgba(237, 241, 238, 0.8), rgba(237, 241, 238, 0.8)),
     var(--hero);
   background-size: cover;
   background-position: center 40%;
 }
-:root[data-look="taskspeck"] .hero h1 { text-shadow: none; font-weight: var(--weight-medium); }
-:root[data-look="taskspeck"] .eyebrow { font-weight: var(--weight-medium); color: color-mix(in srgb, #fff 88%, transparent); }
+:root[data-look="taskspeck"] .hero h1,
+:root[data-look="taskspeck"] .hero p,
+:root[data-look="taskspeck"] .hero .lead {
+  color: var(--navy);
+  text-shadow: none;
+  font-weight: var(--weight-medium);
+}
+:root[data-look="taskspeck"] .hero.hero-photo h1,
+:root[data-look="taskspeck"] .hero.hero-photo p {
+  text-shadow: none;
+}
+:root[data-look="taskspeck"] .hero-stat,
+:root[data-look="taskspeck"] .hero-stat strong {
+  color: var(--navy);
+}
+:root[data-look="taskspeck"] .eyebrow {
+  font-weight: var(--weight-medium);
+  color: var(--navy);
+}
 :root[data-look="taskspeck"] .btn-primary {
   box-shadow: none;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  border-radius: 10px;
 }
 :root[data-look="taskspeck"] .btn-primary:hover {
   background: var(--btn-primary-hover);
   filter: none;
 }
+:root[data-look="taskspeck"] .btn-primary[data-act^="save"],
+:root[data-look="taskspeck"] .btn-primary[data-act^="add-"],
+:root[data-look="taskspeck"] .btn-primary[data-act="add-note"],
+:root[data-look="taskspeck"] .btn-primary[data-act="approve"],
+:root[data-look="taskspeck"] .btn-primary[data-act^="approve-"],
+:root[data-look="taskspeck"] .btn-primary[data-act="office-doc-review"],
+:root[data-look="taskspeck"] .btn-primary[data-act="chloe-approve-knowledge"] {
+  background: var(--btn-confirm-bg);
+  color: var(--btn-confirm-ink);
+}
+:root[data-look="taskspeck"] .btn-primary[data-act^="save"]:hover,
+:root[data-look="taskspeck"] .btn-primary[data-act^="add-"]:hover,
+:root[data-look="taskspeck"] .btn-primary[data-act="add-note"]:hover,
+:root[data-look="taskspeck"] .btn-primary[data-act="approve"]:hover,
+:root[data-look="taskspeck"] .btn-primary[data-act^="approve-"]:hover,
+:root[data-look="taskspeck"] .btn-primary[data-act="office-doc-review"]:hover,
+:root[data-look="taskspeck"] .btn-primary[data-act="chloe-approve-knowledge"]:hover {
+  background: var(--btn-confirm-hover);
+}
+:root[data-look="taskspeck"] .btn-secondary {
+  border-color: var(--outline-border);
+  color: var(--navy);
+}
 :root[data-look="taskspeck"] .btn-secondary:hover {
-  background: var(--rail-bg);
+  background: var(--btn-secondary-hover);
 }
 :root[data-look="taskspeck"] .btn.request-bar {
   font-weight: var(--weight-medium);
   box-shadow: none;
-  border-radius: var(--card-radius);
+  border-radius: 10px;
 }
 :root[data-look="taskspeck"] .card,
 :root[data-look="taskspeck"] .notice,
@@ -958,22 +1011,32 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .tile {
   font-weight: var(--weight-medium);
   transform: none;
+  background: var(--tile-bg, var(--surface));
+  border: 0;
+  border-radius: 12px;
+  color: var(--tile-ink);
 }
 :root[data-look="taskspeck"] .tile:hover,
 :root[data-look="taskspeck"] .tile:active {
   transform: none;
   box-shadow: none;
+  filter: brightness(0.98);
 }
 :root[data-look="taskspeck"] .tile .bubble {
   width: 48px;
   height: 48px;
-  border-radius: 50%;
-  background: var(--rail-bg);
-  color: var(--accent-bar);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--tile-ink);
   box-shadow: none;
 }
-:root[data-look="taskspeck"] .tile-name {
-  color: var(--heading);
+:root[data-look="taskspeck"] .tile .ico {
+  color: var(--tile-ink);
+}
+:root[data-look="taskspeck"] .tile-name,
+:root[data-look="taskspeck"] .tile .count,
+:root[data-look="taskspeck"] .tile .small {
+  color: var(--tile-ink);
   font-weight: var(--weight-medium);
 }
 :root[data-look="taskspeck"] .more-row .chip {
@@ -991,12 +1054,15 @@ button.stat { cursor: pointer; }
 }
 :root[data-look="taskspeck"] .diary-filters .chip[aria-pressed="true"],
 :root[data-look="taskspeck"] .chip[aria-pressed="true"] {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-ink);
-  border-color: var(--btn-primary-bg);
+  background: var(--chip-active-bg);
+  color: var(--chip-active-ink);
+  border-color: var(--chip-active-bg);
 }
 :root[data-look="taskspeck"] .ring-bg {
-  stroke: var(--line);
+  stroke: var(--ring-track);
+}
+:root[data-look="taskspeck"] .dot.filled {
+  background: var(--accent-bar);
 }
 :root[data-look="taskspeck"] .ring-fg,
 :root[data-look="taskspeck"] .ring.teal .ring-fg {
@@ -1012,7 +1078,7 @@ button.stat { cursor: pointer; }
   background: #ffffff;
 }
 :root[data-look="taskspeck"] :focus-visible {
-  outline-color: var(--accent-bar);
+  outline-color: var(--focus-ring);
   outline-width: 2px;
   outline-offset: 2px;
 }
@@ -1020,8 +1086,12 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] textarea:focus-visible,
 :root[data-look="taskspeck"] select:focus-visible {
   box-shadow: none;
-  outline: 2px solid var(--accent-bar);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+  border-color: var(--focus-ring);
+}
+:root[data-look="taskspeck"] .needs-you-chip.emphasis .needs-you-v {
+  font-weight: var(--weight-medium);
 }
 :root[data-look="taskspeck"] .pill-ok {
   background: var(--ok-bg);
@@ -1033,9 +1103,17 @@ button.stat { cursor: pointer; }
   color: var(--btn-primary-ink);
   box-shadow: none;
 }
-:root[data-look="taskspeck"][data-theme="dark"] .tile .bubble {
-  background: var(--line);
-  color: var(--accent-bar);
+:root[data-look="taskspeck"][data-theme="dark"] .tile {
+  background: var(--tile-surface-dark);
+  color: var(--topbar-ink);
+}
+:root[data-look="taskspeck"][data-theme="dark"] .tile .bubble,
+:root[data-look="taskspeck"][data-theme="dark"] .tile .ico,
+:root[data-look="taskspeck"][data-theme="dark"] .tile-name,
+:root[data-look="taskspeck"][data-theme="dark"] .tile .count,
+:root[data-look="taskspeck"][data-theme="dark"] .tile .small {
+  color: var(--topbar-ink);
+  background: transparent;
   box-shadow: none;
 }
 @media (min-width: 1280px) {
@@ -2435,12 +2513,17 @@ const PHOTOS = {
     if (hue >= 180 && hue <= 265) return 142 + (hue % 28);
     return hue;
   }
+  const TASKSPECK_TILE_BG = ["#FAD7E0", "#E0F6D8", "#D6F3F7", "#FBF0D5", "#D6E4FA", "#E0D8F7"];
   function tileHue(id) {
-    const palette = lookId() === "taskspeck"
-      ? [152, 158, 145, 165, 140, 155, 170, 135]
-      : [214, 222, 206, 230, 198, 218, 236, 190];
+    const palette = [214, 222, 206, 230, 198, 218, 236, 190];
     const i = POPULAR_IDS.indexOf(id);
     return palette[i === -1 ? 0 : i];
+  }
+  function tileAccentStyle(id) {
+    if (lookId() !== "taskspeck") return "--hue:" + tileHue(id);
+    const i = POPULAR_IDS.indexOf(id);
+    const idx = (i === -1 ? 0 : i) % TASKSPECK_TILE_BG.length;
+    return "--tile-bg:" + TASKSPECK_TILE_BG[idx];
   }
   function cssToken(name, fallback) {
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -2678,7 +2761,7 @@ const PHOTOS = {
     });
   }
   function managerHome() {
-    const tiles = TRADES.map(t => '<button class="tile" type="button" data-act="new-request" data-trade="' + t.id + '" style="--hue:' + tileHue(t.id) + '"><span class="bubble">' + icon(t.id) + '</span><span class="tile-name">' + esc(t.name) + "</span></button>").join("");
+    const tiles = TRADES.map(t => '<button class="tile" type="button" data-act="new-request" data-trade="' + t.id + '" style="' + tileAccentStyle(t.id) + '"><span class="bubble">' + icon(t.id) + '</span><span class="tile-name">' + esc(t.name) + "</span></button>").join("");
     const more = MORE.map(t => '<button class="chip" type="button" data-act="new-request" data-trade="' + t.id + '">' + esc(t.name) + "</button>").join("");
     const owned = ownJobs();
     const needs = needsManagerCount();
@@ -3952,7 +4035,7 @@ const PHOTOS = {
     const opens = openJobs();
     const c = me();
     const popular = TRADES.map(t => ({ t: t, n: opens.filter(j => j.tradeId === t.id).length })).sort((a, b) => b.n - a.n || POPULAR_IDS.indexOf(a.t.id) - POPULAR_IDS.indexOf(b.t.id));
-    const tiles = popular.map(x => '<button class="tile" type="button" data-act="find-trade" data-trade="' + x.t.id + '" style="--hue:' + tileHue(x.t.id) + '"><span class="bubble">' + icon(x.t.id) + '</span><span class="tile-name">' + esc(x.t.name) + '</span><span class="count">' + x.n + "</span><span class=\"small\">open " + (x.n === 1 ? "job" : "jobs") + "</span></button>").join("");
+    const tiles = popular.map(x => '<button class="tile" type="button" data-act="find-trade" data-trade="' + x.t.id + '" style="' + tileAccentStyle(x.t.id) + '"><span class="bubble">' + icon(x.t.id) + '</span><span class="tile-name">' + esc(x.t.name) + '</span><span class="count">' + x.n + "</span><span class=\"small\">open " + (x.n === 1 ? "job" : "jobs") + "</span></button>").join("");
     const list = sortFound(opens).slice(0, 6).map(contractorCard).join("");
     const emergencies = opens.some(isEmergency);
     return '<div class="stack"><section class="hero"><p class="eyebrow">For contractors</p><h1>Find work</h1><p class="hero-stat"><strong>' + opens.length + "</strong> open " + (opens.length === 1 ? "job" : "jobs") + "</p></section>" +
