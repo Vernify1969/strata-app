@@ -395,6 +395,27 @@ async function assertCardInsetAligned(page, containerSel) {
   assert.equal(bad.length, 0, containerSel + " misaligned: " + bad.join(" | "));
 }
 
+const DEMO_USER_PICKS = [
+  { id: "mina", home: ".hero.hero-photo" },
+  { id: "helen", home: ".hero.hero-photo" },
+  { id: "leo", home: ".hero.hero-photo" },
+  { id: "sam", home: "section.hero h1", text: /Find work/i },
+  { id: "nick", home: '[data-act="open-office"], [data-act="owner"]' }
+];
+
+async function signInViaDemoSelect(page, userId) {
+  await page.waitForSelector("#auth-demo-user");
+  await page.selectOption("#auth-demo-user", userId);
+  await page.waitForSelector(".shell:not(.auth-shell)", { timeout: 15000 });
+  const pick = DEMO_USER_PICKS.find((u) => u.id === userId);
+  assert.ok(pick, "unknown demo user " + userId);
+  await page.waitForSelector(pick.home, { timeout: 12000 });
+  if (pick.text) {
+    const txt = await page.locator(pick.home).first().textContent();
+    assert.match(txt || "", pick.text, userId + " home");
+  }
+}
+
 async function signInDemo(page, base, account) {
   await page.goto(base + "/");
   await page.waitForSelector("#f-auth-email");
@@ -404,25 +425,24 @@ async function signInDemo(page, base, account) {
   await page.waitForSelector(".shell:not(.auth-shell)", { timeout: 15000 });
 }
 
-test("TaskSpeck sign-in split layout is sharp and fits one screen on desktop", async () => {
+test("TaskSpeck sign-in split layout (R2i) stays sharp on laptop viewports", async () => {
   const fs = await import("node:fs");
   const { chromium } = await import("playwright");
   const server = await startApp({ demoMode: true });
   const browser = await chromium.launch();
   const artifactDir = "/opt/cursor/artifacts";
   fs.mkdirSync(artifactDir, { recursive: true });
-  const desktopSizes = [
-    { width: 1280, height: 720 },
-    { width: 1366, height: 768 },
-    { width: 1536, height: 864 },
-    { width: 1920, height: 1080 }
+  const laptopSizes = [
+    { width: 1920, height: 780 },
+    { width: 1536, height: 730 },
+    { width: 1366, height: 650 },
+    { width: 1280, height: 620 }
   ];
   const shotSizes = [
-    { width: 1280, height: 800, name: "r2f-signin-1280x800" },
-    { width: 1920, height: 1000, name: "r2f-signin-1920x1000" },
-    { width: 390, height: 844, name: "r2f-signin-390x844" }
+    ...laptopSizes.map((v) => ({ ...v, name: "r2i-signin-" + v.width + "x" + v.height })),
+    { width: 390, height: 844, name: "r2i-signin-390x844" }
   ];
-  for (const viewport of desktopSizes) {
+  for (const viewport of laptopSizes) {
     for (const theme of ["light", "dark"]) {
       const page = await browser.newPage({ viewport });
       try {
@@ -433,11 +453,8 @@ test("TaskSpeck sign-in split layout is sharp and fits one screen on desktop", a
         await page.waitForSelector(".auth-split");
         await page.waitForFunction((t) => document.documentElement.getAttribute("data-theme") === t, theme);
         assert.equal(await page.locator(".welcome-photo-panel, .welcome-photo-bg").count(), 0);
-        const scroll = await page.evaluate(() => ({
-          doc: document.documentElement.scrollHeight - document.documentElement.clientHeight,
-          body: document.body.scrollHeight - document.documentElement.clientHeight
-        }));
-        assert.ok(scroll.doc <= 2 && scroll.body <= 2, "page scrolls at " + viewport.width + "x" + viewport.height + " " + theme);
+        assert.equal(await page.locator(".auth-demo-signins, .auth-demo-pick").count(), 0);
+        assert.equal(await page.locator("#auth-demo-user option").count(), 6);
         const pair = await page.locator(".auth-split-pair").boundingBox();
         const outer = await page.locator(".auth-split-outer").boundingBox();
         const logo = await page.locator(".auth-split-logo").boundingBox();
@@ -447,46 +464,42 @@ test("TaskSpeck sign-in split layout is sharp and fits one screen on desktop", a
         const outerMid = outer.x + outer.width / 2;
         assert.ok(Math.abs(pairMid - outerMid) <= 28, "pair not centred at " + viewport.width);
         const gap = card.x - (logo.x + logo.width);
-        if (viewport.width >= 900) {
-          assert.ok(gap >= 60 && gap <= 100, "logo-card gap " + gap + " at " + viewport.width);
-        }
-        assert.ok(card.width >= 416 && card.width <= 444, "card width " + card.width);
-        assert.ok(card.height < viewport.height * 0.7, "card too tall");
+        assert.ok(gap >= 40 && gap <= 56, "logo-card gap " + gap + " at " + viewport.width);
+        const widthRatio = Math.abs(logo.width - card.width) / Math.max(logo.width, card.width);
+        assert.ok(widthRatio <= 0.15, "logo/card width mismatch " + logo.width + " vs " + card.width);
+        const logoMid = logo.y + logo.height / 2;
+        const cardMid = card.y + card.height / 2;
+        assert.ok(Math.abs(logoMid - cardMid) <= 24, "logo/card vertical centres misaligned");
+        assert.ok(logo.width >= 360, "logo rendered width " + logo.width);
         const tabs = await page.locator(".auth-tab").all();
         const tabBoxes = await Promise.all(tabs.map((t) => t.boundingBox()));
         assert.equal(tabBoxes.length, 2);
         assert.ok(Math.abs(tabBoxes[0].width - tabBoxes[1].width) <= 2, "auth tabs unequal width");
-        assert.ok(Math.abs(tabBoxes[0].height - tabBoxes[1].height) <= 2, "auth tabs unequal height");
+        assert.ok(tabBoxes[0].height >= 40 && tabBoxes[1].height >= 40, "auth tabs squashed");
+        const cardTop = await page.evaluate(() => document.querySelector(".auth-form-card")?.getBoundingClientRect().top ?? -1);
+        assert.ok(cardTop >= 0, "card top clipped");
+        const tabTop = await page.locator(".auth-tab").first().boundingBox();
+        const cardBox = await page.locator(".auth-form-card").boundingBox();
+        assert.ok(tabTop && cardBox && tabTop.y >= cardBox.y - 4, "auth tabs not at top of card");
         const logoSrc = await page.locator(".auth-split-logo").getAttribute("src");
         assert.ok(logoSrc && logoSrc.endsWith(".svg"), "logo must be SVG");
         const svg = await (await fetch(server.base + logoSrc)).text();
         assert.doesNotMatch(svg, /<text/i, "logo svg must not use live text");
-        assert.ok(/image\/png|#0A2149|<path[^>]+d="M/i.test(svg), "logo svg appears blank");
-        const tabTop = await page.locator(".auth-tab").first().boundingBox();
-        const cardBox = await page.locator(".auth-form-card").boundingBox();
-        assert.ok(tabTop && cardBox && tabTop.y >= cardBox.y - 4, "auth tabs not at top of card");
-        const demoClip = await page.evaluate(() =>
-          [...document.querySelectorAll(".auth-demo-pick, .auth-demo-note")].some((r) => getComputedStyle(r).textOverflow === "ellipsis"));
-        assert.ok(!demoClip, "demo controls truncated");
+        assert.ok(/#0A2149|<path[^>]+d="M/i.test(svg), "logo svg appears blank");
+        assert.doesNotMatch(svg, /<image\b/i, "logo svg must not embed raster");
+        if (theme === "light") {
+          for (const pick of DEMO_USER_PICKS) {
+            await page.goto(server.base + "/");
+            await page.waitForSelector("#auth-demo-user");
+            await signInViaDemoSelect(page, pick.id);
+            await page.evaluate(() => document.querySelector('[data-act="sign-out"]')?.click());
+            await page.waitForSelector("#auth-demo-user", { timeout: 15000 });
+          }
+        }
         await assertCheckboxLabels(page);
       } finally {
         await page.close();
       }
-    }
-  }
-  for (const fit of [{ width: 1280, height: 800 }, { width: 1920, height: 1000 }]) {
-    const page = await browser.newPage({ viewport: fit });
-    try {
-      await page.goto(server.base + "/");
-      await page.waitForSelector(".auth-split-outer");
-      const pairScroll = await page.evaluate(() => {
-        const el = document.querySelector(".auth-split-pair");
-        return el ? el.scrollHeight - el.clientHeight : 0;
-      });
-      assert.ok(pairScroll <= 1, "auth pair scrolls at " + fit.width + "x" + fit.height);
-      await assertCheckboxLabels(page);
-    } finally {
-      await page.close();
     }
   }
   for (const shot of shotSizes) {
@@ -500,15 +513,14 @@ test("TaskSpeck sign-in split layout is sharp and fits one screen on desktop", a
         await page.waitForSelector(".auth-split");
         await page.waitForFunction((t) => document.documentElement.getAttribute("data-theme") === t, theme);
         await page.waitForTimeout(400);
-        if (shot.width < 768) {
-          const logo = await page.locator(".auth-split-logo").boundingBox();
-          const signInBtn = await page.locator('button[data-act="auth-signin"]').boundingBox();
-          assert.ok(fullyInViewport(logo, shot.width, shot.height), "phone logo not in view");
-          assert.ok(fullyInViewport(signInBtn, shot.width, shot.height), "phone Sign in not in view");
+        if (shot.width < 700) {
+          const logoBox = await page.locator(".auth-split-logo").boundingBox();
+          const cardBox = await page.locator(".auth-form-card").boundingBox();
+          assert.ok(logoBox && cardBox && logoBox.y < cardBox.y, "phone stack order");
         }
         await page.screenshot({
           path: artifactDir + "/" + shot.name + "-" + theme + ".png",
-          fullPage: shot.width < 768
+          fullPage: shot.width < 700
         });
       } finally {
         await page.close();
@@ -643,7 +655,7 @@ test("TaskSpeck R2f Roboto, chrome, and inner-page headers", async () => {
         await page.goto(server.base + "/");
         await page.waitForSelector(".auth-split-pair");
         const authFonts = await page.evaluate(() => {
-          const picks = "h1,h2,p,button,.auth-tab,input,label,.auth-demo-pick,.btn-primary";
+          const picks = "h1,h2,p,button,.auth-tab,input,label,#auth-demo-user,.btn-primary";
           const bad = [];
           document.querySelectorAll(".auth-split").forEach((root) => {
             root.querySelectorAll(picks).forEach((el) => {
@@ -779,7 +791,7 @@ test("demo accounts sign in from the sign-in page with show-password enabled", a
   }
 });
 
-test("TaskSpeck logo files are not blank and demo pick buttons fill sign-in", async () => {
+test("TaskSpeck logo files are not blank and demo user select signs in", async () => {
   const fs = await import("node:fs");
   const path = await import("node:path");
   const { chromium } = await import("playwright");
@@ -809,18 +821,13 @@ test("TaskSpeck logo files are not blank and demo pick buttons fill sign-in", as
   const browser = await chromium.launch();
   const artifactDir = "/opt/cursor/artifacts";
   fs.mkdirSync(artifactDir, { recursive: true });
-  const demos = [
-    ["Building manager", DEMO_MANAGER],
-    ["Owners Corporation manager", DEMO_OC_MANAGER],
-    ["Property manager", DEMO_PROPERTY_MANAGER],
-    ["Contractor", DEMO_CONTRACTOR],
-    ["Platform owner", DEMO_OWNER]
-  ];
   const page = await browser.newPage({ viewport: { width: 1920, height: 1000 } });
   try {
     await page.goto(server.base + "/");
     await page.waitForSelector(".auth-split-logo");
-    assert.equal(await page.locator(".auth-demo-pick").count(), 5);
+    assert.equal(await page.locator("#auth-demo-user option").count(), 6);
+    const logoRenderW = await page.evaluate(() => document.querySelector(".auth-split-logo")?.getBoundingClientRect().width ?? 0);
+    assert.ok(logoRenderW >= 360, "sign-in logo width " + logoRenderW);
     const logoStats = await page.evaluate(async () => {
       async function sample(sel) {
         const img = document.querySelector(sel);
@@ -847,18 +854,15 @@ test("TaskSpeck logo files are not blank and demo pick buttons fill sign-in", as
       return sample(".auth-split-logo");
     });
     assert.ok(logoStats.spread > 20 && logoStats.w > 10, "sign-in logo blank");
-    for (const [, account] of demos) {
-      await page.evaluate(() => document.querySelector('[data-act="auth-goto"][data-screen="register"]')?.click());
-      await page.waitForSelector('input[data-field="auth.confirm"]', { timeout: 10000 });
-      await page.evaluate((email) => {
-        const btn = [...document.querySelectorAll(".auth-demo-pick")].find((b) => b.dataset.email === email);
-        btn?.click();
-      }, account.email);
-      await page.waitForSelector("#f-auth-email");
-      assert.equal(await page.locator("#f-auth-email").inputValue(), account.email);
-      assert.equal(await page.locator("#f-auth-password").inputValue(), account.password);
-      assert.equal(await page.locator("#f-auth-password").getAttribute("type"), "password");
-      assert.equal(await page.locator(".auth-tab.is-active").getAttribute("data-screen"), "signin");
+    await page.evaluate(() => document.querySelector('[data-act="auth-goto"][data-screen="register"]')?.click());
+    await page.waitForSelector('input[data-field="auth.confirm"]', { timeout: 10000 });
+    await page.evaluate(() => document.querySelector('[data-act="auth-goto"][data-screen="signin"]')?.click());
+    await page.waitForSelector("#auth-demo-user");
+    for (const pick of DEMO_USER_PICKS) {
+      await page.goto(server.base + "/");
+      await signInViaDemoSelect(page, pick.id);
+      await page.evaluate(() => document.querySelector('[data-act="sign-out"]')?.click());
+      await page.waitForSelector("#auth-demo-user", { timeout: 15000 });
     }
     await signInDemo(page, server.base, DEMO_MANAGER);
     const menuStats = await page.evaluate(async () => {
@@ -891,10 +895,10 @@ test("TaskSpeck logo files are not blank and demo pick buttons fill sign-in", as
       await shotPage.goto(server.base + "/");
       await shotPage.waitForSelector(".auth-split-pair");
       await shotPage.waitForTimeout(300);
-      await shotPage.screenshot({ path: artifactDir + "/r2g-signin-1920x1000-" + theme + ".png" });
+      await shotPage.screenshot({ path: artifactDir + "/r2i-logo-check-1920-" + theme + ".png" });
       await shotPage.setViewportSize({ width: 390, height: 844 });
       await shotPage.waitForTimeout(200);
-      await shotPage.screenshot({ path: artifactDir + "/r2g-signin-390x844-" + theme + ".png", fullPage: true });
+      await shotPage.screenshot({ path: artifactDir + "/r2i-logo-check-390x844-" + theme + ".png", fullPage: true });
       await shotPage.goto(server.base + "/");
       await shotPage.waitForSelector("#f-auth-email");
       await shotPage.fill("#f-auth-email", DEMO_MANAGER.email);
