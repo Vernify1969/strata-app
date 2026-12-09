@@ -100,20 +100,26 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   display: block; width: auto; height: 28px; max-width: 100%;
 }
 .topbar .brand-logo-img { height: 24px; }
-.welcome-logo-card {
-  position: relative; z-index: 1;
-  background: #fff; border-radius: 14px; padding: 12px 14px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
-  max-width: min(220px, calc(100% - 8px));
+.auth-landing {
+  width: 100%; max-width: 420px; margin: 0 auto;
+  display: flex; flex-direction: column; align-items: stretch; gap: 20px;
 }
-.welcome-logo-card img { display: block; width: 100%; height: auto; }
-.auth-card-logo {
-  display: block; width: min(140px, 72%); height: auto; margin: 0 auto 4px;
+.auth-landing-logo {
+  display: flex; justify-content: center; width: 100%;
 }
-.auth-side {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  width: 100%; min-width: 0; min-height: 0;
+.auth-landing-logo img {
+  display: block; width: min(260px, 100%); height: auto;
 }
+:root[data-theme="dark"] .auth-landing-logo-card {
+  background: #fff; border-radius: 14px; padding: 12px 16px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+}
+.auth-choice { gap: 8px; display: flex; flex-direction: row; width: 100%; }
+.auth-choice .btn { flex: 1; min-width: 0; min-height: 44px; }
+.shell.auth-shell .auth-card h1 { font-size: 1.35rem; line-height: 1.2; }
+.auth-switch { margin: 0; text-align: center; }
+.auth-switch-btn { display: inline; width: auto; min-height: 0; padding: 0; vertical-align: baseline; font-size: inherit; font-weight: 600; }
+.auth-demo-card { gap: 12px !important; padding: 14px 16px; }
 .auth-card {
   width: 100%; max-width: 420px; margin-left: auto; margin-right: auto; box-sizing: border-box;
 }
@@ -131,9 +137,39 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   border: 0; border-radius: 8px; background: transparent; color: var(--muted); padding: 0;
 }
 .password-toggle .ico { width: 20px; height: 20px; }
-.welcome-photo-bg {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 72%;
-  z-index: 0; pointer-events: none;
+:root[data-look="taskspeck"] .shell.auth-shell .workspace,
+:root[data-look="taskspeck"] .shell.auth-shell .main {
+  background: var(--page);
+}
+.shell.auth-shell .topbar .brand { display: none; }
+.shell.auth-shell .topbar { min-height: 52px; justify-content: flex-end; }
+.shell.auth-shell .stage { display: flex; justify-content: center; width: 100%; }
+.shell.auth-shell .samplebar { padding: 6px 16px; }
+.shell.auth-shell .auth-card.stack { gap: 8px; }
+.shell.auth-shell .auth-card input,
+.shell.auth-shell .auth-card textarea,
+.shell.auth-shell .auth-card select { min-height: 44px; }
+.shell.auth-shell .auth-card .check { min-height: 0; padding: 2px 0; }
+.shell.auth-shell .auth-card .check span { line-height: 1.35; }
+.shell.auth-shell .auth-card .small.muted { margin: 0; line-height: 1.35; }
+@media (min-width: 600px) {
+  .shell.auth-shell .auth-card .check span { white-space: nowrap; }
+}
+@media (max-width: 899px) {
+  .auth-landing-logo img { width: min(200px, 100%); }
+}
+@media (max-height: 760px) {
+  .auth-landing { gap: 12px; }
+  .auth-landing-logo img { width: min(200px, 100%); }
+  .auth-choice { gap: 8px; }
+  .shell.auth-shell .main { padding-top: 12px; }
+  .shell.auth-shell .auth-card .btn { min-height: 40px; }
+  .shell.auth-shell .auth-card .btn-ghost[data-act="auth-goto"][data-screen="forgot"] { min-height: 32px; padding: 4px 0; }
+  .auth-switch { display: none; }
+}
+@media (max-width: 399px) and (max-height: 760px) {
+  .auth-landing-logo img { width: min(168px, 88%); }
+  .shell.auth-shell .topbar { min-height: 44px; }
 }
 .topbar .top-title { color: var(--chrome-ink); }
 .mark {
@@ -660,13 +696,14 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .auth-panel { width: 100%; max-width: 100%; margin: 0; min-width: 0; align-self: stretch; }
 .auth-panel > form:not(.auth-card) { width: 100%; max-width: 420px; margin-left: auto; margin-right: auto; }
 .shell.auth-shell .main {
+  padding-top: 16px;
   padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));
 }
 @media (min-width: 900px) {
-  .shell.auth-shell .main { padding: 32px clamp(24px, 4vw, 48px) 48px; }
+  .shell.auth-shell .main { padding: 16px clamp(24px, 4vw, 48px) 40px; }
 }
 @media (max-width: 899px) {
-  .shell.auth-shell .main { padding-left: clamp(16px, 4vw, 24px); padding-right: clamp(16px, 4vw, 24px); }
+  .shell.auth-shell .main { padding-left: 16px; padding-right: 16px; }
 }
 .hero { width: 100%; max-width: 100%; box-sizing: border-box; }
 .stage > .stack,
@@ -784,11 +821,18 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 }
 .signed-as { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .role-pill { flex: none; }
-.demo-pair { display: grid; gap: 12px; }
-@media (min-width: 720px) { .demo-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.demo-account { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--field); min-width: 0; }
-.demo-account h2, .demo-account p { overflow-wrap: anywhere; }
-.demo-account h2 { font-size: 1.05rem; }
+.demo-pair { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 600px) { .demo-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.demo-account {
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+  background: var(--surface); min-width: 0;
+}
+.demo-account-head { margin: 0; font-size: 0.92rem; font-weight: 600; overflow-wrap: anywhere; }
+.demo-account-creds { margin: 4px 0 0; font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; line-height: 1.35; }
+.demo-account--span { grid-column: 1 / -1; max-width: 100%; }
+@media (min-width: 600px) {
+  .demo-account--span { max-width: calc(50% - 5px); justify-self: center; grid-column: 1 / -1; }
+}
 .rail .sign-out-tab { color: var(--chrome-muted); font-weight: var(--weight-medium); }
 .tabbar .sign-out-tab { flex: 0 0 auto; min-width: 68px; color: var(--chrome-muted); }
 @media (max-width: 899px) { .topbar:has(.signed-as) .brand > span:last-child { display: none; } .signed-label { display: none; } .topbar .roles { display: none; } .topbar { flex-wrap: wrap; row-gap: 6px; } .role-pill { flex: 1 0 100%; justify-content: flex-start; } }
@@ -926,12 +970,6 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 }
 .welcome-photo-copy h1 { font-size: clamp(1.55rem, 3vw, 2.1rem); margin: 0 0 8px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
 .welcome-photo-copy p { margin: 0; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
-.welcome-side.stack { justify-content: center; }
-.demo-pair { grid-auto-rows: 1fr; }
-@media (min-width: 900px) {
-  .welcome-layout { align-items: stretch; }
-  .welcome-side.stack { min-height: 100%; }
-}
 .page-photo-strip {
   position: relative;
   height: 64px;
@@ -3192,19 +3230,33 @@ const PHOTOS = {
       : 'data-act="tab" data-screen="home"';
     return '<a class="brand brand-logo" href="#" ' + homeNav + ' aria-label="Home"><img class="brand-logo-img" src="' + esc(brandLogoSrc()) + '" alt="TaskSpeck" width="160" height="28"></a>';
   }
-  function welcomePhotoPanel() {
-    const portrait = photoHeroPortrait();
-    if (!portrait) return '<section class="hero"><div class="welcome-photo-copy"><h1>Maintenance quotes for buildings and properties</h1></div></section>';
-  return '<section class="hero welcome-photo-panel" aria-label="Welcome">' +
-      '<img class="welcome-photo-bg ts-photo" src="' + esc(portrait) + '" alt="" decoding="async">' +
-      '<div class="welcome-logo-card"><img src="' + esc(TASKSPECK_LOGO.fullColour) + '" alt="TaskSpeck"></div>' +
-      '<div class="welcome-photo-copy"><h1>Maintenance quotes for buildings and properties</h1><p>Managers post the work. Licensed contractors nearby make an offer. Stripe holds any money. ' + appName() + ' does not.</p></div></section>';
+  function authLandingLogo() {
+    const card = state.mode === "dark" ? " auth-landing-logo-card" : "";
+    return '<div class="auth-landing-logo' + card + '"><img src="' + esc(TASKSPECK_LOGO.fullColour) + '" alt="TaskSpeck — Maintenance Made Smarter" width="260" height="89" decoding="async"></div>';
   }
-  function authSplitOpen(inner) {
-    return '<div class="welcome-layout">' + welcomePhotoPanel() + '<div class="welcome-side stack auth-panel">' + inner + "</div></div>";
+  function authLanding(inner) {
+    return '<div class="auth-landing stack auth-panel">' + authLandingLogo() + inner + "</div>";
   }
-  function authCardLogo() {
-    return '<img class="auth-card-logo" src="' + esc(TASKSPECK_LOGO.fullColour) + '" alt="TaskSpeck" width="140" height="48">';
+  function authChoiceButtons() {
+    return '<div class="auth-choice">' +
+      '<button class="btn btn-primary" type="button" data-act="auth-goto" data-screen="register">Create an account</button>' +
+      '<button class="btn btn-secondary" type="button" data-act="auth-goto" data-screen="signin">Sign in</button></div>';
+  }
+  function demoAccountsBlock() {
+    if (!state.demo) return "";
+    const card = (role, name, email, pass, extra, span) =>
+      '<div class="demo-account' + (span ? " demo-account--span" : "") + '"><p class="demo-account-head"><strong>' + esc(role) + "</strong> · " + esc(name) + "</p>" +
+      '<p class="demo-account-creds">' + esc(email) + " · Password " + esc(pass) + (extra ? " · " + esc(extra) : "") + "</p></div>";
+    return '<div class="card stack auth-demo-card"><p><strong>Five demo accounts. Pick one.</strong></p><div class="demo-pair">' +
+      card("Building manager", "Mina Costa", "mina.costa@harbour.example", "Harbour1", "Harbour View Apartments", false) +
+      card("Owners Corporation manager", "Helen Tran", "helen.tran@riverside.example", "Riverside1", "Riverside Court", false) +
+      card("Property manager", "Leo Park", "leo.park@southbanklets.example", "Lettings1", "12 Clarendon Street rental", false) +
+      card("Contractor", "Sam Okonkwo", "sam@plumbing.example", "Pipes123", "", false) +
+      card("Platform owner", "Nick Owner", "owner@taskspeck.example", "Ownerpass1", "Back office only", true) +
+      '</div><p class="small">A new account shows its confirmation link on this screen. No email is sent. The Lift 1 report page is /r/demo-lift-1.</p></div>';
+  }
+  function authTermsBlock() {
+    return '<div class="card stack"><p>Building managers and OC managers look after apartment buildings and common property. Property managers look after private rental properties. Contractors do the work. An account is one of these, not more than one.</p><p class="small muted">The terms and privacy summary are a draft for a solicitor to review.</p><button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="terms">Read the terms and privacy summary</button></div>';
   }
   function photoHeroWide() {
     return (typeof PHOTOS !== "undefined" && (PHOTOS.heroWide || PHOTOS.hero)) || "";
@@ -3282,7 +3334,7 @@ const PHOTOS = {
     } else {
       bar = brandMark() + '<div class="section-label">' + esc(section || appName()) + '</div><div class="spacer"></div><div class="roles" role="group" aria-label="Choose who you are"><button type="button" data-act="role" data-role="manager" aria-pressed="' + (state.role === "manager" ? "true" : "false") + '">Manager</button><button type="button" data-act="role" data-role="contractor" aria-pressed="' + (state.role === "contractor" ? "true" : "false") + '">Contractor</button></div>';
     }
-    const modeBtn = onAuth ? "" : '<button class="icon-btn mode-btn" type="button" data-act="mode" aria-label="' + (mode === "dark" ? "Switch to light mode" : "Switch to dark mode") + '">' + icon(mode === "dark" ? "sun" : "moon") + '<span class="theme-label">' + (mode === "dark" ? "Light mode" : "Dark mode") + "</span></button>";
+    const modeBtn = (onAuth && lookId() !== "taskspeck") ? "" : '<button class="icon-btn mode-btn" type="button" data-act="mode" aria-label="' + (mode === "dark" ? "Switch to light mode" : "Switch to dark mode") + '">' + icon(mode === "dark" ? "sun" : "moon") + '<span class="theme-label">' + (mode === "dark" ? "Light mode" : "Dark mode") + "</span></button>";
     const askBtn = onAuth ? "" : '<button class="btn ask-chloe" type="button" data-act="chloe-open">Ask ' + esc(askName) + "</button>";
     const askTab = onAuth ? "" : '<button class="tab ask-tab" type="button" data-act="chloe-open" aria-pressed="' + (state.chloeOpen ? "true" : "false") + '">' + icon("spark") + '<span class="tab-label">Ask ' + esc(askName) + "</span></button>";
     const drawer = !onAuth && state.chloeOpen ? '<aside class="chloe-drawer">' + chloeDock() + "</aside>" : "";
@@ -3320,53 +3372,48 @@ const PHOTOS = {
     const kindBtn = (id, label) => '<button class="chip" type="button" data-act="auth-kind" data-kind="' + id + '" aria-pressed="' + (a.kind === id ? "true" : "false") + '">' + label + "</button>";
     const roleBtn = (id, label) => '<button class="chip" type="button" data-act="auth-role" data-role="' + id + '" aria-pressed="' + (a.role === id ? "true" : "false") + '">' + label + "</button>";
     if (state.screen === "welcome") {
-      return authSplitOpen(
-        '<button class="btn btn-primary" type="button" data-act="auth-goto" data-screen="register">Create an account</button>' +
-        '<button class="btn btn-secondary" type="button" data-act="auth-goto" data-screen="signin">Sign in</button>' +
-        (state.demo ? '<div class="card stack"><p><strong>Five demo accounts. Pick one.</strong></p><div class="demo-pair"><div class="demo-account"><h2>Building manager</h2><p><strong>Mina Costa</strong></p><p class="small">mina.costa@harbour.example</p><p class="small">Password Harbour1</p><p class="small">Harbour View Apartments</p></div><div class="demo-account"><h2>Owners Corporation manager</h2><p><strong>Helen Tran</strong></p><p class="small">helen.tran@riverside.example</p><p class="small">Password Riverside1</p><p class="small">Riverside Court</p></div><div class="demo-account"><h2>Property manager</h2><p><strong>Leo Park</strong></p><p class="small">leo.park@southbanklets.example</p><p class="small">Password Lettings1</p><p class="small">12 Clarendon Street rental</p></div><div class="demo-account"><h2>Contractor</h2><p><strong>Sam Okonkwo</strong></p><p class="small">sam@plumbing.example</p><p class="small">Password Pipes123</p></div><div class="demo-account"><h2>Platform owner</h2><p><strong>Nick Owner</strong></p><p class="small">owner@taskspeck.example</p><p class="small">Password Ownerpass1</p><p class="small">Back office only</p></div></div><p class="small">A new account shows its confirmation link on this screen. No email is sent. The Lift 1 report page is /r/demo-lift-1.</p></div>' : "") +
-        '<div class="card stack"><p>Building managers and OC managers look after apartment buildings and common property. Property managers look after private rental properties. Contractors do the work. An account is one of these, not more than one.</p><p class="small muted">The terms and privacy summary are a draft for a solicitor to review.</p><button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="terms">Read the terms and privacy summary</button></div>'
-      );
+      return authLanding(authChoiceButtons() + demoAccountsBlock() + authTermsBlock());
     }
     if (state.screen === "terms") {
-      return '<div class="stack auth-panel"><div class="card stack"><h1>Terms and privacy summary</h1><p class="demo">Draft for a solicitor to review</p>' +
+      return authLanding('<div class="card stack"><h1>Terms and privacy summary</h1><p class="demo">Draft for a solicitor to review</p>' +
         "<p>" + appName() + " is a tool. It is not the contractor's employer. The contract is between the manager or owners corporation and the contractor.</p>" +
         "<p>Stripe holds and moves money. " + appName() + " does not hold it, does not judge the quality of the work, and does not decide disputes.</p>" +
         "<p>You agree to pay approved payment requests through Stripe within the agreed terms. Managers pay no platform fee. The contractor fee is 15% of each payment, with GST on that fee switched off until the platform is registered.</p>" +
         "<p>We collect the account details you type, and, on a public maintenance report, the description, photographs and contact details you choose to give. Reporter details are not passed to a contractor.</p>" +
-        '<button class="btn btn-secondary" type="button" data-act="auth-goto" data-screen="register">Back</button></div></div>';
+        '<button class="btn btn-secondary" type="button" data-act="auth-goto" data-screen="register">Back</button></div>');
     }
     if (state.screen === "checkmail") {
-      return '<div class="stack auth-panel"><section class="hero"><p class="eyebrow">Check your email</p><h1>Confirm the address, then sign in</h1><p>' + esc(state.checkMessage || "Open the confirmation link.") + "</p></section>" +
+      return authLanding('<div class="card stack"><p class="eyebrow">Check your email</p><h1>Confirm the address, then sign in</h1><p>' + esc(state.checkMessage || "Open the confirmation link.") + "</p>" +
         (state.verifyLink ? '<a class="btn btn-primary" href="' + esc(state.verifyLink) + '">Open the confirmation link</a>' : "") +
         '<button class="btn btn-secondary" type="button" data-act="auth-resend">Send the link again</button>' +
-        '<button class="btn btn-primary" type="button" data-act="auth-goto" data-screen="signin">Sign in</button></div>';
+        '<button class="btn btn-primary" type="button" data-act="auth-goto" data-screen="signin">Sign in</button></div>');
     }
     if (state.screen === "signin") {
-      return authSplitOpen('<div class="auth-side"><form class="card stack auth-card" data-form="signin">' + authCardLogo() + '<h1>Sign in</h1>' +
+      return authLanding('<form class="card stack auth-card" data-form="signin"><p class="small muted auth-switch">New here? <button type="button" class="btn btn-ghost auth-switch-btn" data-act="auth-goto" data-screen="register">Create an account</button></p><h1>Sign in</h1>' +
         field("Email", "email", "auth.email", a.email, "", { id: "f-auth-email", name: "username", autocomplete: "username" }) +
         field("Password", "password", "auth.password", a.password, "", { id: "f-auth-password", name: "password", autocomplete: "current-password" }) +
         '<label class="check"><input type="checkbox" data-field="auth.keep"' + (a.keep !== false ? " checked" : "") + "> <span>Keep me signed in on this device</span></label>" +
         '<p class="small muted">Your account data is the same on every device. This tick only keeps this device signed in; the app does not store your password.</p>' +
         '<button class="btn btn-primary" type="submit" data-act="auth-signin">Sign in</button>' +
-        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="forgot">Forgot your password?</button></form></div>');
+        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="forgot">Forgot your password?</button></form>');
     }
     if (state.screen === "forgot") {
-      return authSplitOpen('<div class="auth-side"><form class="card stack auth-card" data-form="forgot">' + authCardLogo() + '<h1>Forgot your password?</h1>' +
+      return authLanding('<form class="card stack auth-card" data-form="forgot"><h1>Forgot your password?</h1>' +
         field("Email", "email", "auth.email", a.email, "", { autocomplete: "username" }) +
         '<button class="btn btn-primary" type="submit" data-act="auth-forgot">Send a reset link</button>' +
-        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="signin">Back to sign in</button></form></div>');
+        '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="signin">Back to sign in</button></form>');
     }
     if (state.screen === "reset") {
-      return authSplitOpen('<div class="auth-side"><form class="card stack auth-card" data-form="reset">' + authCardLogo() + '<h1>Choose a new password</h1>' +
+      return authLanding('<form class="card stack auth-card" data-form="reset"><h1>Choose a new password</h1>' +
         field("New password", "password", "auth.password", a.password, "", { autocomplete: "new-password" }) +
         field("Confirm password", "password", "auth.confirm", a.confirm, "", { autocomplete: "new-password" }) +
         '<p class="small muted">At least 8 characters, with letters and a number, and not containing the email.</p>' +
-        '<button class="btn btn-primary" type="submit" data-act="auth-reset">Update password</button></form></div>');
+        '<button class="btn btn-primary" type="submit" data-act="auth-reset">Update password</button></form>');
     }
     const roles = a.kind === "manager"
       ? '<span class="field">Your role</span><div class="row" role="group" aria-label="Your role">' + roleBtn("building_manager", "Building manager") + roleBtn("oc_manager", "Owners Corporation manager") + roleBtn("property_manager", "Property manager") + '</div><p class="small muted">These are different roles. The account is one or the other. A building manager and an Owners Corporation manager can switch with each other. A property manager cannot.</p>'
       : "";
-    return authSplitOpen('<div class="auth-side"><form class="card stack auth-card" data-form="register">' + authCardLogo() + '<h1>Create an account</h1>' +
+    return authLanding('<form class="card stack auth-card" data-form="register"><p class="small muted auth-switch">Already have an account? <button type="button" class="btn btn-ghost auth-switch-btn" data-act="auth-goto" data-screen="signin">Sign in</button></p><h1>Create an account</h1>' +
       '<span class="field">I am a</span><div class="row" role="group" aria-label="Account kind">' + kindBtn("manager", "Manager") + kindBtn("contractor", "Contractor") + "</div>" +
       roles +
       (a.kind === "contractor" ? field("Business name", "text", "auth.businessName", a.businessName) : "") +
@@ -3377,7 +3424,7 @@ const PHOTOS = {
       field("Confirm password", "password", "auth.confirm", a.confirm, "", { autocomplete: "new-password" }) +
       '<label class="check"><input type="checkbox" data-field="auth.agree"' + (a.agree ? " checked" : "") + '> <span>I agree to the terms and the privacy summary.</span></label>' +
       '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="terms">Read the terms and privacy summary</button>' +
-      '<button class="btn btn-primary" type="submit" data-act="auth-register">Create an account</button></form></div>');
+      '<button class="btn btn-primary" type="submit" data-act="auth-register">Create an account</button></form>');
   }
   function passwordScreen() {
     const a = state.auth;

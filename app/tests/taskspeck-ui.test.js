@@ -353,27 +353,57 @@ test("TaskSpeck dark mode on the live Render app matches navy surfaces", async (
   }
 });
 
-test("TaskSpeck sign-in card is centred near 420px wide", async () => {
+function fullyInViewport(box, width, height) {
+  if (!box) return false;
+  return box.x >= -1 && box.y >= -1 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1;
+}
+
+test("TaskSpeck sign-in landing is centred without a photo panel", async () => {
   const { chromium } = await import("playwright");
   const server = await startApp({ demoMode: true });
   const browser = await chromium.launch();
-  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
-    const page = await browser.newPage({ viewport });
-    try {
-      await page.goto(server.base + "/");
-      await page.click('button[data-act="auth-goto"][data-screen="signin"]');
-      await page.waitForSelector("form.auth-card");
-      const box = await page.locator("form.auth-card").boundingBox();
-      assert.ok(box, "sign-in card missing at " + viewport.width + "px");
-      const maxW = Math.min(420, viewport.width - 32);
-      assert.ok(box.width >= maxW - 4 && box.width <= 432, "card width " + box.width + " expected near " + maxW + " at " + viewport.width + "px");
-      const column = await page.locator(".auth-side").boundingBox();
-      assert.ok(column, "auth column missing at " + viewport.width + "px");
-      const cardCentre = box.x + box.width / 2;
-      const columnCentre = column.x + column.width / 2;
-      assert.ok(Math.abs(cardCentre - columnCentre) <= 20, "card not centred in auth column at " + viewport.width + "px");
-    } finally {
-      await page.close();
+  const viewports = [
+    { width: 1280, height: 720 },
+    { width: 1920, height: 1080 },
+    { width: 390, height: 700 }
+  ];
+  for (const viewport of viewports) {
+    for (const theme of ["light", "dark"]) {
+      const page = await browser.newPage({ viewport });
+      try {
+        await page.addInitScript((mode) => {
+          try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
+        }, theme);
+        await page.goto(server.base + "/");
+        await page.waitForFunction((t) => document.documentElement.getAttribute("data-theme") === t, theme);
+        if (viewport.width >= 1280 && viewport.height <= 720) {
+          const createBtn = await page.locator('button[data-act="auth-goto"][data-screen="register"]').boundingBox();
+          const signInLink = await page.locator('button[data-act="auth-goto"][data-screen="signin"]').boundingBox();
+          assert.ok(fullyInViewport(createBtn, viewport.width, viewport.height), "welcome choice not in view");
+          assert.ok(fullyInViewport(signInLink, viewport.width, viewport.height), "welcome sign-in choice not in view");
+        }
+        await page.click('button[data-act="auth-goto"][data-screen="signin"]');
+        await page.waitForSelector("form.auth-card");
+        assert.equal(await page.locator(".welcome-photo-panel, .welcome-photo-bg").count(), 0);
+        const landing = await page.locator(".auth-landing").boundingBox();
+        const form = await page.locator("form.auth-card").boundingBox();
+        const logo = await page.locator(".auth-landing-logo img").boundingBox();
+        const signInBtn = await page.locator('button[data-act="auth-signin"]').boundingBox();
+        assert.ok(landing, "auth landing missing");
+        assert.ok(form, "form missing");
+        const maxW = Math.min(420, viewport.width - 32);
+        assert.ok(form.width >= maxW - 4 && form.width <= 432, "form width " + form.width + " at " + viewport.width);
+        const landingCentre = landing.x + landing.width / 2;
+        const formCentre = form.x + form.width / 2;
+        assert.ok(Math.abs(landingCentre - formCentre) <= 8, "form not centred at " + viewport.width);
+        assert.ok(fullyInViewport(logo, viewport.width, viewport.height), "logo not in view " + viewport.width + " " + theme);
+        assert.ok(fullyInViewport(signInBtn, viewport.width, viewport.height), "Sign in button not in view " + viewport.width + " " + theme);
+        if (theme === "dark") {
+          assert.ok(await page.locator(".auth-landing-logo-card").count(), "dark mode logo card");
+        }
+      } finally {
+        await page.close();
+      }
     }
   }
   await browser.close();
