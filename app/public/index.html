@@ -108,66 +108,117 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 .auth-split-outer {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  width: 100%; max-height: 100%; gap: 16px; box-sizing: border-box;
+  width: 100%; box-sizing: border-box; padding: 8px 16px 0;
 }
 .auth-split-pair {
   display: flex; flex-direction: row; align-items: center; justify-content: center;
-  gap: 48px; max-width: 100%; flex: none;
+  gap: 48px; width: 888px; max-width: 100%; margin: 0 auto; flex: none;
 }
 .auth-split-logo-wrap {
-  flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
-  width: fit-content; max-width: 420px;
+  flex: 0 0 400px; width: 400px; display: flex; align-items: center; justify-content: flex-start;
 }
-.auth-split-card-col { flex: 0 0 auto; width: 100%; max-width: 420px; }
+.auth-split-card-col { flex: 0 0 440px; width: 440px; max-width: 100%; }
 .auth-split-logo {
   display: block; width: 400px; max-width: 100%; height: auto; margin: 0;
   shape-rendering: geometricPrecision;
 }
-.auth-split-stack {
-  width: 100%; max-width: 440px; margin: 0 auto;
-  display: flex; flex-direction: column; align-items: stretch; gap: 12px;
-}
 .auth-form-card {
-  width: 100%; max-width: 420px; margin: 0 auto; padding: var(--card-inset);
-  background: var(--surface); border-radius: 16px; border: 1px solid var(--line);
+  width: 440px; max-width: 100%; margin: 0; padding: 28px;
+  background: #fff; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+  box-shadow: 0 10px 30px rgba(10, 33, 73, 0.1);
   box-sizing: border-box; align-self: center; overflow: visible;
 }
-.auth-form-card .auth-card.stack { gap: 12px; }
+:root[data-theme="dark"][data-look="taskspeck"] .auth-form-card {
+  background: #16264A;
+  border-color: color-mix(in srgb, #3d5278 55%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.auth-form-card .auth-card.stack { gap: 14px; }
 .auth-device-note { font-size: 12px !important; line-height: 1.35; margin: 0; }
 .auth-form-card .btn-primary,
 .auth-form-card .btn-secondary,
-.auth-form-card input,
 .auth-form-card textarea,
-.auth-form-card select { width: 100%; max-width: 100%; }
-.auth-form-card.stack { gap: 12px; }
-.auth-form-card input,
-.auth-form-card textarea,
-.auth-form-card select { min-height: 44px; }
-.auth-tabs {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0;
-  margin: calc(-1 * var(--card-inset)) calc(-1 * var(--card-inset)) 12px;
-  border-radius: 16px 16px 0 0;
-  overflow: visible; border-bottom: 1px solid var(--line); flex-shrink: 0;
+.auth-form-card label.field input,
+.auth-form-card label.field select,
+.auth-form-card .password-wrap > input {
+  width: 100%; max-width: 100%; box-sizing: border-box;
 }
-.auth-tab {
-  min-height: 44px; height: 44px; max-height: none; padding: 0 8px; border: 0;
-  background: var(--field); flex-shrink: 0;
+.auth-segment {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0; padding: 4px; margin: 0 0 18px;
+  height: 44px; min-height: 44px; flex-shrink: 0;
+  background: #E3EAE5; border-radius: 12px; box-sizing: border-box;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .auth-segment { background: #1F3358; }
+.auth-segment-tab {
+  min-height: 36px; height: 36px; max-height: 36px; padding: 0 10px; border: 0; margin: 0;
+  background: transparent; flex-shrink: 0;
   font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--muted); cursor: pointer;
   display: flex; align-items: center; justify-content: center; text-align: center;
-  box-shadow: inset 0 -3px 0 0 var(--line);
+  border-radius: 10px;
+  transition: background 180ms ease, color 180ms ease, box-shadow 180ms ease;
 }
-.auth-tab.is-active {
-  background: color-mix(in srgb, var(--gold) 18%, var(--surface));
-  color: var(--heading);
-  box-shadow: inset 0 -3px 0 0 var(--gold);
+.auth-segment-tab.is-active {
+  background: #FFC93C;
+  color: #10241D;
+  box-shadow: 0 2px 8px rgba(10, 33, 73, 0.12);
 }
-.auth-tab-body.stack { gap: 12px; }
-.auth-terms-line {
-  margin: 12px auto 0; max-width: 420px; text-align: center; font-size: 0.8rem; color: var(--muted); line-height: 1.35;
+.auth-form-card label.field input[type="text"],
+.auth-form-card label.field input[type="email"],
+.auth-form-card label.field input[type="tel"],
+.auth-form-card label.field input[type="password"],
+.auth-form-card label.field select,
+.auth-form-card .password-wrap > input[type="password"] {
+  min-height: 48px; height: 48px; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: var(--field); color: var(--ink); padding: 10px 12px;
+  font-size: 1rem; font-weight: 500;
 }
-.auth-terms-line .btn-ghost { min-height: 0; padding: 0; width: auto; font-size: inherit; display: inline; vertical-align: baseline; }
+.auth-form-card label.field input:focus-visible,
+.auth-form-card label.field select:focus-visible,
+.auth-form-card .password-wrap > input:focus-visible {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 28%, transparent);
+}
+.auth-form-card label.field input:-webkit-autofill,
+.auth-form-card label.field input:-webkit-autofill:hover,
+.auth-form-card label.field input:-webkit-autofill:focus,
+.auth-form-card .password-wrap > input:-webkit-autofill,
+.auth-form-card .password-wrap > input:-webkit-autofill:hover,
+.auth-form-card .password-wrap > input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink) !important;
+  caret-color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  transition: background-color 99999s ease-out 0s;
+}
+:root[data-theme="light"][data-look="taskspeck"] .auth-form-card label.field input:-webkit-autofill,
+:root[data-theme="light"][data-look="taskspeck"] .auth-form-card .password-wrap > input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #fff inset !important;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .auth-form-card label.field input:-webkit-autofill,
+:root[data-theme="dark"][data-look="taskspeck"] .auth-form-card .password-wrap > input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #16264A inset !important;
+}
+.auth-form-card .btn-primary {
+  min-height: 48px; height: 48px; border-radius: 10px; font-weight: 600;
+  transition: filter 160ms ease, box-shadow 160ms ease;
+}
+.auth-form-card .btn-primary:hover { filter: brightness(1.03); box-shadow: 0 4px 14px rgba(10, 33, 73, 0.14); }
 .auth-card .btn-ghost[data-act="auth-goto"][data-screen="forgot"] {
-  text-align: center; align-self: center; width: 100%; margin: 0; padding-bottom: 12px;
+  text-align: center; align-self: center; width: 100%; margin: 0 0 16px; padding: 0;
+  min-height: 0;
+}
+.auth-page-footer {
+  flex: 0 0 auto; width: 100%; max-width: 520px; margin: auto auto 0;
+  padding: 20px 16px max(16px, env(safe-area-inset-bottom, 0px)); text-align: center; box-sizing: border-box;
+}
+.auth-footer-links { margin: 0 0 6px; font-size: 13px; line-height: 1.4; }
+.auth-footer-note { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.auth-footer-link {
+  border: 0; background: none; padding: 0; margin: 0;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
 }
 .password-wrap { position: relative; display: block; width: 100%; }
 .password-wrap > input { padding-right: 48px; }
@@ -194,12 +245,14 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   }
   .shell.auth-shell {
     min-height: 100dvh; height: auto; max-height: none; overflow: visible;
+    display: flex; flex-direction: column;
   }
   .shell.auth-shell .workspace {
-    flex: 1; display: flex; flex-direction: column; overflow: visible;
+    flex: 1 1 auto; display: flex; flex-direction: column; overflow: visible;
+    min-height: 0;
   }
   .shell.auth-shell .main {
-    flex: none; overflow: visible; padding: 16px 0 24px; display: flex;
+    flex: 1 1 auto; overflow: visible; padding: 16px 0 8px; display: flex;
     align-items: center; justify-content: center;
   }
   .shell.auth-shell .stage {
@@ -209,15 +262,21 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   .auth-split-outer {
     overflow: visible; padding: 0 24px; justify-content: center;
   }
-  .auth-form-card { max-width: 420px; width: 100%; flex: none; max-height: none; }
+  .auth-form-card { width: 440px; max-width: 100%; flex: none; max-height: none; }
+}
+@media (max-width: 979px) {
+  .auth-split-pair { gap: 32px; width: 772px; }
+  .auth-split-logo-wrap { flex: 0 0 300px; width: 300px; }
+  .auth-split-logo { width: 300px; }
 }
 @media (max-width: 699px) {
-  .auth-split-pair { flex-direction: column; gap: 24px; }
-  .auth-split-logo { width: min(400px, calc(100vw - 32px)); }
+  .auth-split-pair { flex-direction: column; gap: 24px; width: 100%; }
+  .auth-split-logo-wrap,
+  .auth-split-card-col { width: 100%; flex: none; max-width: 440px; }
+  .auth-split-logo { width: min(400px, calc(100vw - 32px)); margin: 0 auto; }
 }
 @media (max-width: 767px) {
-  .shell.auth-shell .main { padding: 12px 16px 24px; }
-  .auth-form-card { max-width: none; width: 100%; }
+  .shell.auth-shell .main { padding: 12px 16px 8px; }
 }
 .topbar .top-title { color: var(--chrome-ink); }
 .mark {
@@ -1433,11 +1492,16 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .cal-card,
 :root[data-look="taskspeck"] .stat,
 :root[data-look="taskspeck"] .tile,
-:root[data-look="taskspeck"] .auth-form-card,
 :root[data-look="taskspeck"] .card :is(h1, h2, h3, h4, p, ul, ol, .field, label.field, .check, .notice) {
   margin-left: 0;
   margin-right: 0;
   padding-left: 0;
+  text-indent: 0;
+}
+:root[data-look="taskspeck"] .auth-form-card {
+  margin-left: 0;
+  margin-right: 0;
+  padding: 28px;
   text-indent: 0;
 }
 :root[data-look="taskspeck"] .card :is(h1, h2, h3, h4, p) {
@@ -3348,7 +3412,7 @@ const PHOTOS = {
   }
   function authSplitLogo() {
     const src = state.mode === "dark" ? TASKSPECK_LOGO.fullReversed : TASKSPECK_LOGO.fullColour;
-    return '<img class="auth-split-logo" src="' + esc(src) + '" alt="TaskSpeck — Maintenance Made Smarter" width="400" height="96" decoding="async">';
+    return '<img class="auth-split-logo" src="' + esc(src) + '" alt="TaskSpeck — Maintenance Made Smarter" width="400" height="114" decoding="async">';
   }
   function authSplitPage(rightHtml) {
     return '<div class="auth-split auth-panel"><div class="auth-split-outer">' + rightHtml + "</div></div>";
@@ -3363,8 +3427,8 @@ const PHOTOS = {
   }
   function authTabs(active) {
     const tab = (screen, label) =>
-      '<button type="button" class="auth-tab' + (active === screen ? " is-active" : "") + '" role="tab" data-act="auth-goto" data-screen="' + screen + '" aria-selected="' + (active === screen ? "true" : "false") + '">' + esc(label) + "</button>";
-    return '<div class="auth-tabs" role="tablist">' + tab("register", "Create an account") + tab("signin", "Sign in") + "</div>";
+      '<button type="button" class="auth-segment-tab' + (active === screen ? " is-active" : "") + '" role="tab" data-act="auth-goto" data-screen="' + screen + '" aria-selected="' + (active === screen ? "true" : "false") + '">' + esc(label) + "</button>";
+    return '<div class="auth-segment" role="tablist">' + tab("signin", "Sign in") + tab("register", "Create an account") + "</div>";
   }
   // DEMO ONLY, REMOVE BEFORE LAUNCH — passwords for the demo sign-in dropdown (test / demo builds only).
   const DEMO_SIGNIN_USERS = [
@@ -3376,14 +3440,14 @@ const PHOTOS = {
   ];
   function demoUserSelectHtml() {
     if (!state.demo) return "";
-    const opts = '<option value="">Choose a demo user</option>' +
+    const opts = '<option value="">Select a user</option>' +
       DEMO_SIGNIN_USERS.map((u) => '<option value="' + esc(u.id) + '">' + esc(u.label) + "</option>").join("");
     return '<label class="field" for="auth-demo-user">Choose a demo user<select id="auth-demo-user" data-act="auth-demo-user" autocomplete="off">' + opts + "</select></label>";
   }
-  function authTermsLine() {
-    const text = "The terms and privacy summary are a draft for a solicitor to review. Read the terms and privacy summary.";
-    return '<p class="auth-terms-line" title="' + esc(text) + '"><span class="muted">The terms and privacy summary are a draft for a solicitor to review.</span> ' +
-      '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="terms">Read the terms and privacy summary</button></p>';
+  function authFooterHtml() {
+    return '<footer class="auth-page-footer">' +
+      '<p class="auth-footer-links"><button class="auth-footer-link" type="button" data-act="auth-goto" data-screen="terms">Read the terms and privacy summary</button></p>' +
+      "<p class=\"auth-footer-note\">The terms and privacy summary are a draft for a solicitor to review.</p></footer>";
   }
   function photoHeroWide() {
     return (typeof PHOTOS !== "undefined" && (PHOTOS.heroWide || PHOTOS.hero)) || "";
@@ -3483,7 +3547,8 @@ const PHOTOS = {
     return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + (onAuth ? " auth-shell" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
       rail +
       '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + askBtn + modeBtn + (lookId() === "taskspeck" ? emergencyTopBtn : "") + "</div></header>" + sample +
-      '<main class="main" id="main"><div class="stage"><div class="skel" aria-hidden="true"><span></span><span></span><span></span></div>' + mainStage + "</div></main></div>" +
+      '<main class="main" id="main"><div class="stage"><div class="skel" aria-hidden="true"><span></span><span></span><span></span></div>' + mainStage + "</div></main>" +
+      (onAuth ? authFooterHtml() : "") + "</div>" +
       drawer + emergencyBar + "</div>" +
       nav;
   }
@@ -3521,7 +3586,7 @@ const PHOTOS = {
   }
   function authSplitSignPage(tab) {
     const form = tab === "register" ? authRegisterFormHtml() : authSignFormHtml();
-    return authSplitPage(authSplitPair('<div class="auth-form-card">' + authTabs(tab) + form + "</div>") + authTermsLine());
+    return authSplitPage(authSplitPair('<div class="auth-form-card">' + authTabs(tab) + form + "</div>"));
   }
   function authScreen() {
     const a = state.auth;

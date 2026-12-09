@@ -25,7 +25,10 @@ test("the server serves the existing front end and the account script", async ()
     assert.match(html, /class="tab sign-out-tab" type="button" data-act="sign-out"/);
     assert.match(html, /tab-label">Sign out</);
     assert.match(html, /Choose a demo user/);
+    assert.match(html, /Select a user/);
     assert.match(html, /auth-demo-user/);
+    assert.match(html, /auth-segment/);
+    assert.match(html, /auth-page-footer/);
     assert.match(html, /DEMO ONLY, REMOVE BEFORE LAUNCH/);
     assert.match(html, /Mina Costa \(Building manager\)/);
     assert.match(html, /Sam Okonkwo \(Contractor\)/);

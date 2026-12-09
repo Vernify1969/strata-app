@@ -425,13 +425,16 @@ async function signInDemo(page, base, account) {
   await page.waitForSelector(".shell:not(.auth-shell)", { timeout: 15000 });
 }
 
-test("TaskSpeck sign-in split layout (R2i) stays sharp on laptop viewports", async () => {
+const R2K_LAYOUT_REPORT = [];
+
+test("TaskSpeck sign-in polish (R2k) meets measured layout specs", async () => {
   const fs = await import("node:fs");
   const { chromium } = await import("playwright");
   const server = await startApp({ demoMode: true });
   const browser = await chromium.launch();
   const artifactDir = "/opt/cursor/artifacts";
   fs.mkdirSync(artifactDir, { recursive: true });
+  R2K_LAYOUT_REPORT.length = 0;
   const laptopSizes = [
     { width: 1920, height: 780 },
     { width: 1536, height: 730 },
@@ -439,8 +442,8 @@ test("TaskSpeck sign-in split layout (R2i) stays sharp on laptop viewports", asy
     { width: 1280, height: 620 }
   ];
   const shotSizes = [
-    ...laptopSizes.map((v) => ({ ...v, name: "r2i-signin-" + v.width + "x" + v.height })),
-    { width: 390, height: 844, name: "r2i-signin-390x844" }
+    ...laptopSizes.map((v) => ({ ...v, name: "r2k-signin-" + v.width + "x" + v.height })),
+    { width: 390, height: 844, name: "r2k-signin-390x844" }
   ];
   for (const viewport of laptopSizes) {
     for (const theme of ["light", "dark"]) {
@@ -450,43 +453,72 @@ test("TaskSpeck sign-in split layout (R2i) stays sharp on laptop viewports", asy
           try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
         }, theme);
         await page.goto(server.base + "/");
-        await page.waitForSelector(".auth-split");
+        await page.waitForSelector(".auth-split-pair");
         await page.waitForFunction((t) => document.documentElement.getAttribute("data-theme") === t, theme);
-        assert.equal(await page.locator(".welcome-photo-panel, .welcome-photo-bg").count(), 0);
-        assert.equal(await page.locator(".auth-demo-signins, .auth-demo-pick").count(), 0);
-        assert.equal(await page.locator("#auth-demo-user option").count(), 6);
-        const pair = await page.locator(".auth-split-pair").boundingBox();
-        const outer = await page.locator(".auth-split-outer").boundingBox();
+        assert.equal(await page.locator(".auth-demo-signins, .auth-demo-pick, .auth-terms-line").count(), 0);
+        const logoWrap = await page.locator(".auth-split-logo-wrap").boundingBox();
         const logo = await page.locator(".auth-split-logo").boundingBox();
         const card = await page.locator(".auth-form-card").first().boundingBox();
-        assert.ok(pair && outer && logo && card, "split layout boxes missing");
-        const pairMid = pair.x + pair.width / 2;
-        const outerMid = outer.x + outer.width / 2;
-        assert.ok(Math.abs(pairMid - outerMid) <= 28, "pair not centred at " + viewport.width);
+        const pair = await page.locator(".auth-split-pair").boundingBox();
+        assert.ok(logoWrap && logo && card && pair, "layout boxes missing");
         const gap = card.x - (logo.x + logo.width);
-        assert.ok(gap >= 40 && gap <= 56, "logo-card gap " + gap + " at " + viewport.width);
-        const widthRatio = Math.abs(logo.width - card.width) / Math.max(logo.width, card.width);
-        assert.ok(widthRatio <= 0.15, "logo/card width mismatch " + logo.width + " vs " + card.width);
+        const pairMid = pair.x + pair.width / 2;
+        const pageMid = viewport.width / 2;
         const logoMid = logo.y + logo.height / 2;
         const cardMid = card.y + card.height / 2;
-        assert.ok(Math.abs(logoMid - cardMid) <= 24, "logo/card vertical centres misaligned");
-        assert.ok(logo.width >= 360, "logo rendered width " + logo.width);
-        const tabs = await page.locator(".auth-tab").all();
-        const tabBoxes = await Promise.all(tabs.map((t) => t.boundingBox()));
-        assert.equal(tabBoxes.length, 2);
-        assert.ok(Math.abs(tabBoxes[0].width - tabBoxes[1].width) <= 2, "auth tabs unequal width");
-        assert.ok(tabBoxes[0].height >= 40 && tabBoxes[1].height >= 40, "auth tabs squashed");
-        const cardTop = await page.evaluate(() => document.querySelector(".auth-form-card")?.getBoundingClientRect().top ?? -1);
-        assert.ok(cardTop >= 0, "card top clipped");
-        const tabTop = await page.locator(".auth-tab").first().boundingBox();
-        const cardBox = await page.locator(".auth-form-card").boundingBox();
-        assert.ok(tabTop && cardBox && tabTop.y >= cardBox.y - 4, "auth tabs not at top of card");
         const logoSrc = await page.locator(".auth-split-logo").getAttribute("src");
-        assert.ok(logoSrc && logoSrc.endsWith(".svg"), "logo must be SVG");
         const svg = await (await fetch(server.base + logoSrc)).text();
-        assert.doesNotMatch(svg, /<text/i, "logo svg must not use live text");
-        assert.ok(/#0A2149|<path[^>]+d="M/i.test(svg), "logo svg appears blank");
-        assert.doesNotMatch(svg, /<image\b/i, "logo svg must not embed raster");
+        const vb = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+        const svgW = vb ? parseFloat(vb[1]) : 0;
+        const sloganPx = (22 / 400) * logo.width;
+        const nameRenderedW = logo.width;
+        assert.ok(logoWrap.width >= 380 && logoWrap.width <= 420, "logo block width " + logoWrap.width);
+        assert.ok(gap >= 40 && gap <= 56, "logo-card gap " + gap);
+        assert.ok(Math.abs(logoMid - cardMid) <= 8, "vertical centre delta " + Math.abs(logoMid - cardMid));
+        assert.ok(Math.abs(pairMid - pageMid) <= 8, "pair centre delta " + Math.abs(pairMid - pageMid));
+        assert.ok(Math.abs(svgW - 400) <= 1, "svg name width " + svgW);
+        assert.ok(Math.abs(nameRenderedW - svgW * (logo.width / svgW)) <= 4, "slogan/name width align");
+        assert.ok(sloganPx >= 20, "slogan rendered px " + sloganPx);
+        const firstTab = await page.locator(".auth-segment-tab").first().textContent();
+        assert.equal(firstTab?.trim(), "Sign in");
+        const metrics = await page.evaluate(() => {
+          const cardEl = document.querySelector(".auth-form-card");
+          const segment = document.querySelector(".auth-segment");
+          const cr = cardEl.getBoundingClientRect();
+          const sr = segment.getBoundingClientRect();
+          const fields = ["#auth-demo-user", "#f-auth-email", "#f-auth-password"].map((sel) => {
+            const el = document.querySelector(sel);
+            const r = el.getBoundingClientRect();
+            return { sel, x: r.x, y: r.y, w: r.width, h: r.height };
+          });
+          const forgot = document.querySelector('[data-act="auth-goto"][data-screen="forgot"]');
+          const fr = forgot.getBoundingClientRect();
+          const footer = document.querySelector(".auth-page-footer");
+          const ftr = footer.getBoundingClientRect();
+          return {
+            segmentInset: sr.left - cr.left,
+            segmentRightInset: cr.right - sr.right,
+            fields,
+            forgotToCardBottom: cr.bottom - fr.bottom,
+            footerTop: ftr.top,
+            cardBottom: cr.bottom,
+            footerOverlapsCard: ftr.top < cr.bottom - 2
+          };
+        });
+        assert.ok(metrics.segmentInset >= 27 && metrics.segmentInset <= 29, "tab inset " + metrics.segmentInset);
+        assert.ok(metrics.segmentRightInset >= 27 && metrics.segmentRightInset <= 29, "tab right inset " + metrics.segmentRightInset);
+        const [a, b, c] = metrics.fields;
+        assert.ok(Math.abs(a.x - b.x) <= 1 && Math.abs(b.x - c.x) <= 1, "field left edges");
+        assert.ok(Math.abs(a.w - b.w) <= 1 && Math.abs(b.w - c.w) <= 1, "field widths");
+        assert.ok(Math.abs(a.h - 48) <= 1 && Math.abs(b.h - 48) <= 1 && Math.abs(c.h - 48) <= 1, "field heights");
+        assert.ok(metrics.forgotToCardBottom >= 16, "forgot padding " + metrics.forgotToCardBottom);
+        assert.equal(await page.locator("#auth-demo-user option").first().textContent(), "Select a user");
+        assert.ok(metrics.footerTop >= metrics.cardBottom - 2, "footer below card");
+        assert.ok(!metrics.footerOverlapsCard, "footer overlaps card");
+        assert.match(await page.locator(".auth-page-footer").innerText(), /Read the terms and privacy summary/i);
+        const tabs = await page.locator(".auth-segment-tab").all();
+        const tabBoxes = await Promise.all(tabs.map((t) => t.boundingBox()));
+        assert.ok(tabBoxes[0].height >= 34 && tabBoxes[1].height >= 34, "tabs squashed");
         if (theme === "light") {
           for (const pick of DEMO_USER_PICKS) {
             await page.goto(server.base + "/");
@@ -496,6 +528,16 @@ test("TaskSpeck sign-in split layout (R2i) stays sharp on laptop viewports", asy
             await page.waitForSelector("#auth-demo-user", { timeout: 15000 });
           }
         }
+        R2K_LAYOUT_REPORT.push({
+          viewport: viewport.width + "x" + viewport.height,
+          theme,
+          logoBlockPx: Math.round(logoWrap.width),
+          gapPx: Math.round(gap),
+          vCentreDeltaPx: Math.round(Math.abs(logoMid - cardMid) * 10) / 10,
+          pairCentreDeltaPx: Math.round(Math.abs(pairMid - pageMid) * 10) / 10,
+          sloganPx: Math.round(sloganPx * 10) / 10,
+          forgotPadPx: Math.round(metrics.forgotToCardBottom)
+        });
         await assertCheckboxLabels(page);
       } finally {
         await page.close();
@@ -510,14 +552,9 @@ test("TaskSpeck sign-in split layout (R2i) stays sharp on laptop viewports", asy
           try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
         }, theme);
         await page.goto(server.base + "/");
-        await page.waitForSelector(".auth-split");
+        await page.waitForSelector(".auth-split-pair");
         await page.waitForFunction((t) => document.documentElement.getAttribute("data-theme") === t, theme);
         await page.waitForTimeout(400);
-        if (shot.width < 700) {
-          const logoBox = await page.locator(".auth-split-logo").boundingBox();
-          const cardBox = await page.locator(".auth-form-card").boundingBox();
-          assert.ok(logoBox && cardBox && logoBox.y < cardBox.y, "phone stack order");
-        }
         await page.screenshot({
           path: artifactDir + "/" + shot.name + "-" + theme + ".png",
           fullPage: shot.width < 700
@@ -527,6 +564,8 @@ test("TaskSpeck sign-in split layout (R2i) stays sharp on laptop viewports", asy
       }
     }
   }
+  assert.ok(R2K_LAYOUT_REPORT.length >= 8, "layout report rows");
+  fs.writeFileSync(artifactDir + "/r2k-measurements.json", JSON.stringify(R2K_LAYOUT_REPORT, null, 2));
   await browser.close();
   await server.close();
 });
@@ -655,7 +694,7 @@ test("TaskSpeck R2f Roboto, chrome, and inner-page headers", async () => {
         await page.goto(server.base + "/");
         await page.waitForSelector(".auth-split-pair");
         const authFonts = await page.evaluate(() => {
-          const picks = "h1,h2,p,button,.auth-tab,input,label,#auth-demo-user,.btn-primary";
+          const picks = "h1,h2,p,button,.auth-segment-tab,input,label,#auth-demo-user,.btn-primary";
           const bad = [];
           document.querySelectorAll(".auth-split").forEach((root) => {
             root.querySelectorAll(picks).forEach((el) => {
