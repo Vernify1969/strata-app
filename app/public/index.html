@@ -130,7 +130,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .auth-form-card {
   width: 100%; max-width: 420px; margin: 0 auto; padding: var(--card-inset);
   background: var(--surface); border-radius: 16px; border: 1px solid var(--line);
-  box-sizing: border-box; align-self: center;
+  box-sizing: border-box; align-self: center; overflow: visible;
 }
 .auth-form-card .auth-card.stack { gap: 12px; }
 .auth-device-note { font-size: 12px !important; line-height: 1.35; margin: 0; }
@@ -160,22 +160,25 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   box-shadow: inset 0 -3px 0 0 var(--gold);
 }
 .auth-tab-body.stack { gap: 12px; }
-.auth-demo-list-card {
-  width: 100%; max-width: 420px; margin: 0 auto; padding: var(--card-inset);
-  background: var(--surface); border-radius: 14px; border: 1px solid var(--line);
+.auth-demo-signins {
+  width: 100%; max-width: 440px; margin: 0 auto;
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
   box-sizing: border-box;
-  display: flex; flex-direction: column; gap: 2px;
 }
-.auth-demo-list-card > p:first-child { margin: 0 0 6px; font-size: 0.92rem; }
-.auth-demo-list-card > p.small { margin: 4px 0 0; font-size: 10px; line-height: 1.25; }
-.auth-demo-row {
-  margin: 0; padding: 4px 0; font-size: 0.88rem; line-height: 1.3;
-  border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
-  display: flex; flex-direction: column; gap: 2px; white-space: normal;
+.auth-demo-heading {
+  margin: 0; font-size: 14px; line-height: 1.3; font-weight: 500; color: var(--muted);
 }
-.auth-demo-row:last-child { border-bottom: 0; padding-bottom: 0; }
-.auth-demo-line1 { display: block; }
-.auth-demo-line2 { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.auth-demo-pick {
+  width: 100%; min-height: 44px; height: auto; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  color: var(--ink); text-align: left; font-size: 0.9rem; line-height: 1.25;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.auth-demo-pick strong { font-weight: 600; color: var(--heading); }
+.auth-demo-note {
+  margin: 0; font-size: 11px; line-height: 1.35; color: var(--muted);
+  overflow-wrap: anywhere; white-space: normal;
+}
 .auth-terms-line {
   margin: 0 auto; max-width: 420px; text-align: center; font-size: 0.8rem; color: var(--muted); line-height: 1.35;
 }
@@ -237,7 +240,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 @media (min-width: 1440px) {
   .auth-split-logo { width: 440px; }
-  .auth-form-card, .auth-demo-list-card, .auth-terms-line { max-width: 440px; }
+  .auth-form-card, .auth-demo-signins, .auth-terms-line { max-width: 440px; }
 }
 @media (min-width: 1920px) {
   .auth-split-logo { width: 520px; }
@@ -257,12 +260,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   }
   .auth-form-card label.field { gap: 4px; font-size: 0.88rem; }
-  .auth-demo-list-card { padding: 12px 16px; }
   .auth-split-outer { gap: 8px; }
-  .auth-demo-row { min-height: 18px; padding: 1px 0; }
-  .auth-demo-list-card > p.small {
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
-  }
+  .auth-demo-pick { min-height: 40px; padding: 6px 10px; font-size: 0.84rem; }
+  .auth-demo-heading, .auth-demo-note { font-size: 10px; line-height: 1.25; }
   .auth-form-card .btn-ghost[data-act="auth-goto"][data-screen="forgot"] { min-height: 32px; padding: 2px 0; }
   .auth-form-card .check { min-height: 32px; }
   .auth-terms-line {
@@ -275,7 +275,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 @media (max-width: 767px) {
   .shell.auth-shell .main { padding: 12px 16px 24px; }
-  .auth-form-card, .auth-demo-list-card, .auth-split-below { max-width: none; width: 100%; }
+  .auth-form-card, .auth-demo-signins, .auth-split-below { max-width: none; width: 100%; }
 }
 .topbar .top-title { color: var(--chrome-ink); }
 .mark {
@@ -1400,11 +1400,9 @@ button.stat { cursor: pointer; }
 }
 :root[data-look="taskspeck"] .hero::before { display: none; }
 :root[data-look="taskspeck"] .hero.hero-photo {
-  background-image:
+  background:
     linear-gradient(155deg, rgba(4, 32, 36, 0.28) 0%, rgba(4, 32, 36, 0.06) 42%, transparent 58%),
-    var(--hero);
-  background-size: cover;
-  background-position: 78% center;
+    var(--hero) center 78% / cover no-repeat;
   box-shadow: none;
 }
 :root[data-look="taskspeck"] .hero h1,
@@ -1492,9 +1490,6 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .stat,
 :root[data-look="taskspeck"] .tile,
 :root[data-look="taskspeck"] .auth-form-card,
-:root[data-look="taskspeck"] .auth-demo-list-card {
-  padding: var(--card-inset);
-}
 :root[data-look="taskspeck"] .card :is(h1, h2, h3, h4, p, ul, ol, .field, label.field, .check, .notice) {
   margin-left: 0;
   margin-right: 0;
@@ -1704,8 +1699,6 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .hero.hero-photo {
   min-height: 140px;
   padding: 16px 24px;
-  background-position: 78% center;
-  background-size: cover;
   overflow: hidden;
   border-radius: var(--card-radius);
 }
@@ -3431,16 +3424,18 @@ const PHOTOS = {
   }
   function demoAccountsBlock() {
     if (!state.demo) return "";
-    const row = (role, name, email, pass, extra) =>
-      '<p class="auth-demo-row"><span class="auth-demo-line1 demo-account-head"><strong>' + esc(role) + "</strong> " + esc(name) + "</span>" +
-      '<span class="auth-demo-line2">' + esc(email) + " · Password " + esc(pass) + (extra ? " · " + esc(extra) : "") + "</span></p>";
-    return '<div class="auth-demo-list-card card"><p><strong>Five demo accounts. Pick one.</strong></p>' +
-      row("Building manager", "Mina Costa", "mina.costa@harbour.example", "Harbour1", "Harbour View Apartments") +
-      row("Owners Corporation manager", "Helen Tran", "helen.tran@riverside.example", "Riverside1", "Riverside Court") +
-      row("Property manager", "Leo Park", "leo.park@southbanklets.example", "Lettings1", "12 Clarendon Street rental") +
-      row("Contractor", "Sam Okonkwo", "sam@plumbing.example", "Pipes123", "") +
-      row("Platform owner", "Nick Owner", "owner@taskspeck.example", "Ownerpass1", "Back office only") +
-      '<p class="small" title="A new account shows its confirmation link on this screen. No email is sent. The Lift 1 report page is /r/demo-lift-1.">A new account shows its confirmation link on this screen. No email is sent. The Lift 1 report page is /r/demo-lift-1.</p></div>';
+    // Test / demo build only — remove these shortcuts before real users (passwords only rendered in demo mode).
+    const pick = (role, name, email, pass) =>
+      '<button type="button" class="auth-demo-pick" data-act="auth-demo-pick" data-email="' + esc(email) + '" data-password="' + esc(pass) + '">' +
+      "<strong>" + esc(role) + "</strong>, " + esc(name) + "</button>";
+    return '<div class="auth-demo-signins">' +
+      '<p class="auth-demo-heading">Demo sign-in</p>' +
+      pick("Building manager", "Mina Costa", "mina.costa@harbour.example", "Harbour1") +
+      pick("Owners Corporation manager", "Helen Tran", "helen.tran@riverside.example", "Riverside1") +
+      pick("Property manager", "Leo Park", "leo.park@southbanklets.example", "Lettings1") +
+      pick("Contractor", "Sam Okonkwo", "sam@plumbing.example", "Pipes123") +
+      pick("Platform owner", "Nick Owner", "owner@taskspeck.example", "Ownerpass1") +
+      '<p class="auth-demo-note">A new account shows its confirmation link on this screen. No email is sent. The Lift 1 report page is /r/demo-lift-1.</p></div>';
   }
   function authTermsLine() {
     const text = "The terms and privacy summary are a draft for a solicitor to review. Read the terms and privacy summary.";
@@ -6173,6 +6168,22 @@ const PHOTOS = {
       rememberColorMode(state.mode === "dark" ? "light" : "dark");
       applyTheme();
       render({ keepScroll: true });
+      return;
+    }
+    if (act === "auth-demo-pick") {
+      if (!state.demo) return;
+      const email = t.dataset.email || "";
+      const password = t.dataset.password || "";
+      if (!email) return;
+      if (state.screen === "register") state.screen = "signin";
+      state.auth.email = email;
+      state.auth.password = password;
+      render({ keepScroll: true });
+      requestAnimationFrame(() => {
+        const input = document.querySelector("#f-auth-password");
+        if (input) input.type = "password";
+        document.querySelector('button[data-act="auth-signin"]')?.focus();
+      });
       return;
     }
     if (act === "password-toggle") {

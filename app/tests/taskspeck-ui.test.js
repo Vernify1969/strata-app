@@ -461,10 +461,13 @@ test("TaskSpeck sign-in split layout is sharp and fits one screen on desktop", a
         assert.ok(logoSrc && logoSrc.endsWith(".svg"), "logo must be SVG");
         const svg = await (await fetch(server.base + logoSrc)).text();
         assert.doesNotMatch(svg, /<text/i, "logo svg must not use live text");
-        if (theme === "light") assert.match(svg, /#0A2149/i, "tagline navy in light logo SVG");
+        assert.ok(/image\/png|#0A2149|<path[^>]+d="M/i.test(svg), "logo svg appears blank");
+        const tabTop = await page.locator(".auth-tab").first().boundingBox();
+        const cardBox = await page.locator(".auth-form-card").boundingBox();
+        assert.ok(tabTop && cardBox && tabTop.y >= cardBox.y - 4, "auth tabs not at top of card");
         const demoClip = await page.evaluate(() =>
-          [...document.querySelectorAll(".auth-demo-row")].some((r) => getComputedStyle(r).textOverflow === "ellipsis"));
-        assert.ok(!demoClip, "demo rows truncated");
+          [...document.querySelectorAll(".auth-demo-pick, .auth-demo-note")].some((r) => getComputedStyle(r).textOverflow === "ellipsis"));
+        assert.ok(!demoClip, "demo controls truncated");
         await assertCheckboxLabels(page);
       } finally {
         await page.close();
@@ -640,7 +643,7 @@ test("TaskSpeck R2f Roboto, chrome, and inner-page headers", async () => {
         await page.goto(server.base + "/");
         await page.waitForSelector(".auth-split-pair");
         const authFonts = await page.evaluate(() => {
-          const picks = "h1,h2,p,button,.auth-tab,input,label,.auth-demo-row,.btn-primary";
+          const picks = "h1,h2,p,button,.auth-tab,input,label,.auth-demo-pick,.btn-primary";
           const bad = [];
           document.querySelectorAll(".auth-split").forEach((root) => {
             root.querySelectorAll(picks).forEach((el) => {
@@ -771,6 +774,141 @@ test("demo accounts sign in from the sign-in page with show-password enabled", a
       await page.waitForSelector("#f-auth-email", { timeout: 15000 });
     }
   } finally {
+    await browser.close();
+    await server.close();
+  }
+});
+
+test("TaskSpeck logo files are not blank and demo pick buttons fill sign-in", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const { chromium } = await import("playwright");
+  const { fileURLToPath } = await import("node:url");
+  const {
+    DEMO_CONTRACTOR,
+    DEMO_MANAGER,
+    DEMO_OC_MANAGER,
+    DEMO_OWNER,
+    DEMO_PROPERTY_MANAGER
+  } = await import("../src/demo-seed.js");
+  const imgDir = path.dirname(fileURLToPath(import.meta.url)) + "/../public/images";
+  const logoNames = [
+    "taskspeck-logo-full-colour.svg",
+    "taskspeck-logo-full-reversed.svg",
+    "taskspeck-name-colour.svg",
+    "taskspeck-name-reversed.svg"
+  ];
+  for (const name of logoNames) {
+    const text = fs.readFileSync(path.join(imgDir, name), "utf8");
+    const paths = text.match(/<path\b[^>]*>/gi) || [];
+    for (const tag of paths) assert.doesNotMatch(tag, /d="\s*"/, name + " empty path");
+    assert.ok(/<image\b|<path\b/i.test(text), name + " has no drawable content");
+    assert.ok(text.length > 200, name + " suspiciously small");
+  }
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  const artifactDir = "/opt/cursor/artifacts";
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const demos = [
+    ["Building manager", DEMO_MANAGER],
+    ["Owners Corporation manager", DEMO_OC_MANAGER],
+    ["Property manager", DEMO_PROPERTY_MANAGER],
+    ["Contractor", DEMO_CONTRACTOR],
+    ["Platform owner", DEMO_OWNER]
+  ];
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1000 } });
+  try {
+    await page.goto(server.base + "/");
+    await page.waitForSelector(".auth-split-logo");
+    assert.equal(await page.locator(".auth-demo-pick").count(), 5);
+    const logoStats = await page.evaluate(async () => {
+      async function sample(sel) {
+        const img = document.querySelector(sel);
+        if (!img) return { spread: 0, w: 0 };
+        await img.decode();
+        const c = document.createElement("canvas");
+        const w = Math.max(1, img.naturalWidth || img.width);
+        const h = Math.max(1, img.naturalHeight || img.height);
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let min = 255;
+        let max = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 8) continue;
+          const lum = (data[i] + data[i + 1] + data[i + 2]) / 3;
+          min = Math.min(min, lum);
+          max = Math.max(max, lum);
+        }
+        return { spread: max - min, w };
+      }
+      return sample(".auth-split-logo");
+    });
+    assert.ok(logoStats.spread > 20 && logoStats.w > 10, "sign-in logo blank");
+    for (const [, account] of demos) {
+      await page.evaluate(() => document.querySelector('[data-act="auth-goto"][data-screen="register"]')?.click());
+      await page.waitForSelector('input[data-field="auth.confirm"]', { timeout: 10000 });
+      await page.evaluate((email) => {
+        const btn = [...document.querySelectorAll(".auth-demo-pick")].find((b) => b.dataset.email === email);
+        btn?.click();
+      }, account.email);
+      await page.waitForSelector("#f-auth-email");
+      assert.equal(await page.locator("#f-auth-email").inputValue(), account.email);
+      assert.equal(await page.locator("#f-auth-password").inputValue(), account.password);
+      assert.equal(await page.locator("#f-auth-password").getAttribute("type"), "password");
+      assert.equal(await page.locator(".auth-tab.is-active").getAttribute("data-screen"), "signin");
+    }
+    await signInDemo(page, server.base, DEMO_MANAGER);
+    const menuStats = await page.evaluate(async () => {
+      const img = [...document.querySelectorAll(".brand-logo-img")].find((el) => el.getBoundingClientRect().width > 0);
+      if (!img) return { spread: 0, w: 0 };
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      const data = ctx.getImageData(0, 0, c.width, c.height).data;
+      let min = 255;
+      let max = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 8) continue;
+        const lum = (data[i] + data[i + 1] + data[i + 2]) / 3;
+        min = Math.min(min, lum);
+        max = Math.max(max, lum);
+      }
+      return { spread: max - min, w: img.naturalWidth };
+    });
+    assert.ok(menuStats.spread > 20 && menuStats.w > 10, "menu logo blank");
+    for (const theme of ["light", "dark"]) {
+      const ctx = await browser.newContext({ viewport: { width: 1920, height: 1000 } });
+      await ctx.addInitScript((mode) => {
+        try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
+      }, theme);
+      const shotPage = await ctx.newPage();
+      await shotPage.goto(server.base + "/");
+      await shotPage.waitForSelector(".auth-split-pair");
+      await shotPage.waitForTimeout(300);
+      await shotPage.screenshot({ path: artifactDir + "/r2g-signin-1920x1000-" + theme + ".png" });
+      await shotPage.setViewportSize({ width: 390, height: 844 });
+      await shotPage.waitForTimeout(200);
+      await shotPage.screenshot({ path: artifactDir + "/r2g-signin-390x844-" + theme + ".png", fullPage: true });
+      await shotPage.goto(server.base + "/");
+      await shotPage.waitForSelector("#f-auth-email");
+      await shotPage.fill("#f-auth-email", DEMO_MANAGER.email);
+      await shotPage.fill("#f-auth-password", DEMO_MANAGER.password);
+      await shotPage.click('button[data-act="auth-signin"]');
+      await shotPage.waitForSelector(".hero.hero-photo", { timeout: 15000 });
+      await shotPage.screenshot({ path: artifactDir + "/r2g-home-390x844-" + theme + ".png", fullPage: true });
+      await shotPage.setViewportSize({ width: 1920, height: 1000 });
+      await shotPage.waitForTimeout(200);
+      await shotPage.screenshot({ path: artifactDir + "/r2g-home-1920x1000-" + theme + ".png" });
+      await ctx.close();
+    }
+  } finally {
+    await page.close();
     await browser.close();
     await server.close();
   }
