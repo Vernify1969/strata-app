@@ -358,16 +358,25 @@ function fullyInViewport(box, width, height) {
   return box.x >= -1 && box.y >= -1 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1;
 }
 
-test("TaskSpeck sign-in landing is centred without a photo panel", async () => {
+test("TaskSpeck sign-in split layout is sharp and fits one screen on desktop", async () => {
+  const fs = await import("node:fs");
   const { chromium } = await import("playwright");
   const server = await startApp({ demoMode: true });
   const browser = await chromium.launch();
-  const viewports = [
+  const artifactDir = "/opt/cursor/artifacts";
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const desktopSizes = [
     { width: 1280, height: 720 },
-    { width: 1920, height: 1080 },
-    { width: 390, height: 700 }
+    { width: 1366, height: 768 },
+    { width: 1536, height: 864 },
+    { width: 1920, height: 1080 }
   ];
-  for (const viewport of viewports) {
+  const shotSizes = [
+    { width: 1280, height: 720, name: "auth-split-1280x720" },
+    { width: 1920, height: 1080, name: "auth-split-1920x1080" },
+    { width: 390, height: 844, name: "auth-split-390x844" }
+  ];
+  for (const viewport of desktopSizes) {
     for (const theme of ["light", "dark"]) {
       const page = await browser.newPage({ viewport });
       try {
@@ -375,32 +384,64 @@ test("TaskSpeck sign-in landing is centred without a photo panel", async () => {
           try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
         }, theme);
         await page.goto(server.base + "/");
+        await page.waitForSelector(".auth-split");
         await page.waitForFunction((t) => document.documentElement.getAttribute("data-theme") === t, theme);
-        if (viewport.width >= 1280 && viewport.height <= 720) {
-          const createBtn = await page.locator('button[data-act="auth-goto"][data-screen="register"]').boundingBox();
-          const signInLink = await page.locator('button[data-act="auth-goto"][data-screen="signin"]').boundingBox();
-          assert.ok(fullyInViewport(createBtn, viewport.width, viewport.height), "welcome choice not in view");
-          assert.ok(fullyInViewport(signInLink, viewport.width, viewport.height), "welcome sign-in choice not in view");
-        }
-        await page.click('button[data-act="auth-goto"][data-screen="signin"]');
-        await page.waitForSelector("form.auth-card");
         assert.equal(await page.locator(".welcome-photo-panel, .welcome-photo-bg").count(), 0);
-        const landing = await page.locator(".auth-landing").boundingBox();
-        const form = await page.locator("form.auth-card").boundingBox();
-        const logo = await page.locator(".auth-landing-logo img").boundingBox();
-        const signInBtn = await page.locator('button[data-act="auth-signin"]').boundingBox();
-        assert.ok(landing, "auth landing missing");
-        assert.ok(form, "form missing");
-        const maxW = Math.min(420, viewport.width - 32);
-        assert.ok(form.width >= maxW - 4 && form.width <= 432, "form width " + form.width + " at " + viewport.width);
-        const landingCentre = landing.x + landing.width / 2;
-        const formCentre = form.x + form.width / 2;
-        assert.ok(Math.abs(landingCentre - formCentre) <= 8, "form not centred at " + viewport.width);
-        assert.ok(fullyInViewport(logo, viewport.width, viewport.height), "logo not in view " + viewport.width + " " + theme);
-        assert.ok(fullyInViewport(signInBtn, viewport.width, viewport.height), "Sign in button not in view " + viewport.width + " " + theme);
-        if (theme === "dark") {
-          assert.ok(await page.locator(".auth-landing-logo-card").count(), "dark mode logo card");
+        const scroll = await page.evaluate(() => ({
+          doc: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+          body: document.body.scrollHeight - document.documentElement.clientHeight
+        }));
+        assert.ok(scroll.doc <= 2 && scroll.body <= 2, "page scrolls at " + viewport.width + "x" + viewport.height + " " + theme);
+        const split = await page.locator(".auth-split").boundingBox();
+        const logo = await page.locator(".auth-split-logo").boundingBox();
+        const card = await page.locator(".auth-form-card").first().boundingBox();
+        assert.ok(split && logo && card, "split layout boxes missing");
+        const leftCentre = split.x + split.width * 0.25;
+        const logoCentre = logo.x + logo.width / 2;
+        assert.ok(Math.abs(logoCentre - leftCentre) <= 40, "logo off left-centre at " + viewport.width);
+        assert.ok(card.x >= split.x + split.width * 0.48, "card not in right half");
+        assert.ok(card.width >= 416 && card.width <= 444, "card width " + card.width);
+        assert.ok(card.height < viewport.height * 0.7, "card too tall");
+        const logoSrc = await page.locator(".auth-split-logo").getAttribute("src");
+        assert.ok(logoSrc && logoSrc.endsWith(".svg"), "logo must be SVG");
+        if (theme === "light") {
+          const svg = await (await fetch(server.base + logoSrc)).text();
+          assert.match(svg, /fill="#0A2149"/i, "tagline navy in light logo SVG");
         }
+        const logoSharp = await page.evaluate(() => {
+          const img = document.querySelector(".auth-split-logo");
+          if (!img) return false;
+          if ((img.currentSrc || img.src || "").includes(".svg")) return true;
+          const shown = img.getBoundingClientRect().width;
+          return img.naturalWidth <= shown * 2 + 1;
+        });
+        assert.ok(logoSharp, "logo not sharp");
+      } finally {
+        await page.close();
+      }
+    }
+  }
+  for (const shot of shotSizes) {
+    for (const theme of ["light", "dark"]) {
+      const page = await browser.newPage({ viewport: { width: shot.width, height: shot.height } });
+      try {
+        await page.addInitScript((mode) => {
+          try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
+        }, theme);
+        await page.goto(server.base + "/");
+        await page.waitForSelector(".auth-split");
+        await page.waitForFunction((t) => document.documentElement.getAttribute("data-theme") === t, theme);
+        await page.waitForTimeout(400);
+        if (shot.width < 768) {
+          const logo = await page.locator(".auth-split-logo").boundingBox();
+          const signInBtn = await page.locator('button[data-act="auth-signin"]').boundingBox();
+          assert.ok(fullyInViewport(logo, shot.width, shot.height), "phone logo not in view");
+          assert.ok(fullyInViewport(signInBtn, shot.width, shot.height), "phone Sign in not in view");
+        }
+        await page.screenshot({
+          path: artifactDir + "/" + shot.name + "-" + theme + ".png",
+          fullPage: shot.width < 768
+        });
       } finally {
         await page.close();
       }

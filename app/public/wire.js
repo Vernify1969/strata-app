@@ -425,10 +425,13 @@
       const state = api.state;
       if (!state.auth) state.auth = { kind: "manager", role: "building_manager", name: "", email: "", mobile: "", password: "", confirm: "", businessName: "", agree: false, current: "", token: "" };
       if (act === "auth-goto") {
-        state.screen = t.dataset.screen;
+        const next = t.dataset.screen;
+        const flip = ["welcome", "signin", "register"];
+        const keepScroll = flip.indexOf(state.screen) !== -1 && flip.indexOf(next) !== -1;
+        state.screen = next;
         state.history = [];
         state.title = "";
-        api.render();
+        api.render(keepScroll ? { keepScroll: true } : undefined);
         return true;
       }
       if (act === "auth-kind") {
