@@ -109,7 +109,9 @@ test("the app serves the council map, self-hosted fonts, tokens, and the new lay
     assert.match(page, /TaskSpeck/);
     assert.match(page, /height: 360px/);
     assert.match(page, /height: 220px/);
-    assert.match(page, /Try a look/);
+    assert.doesNotMatch(page, /Try a look/);
+    assert.match(page, /taskspeck-name-colour\.svg/);
+    assert.match(page, /\/favicon\.ico/);
     assert.match(page, /Grove/);
     assert.match(page, /Harbour/);
     assert.match(page, /Daylight/);

@@ -299,12 +299,14 @@ async function runTaskSpeckDarkChecks(page, base, label) {
   const signOut = page.locator('[data-act="sign-out"]');
   if (await signOut.count()) {
     await signOut.first().click();
-    await page.waitForSelector('[data-act="try-look"]', { timeout: 15000 });
+    await page.waitForSelector('[data-act="auth-goto"][data-screen="signin"]', { timeout: 15000 });
     await page.waitForFunction(() => document.documentElement.getAttribute("data-theme") === "dark");
-    await page.click('[data-act="try-look"][data-look="grove"]');
-    await page.waitForTimeout(300);
-    await page.click('[data-act="try-look"][data-look="taskspeck"]');
-    await page.waitForTimeout(300);
+    await page.evaluate(() => { sessionStorage.setItem("strata-look-try", "grove"); });
+    await page.reload();
+    await page.waitForSelector('[data-act="auth-goto"][data-screen="signin"]', { timeout: 15000 });
+    await page.evaluate(() => { sessionStorage.setItem("strata-look-try", "taskspeck"); });
+    await page.reload();
+    await page.waitForSelector('[data-act="auth-goto"][data-screen="signin"]', { timeout: 15000 });
     const groveBack = await page.evaluate(darkModeAuditScript);
     failures.push(...groveBack.failures.map(f => ({ ...f, label, nav: "grove-back" })));
     assert.equal(groveBack.attrs.html.dataLook, "taskspeck");
@@ -348,6 +350,101 @@ test("TaskSpeck dark mode on the live Render app matches navy surfaces", async (
     assert.equal(failures.length, 0, failures.slice(0, 12).map(f => JSON.stringify(f)).join("\n"));
   } finally {
     await browser.close();
+  }
+});
+
+test("TaskSpeck sign-in card is centred near 420px wide", async () => {
+  const { chromium } = await import("playwright");
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const page = await browser.newPage({ viewport });
+    try {
+      await page.goto(server.base + "/");
+      await page.click('button[data-act="auth-goto"][data-screen="signin"]');
+      await page.waitForSelector("form.auth-card");
+      const box = await page.locator("form.auth-card").boundingBox();
+      assert.ok(box, "sign-in card missing at " + viewport.width + "px");
+      const maxW = Math.min(420, viewport.width - 32);
+      assert.ok(box.width >= maxW - 4 && box.width <= 432, "card width " + box.width + " expected near " + maxW + " at " + viewport.width + "px");
+      const column = await page.locator(".auth-side").boundingBox();
+      assert.ok(column, "auth column missing at " + viewport.width + "px");
+      const cardCentre = box.x + box.width / 2;
+      const columnCentre = column.x + column.width / 2;
+      assert.ok(Math.abs(cardCentre - columnCentre) <= 20, "card not centred in auth column at " + viewport.width + "px");
+    } finally {
+      await page.close();
+    }
+  }
+  await browser.close();
+  await server.close();
+});
+
+test("TaskSpeck password fields expose a working show-password control", async () => {
+  const { chromium } = await import("playwright");
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  try {
+    await page.goto(server.base + "/");
+    await page.click('button[data-act="auth-goto"][data-screen="signin"]');
+    await page.waitForSelector("#f-auth-password");
+    await page.fill("#f-auth-password", "Harbour1");
+    const btn = page.locator('[data-act="password-toggle"][aria-controls="f-auth-password"]');
+    await btn.click();
+    assert.equal(await page.locator("#f-auth-password").getAttribute("type"), "text");
+    assert.equal(await btn.getAttribute("aria-pressed"), "true");
+    assert.equal(await btn.getAttribute("aria-label"), "Hide password");
+    await page.goto(server.base + "/");
+    await page.waitForSelector('[data-act="auth-goto"][data-screen="register"]');
+    await page.click('[data-act="auth-goto"][data-screen="register"]');
+    await page.waitForSelector("#f-auth-password");
+    assert.equal(await page.locator("#f-auth-password").getAttribute("type"), "password");
+    const res = await page.request.get(server.base + "/images/taskspeck-name-colour.svg");
+    assert.equal(res.status(), 200);
+    assert.equal((await page.request.get(server.base + "/favicon.ico")).status(), 200);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
+
+test("demo accounts sign in from the sign-in page with show-password enabled", async () => {
+  const { chromium } = await import("playwright");
+  const {
+    DEMO_CONTRACTOR,
+    DEMO_MANAGER,
+    DEMO_OC_MANAGER,
+    DEMO_OWNER,
+    DEMO_PROPERTY_MANAGER
+  } = await import("../src/demo-seed.js");
+  const accounts = [
+    DEMO_MANAGER,
+    DEMO_OC_MANAGER,
+    DEMO_PROPERTY_MANAGER,
+    DEMO_CONTRACTOR,
+    DEMO_OWNER
+  ];
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  try {
+    for (const account of accounts) {
+      await page.goto(server.base + "/");
+      await page.click('button[data-act="auth-goto"][data-screen="signin"]');
+      await page.waitForSelector("#f-auth-email");
+      await page.fill("#f-auth-email", account.email);
+      await page.fill("#f-auth-password", account.password);
+      await page.click('[data-act="password-toggle"][aria-controls="f-auth-password"]');
+      await page.click('button[data-act="auth-signin"]');
+      await page.waitForSelector(".shell:not(.auth-shell)", { timeout: 15000 });
+      const signOut = page.locator('[data-act="sign-out"]');
+      if (await signOut.count()) await signOut.first().click();
+      await page.waitForSelector('[data-act="auth-goto"][data-screen="signin"]', { timeout: 15000 });
+    }
+  } finally {
+    await browser.close();
+    await server.close();
   }
 });
 

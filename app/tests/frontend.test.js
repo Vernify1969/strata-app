@@ -31,7 +31,10 @@ test("the server serves the existing front end and the account script", async ()
     assert.match(html, /src="\/branding\.js"/);
     assert.match(html, /function appName\(\)/);
     assert.match(html, /\.shell\.auth-shell/);
-    assert.match(html, /data-form="signin"><h1>Sign in<\/h1>/);
+    assert.match(html, /data-form="signin"/);
+    assert.match(html, /class="card stack auth-card"/);
+    assert.match(html, /<h1>Sign in<\/h1>/);
+    assert.match(html, /password-toggle/);
     assert.match(html, /list-head/);
     assert.match(html, /data-act="mode"/);
     assert.match(html, /emergency-bar/);
