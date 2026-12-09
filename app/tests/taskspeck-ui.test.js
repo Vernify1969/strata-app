@@ -358,6 +358,53 @@ function fullyInViewport(box, width, height) {
   return box.x >= -1 && box.y >= -1 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1;
 }
 
+async function assertCheckboxLabels(page) {
+  const bad = await page.evaluate(() => {
+    const out = [];
+    document.querySelectorAll(".check").forEach((row) => {
+      const input = row.querySelector('input[type="checkbox"], input[type="radio"]');
+      const span = row.querySelector("span");
+      if (!input || !span) return;
+      const ib = input.getBoundingClientRect();
+      const sb = span.getBoundingClientRect();
+      const gap = sb.left - (ib.left + ib.width);
+      const sameLine = sb.top < ib.bottom && sb.bottom > ib.top;
+      if (gap > 16 || gap < -1 || !sameLine) {
+        out.push({ gap, text: (span.textContent || "").trim().slice(0, 40) });
+      }
+    });
+    return out;
+  });
+  assert.equal(bad.length, 0, "checkbox label gaps: " + JSON.stringify(bad));
+}
+
+async function assertCardInsetAligned(page, containerSel) {
+  const bad = await page.evaluate((containerSel) => {
+    const root = document.querySelector(containerSel);
+    if (!root) return ["missing " + containerSel];
+    const pad = Number.parseFloat(getComputedStyle(root).paddingLeft) || 0;
+    const edge = root.getBoundingClientRect().left + pad;
+    const picks = "h1,h2,h3,p,.check,.job-row-title,.job-row-place,.job-row-meta,.needs-you-k,.needs-you-v,.tile-name";
+    const offenders = [];
+    root.querySelectorAll(picks).forEach((n) => {
+      const r = n.getBoundingClientRect();
+      if (r.width < 2 && r.height < 2) return;
+      if (Math.abs(r.left - edge) > 1) offenders.push((n.textContent || "").trim().slice(0, 28));
+    });
+    return offenders.slice(0, 6);
+  }, containerSel);
+  assert.equal(bad.length, 0, containerSel + " misaligned: " + bad.join(" | "));
+}
+
+async function signInDemo(page, base, account) {
+  await page.goto(base + "/");
+  await page.waitForSelector("#f-auth-email");
+  await page.fill("#f-auth-email", account.email);
+  await page.fill("#f-auth-password", account.password);
+  await page.click('button[data-act="auth-signin"]');
+  await page.waitForSelector(".shell:not(.auth-shell)", { timeout: 15000 });
+}
+
 test("TaskSpeck sign-in split layout is sharp and fits one screen on desktop", async () => {
   const fs = await import("node:fs");
   const { chromium } = await import("playwright");
@@ -372,9 +419,9 @@ test("TaskSpeck sign-in split layout is sharp and fits one screen on desktop", a
     { width: 1920, height: 1080 }
   ];
   const shotSizes = [
-    { width: 1280, height: 720, name: "auth-split-1280x720" },
-    { width: 1920, height: 1080, name: "auth-split-1920x1080" },
-    { width: 390, height: 844, name: "auth-split-390x844" }
+    { width: 1280, height: 800, name: "r2b4-signin-1280x800" },
+    { width: 1920, height: 1000, name: "r2b4-signin-1920x1000" },
+    { width: 390, height: 844, name: "r2b4-signin-390x844" }
   ];
   for (const viewport of desktopSizes) {
     for (const theme of ["light", "dark"]) {
@@ -416,9 +463,26 @@ test("TaskSpeck sign-in split layout is sharp and fits one screen on desktop", a
           return img.naturalWidth <= shown * 2 + 1;
         });
         assert.ok(logoSharp, "logo not sharp");
+        const leftHalf = split.width / 2;
+        assert.ok(logo.width >= leftHalf * 0.25 - 2, "logo too small at " + viewport.width + " got " + logo.width);
       } finally {
         await page.close();
       }
+    }
+  }
+  for (const fit of [{ width: 1280, height: 800 }, { width: 1920, height: 1000 }]) {
+    const page = await browser.newPage({ viewport: fit });
+    try {
+      await page.goto(server.base + "/");
+      await page.waitForSelector(".auth-split-stack");
+      const stackScroll = await page.evaluate(() => {
+        const el = document.querySelector(".auth-split-stack");
+        return el.scrollHeight - el.clientHeight;
+      });
+      assert.ok(stackScroll <= 1, "auth stack scrolls at " + fit.width + "x" + fit.height);
+      await assertCheckboxLabels(page);
+    } finally {
+      await page.close();
     }
   }
   for (const shot of shotSizes) {
@@ -446,6 +510,66 @@ test("TaskSpeck sign-in split layout is sharp and fits one screen on desktop", a
         await page.close();
       }
     }
+  }
+  await browser.close();
+  await server.close();
+});
+
+test("TaskSpeck cards align text to inset and checkbox labels stay beside ticks", async () => {
+  const fs = await import("node:fs");
+  const { chromium } = await import("playwright");
+  const { DEMO_MANAGER } = await import("../src/demo-seed.js");
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  const artifactDir = "/opt/cursor/artifacts";
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const deskViewports = [
+    { width: 1280, height: 900 },
+    { width: 768, height: 900 }
+  ];
+  for (const viewport of deskViewports) {
+    for (const theme of ["light", "dark"]) {
+      const page = await browser.newPage({ viewport });
+      try {
+        await page.addInitScript((mode) => {
+          try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
+        }, theme);
+        await signInDemo(page, server.base, DEMO_MANAGER);
+        await page.waitForFunction((t) => document.documentElement.getAttribute("data-theme") === t, theme);
+        await assertCheckboxLabels(page);
+        const goTab = (screen) => page.evaluate((scr) => {
+          const btn = document.querySelector('button[data-act="tab"][data-screen="' + scr + '"]');
+          if (btn) btn.click();
+        }, screen);
+        await goTab("buildings");
+        await page.waitForSelector(".building-card");
+        await assertCardInsetAligned(page, ".building-card .building-body");
+        await goTab("jobs");
+        await page.waitForSelector(".job-row-body");
+        await assertCardInsetAligned(page, ".job-row-body");
+        await goTab("home");
+        await page.waitForSelector(".home-primary .tile");
+        await page.locator(".home-primary .tile").first().evaluate((el) => el.setAttribute("data-test-tile", "1"));
+        await assertCardInsetAligned(page, ".home-primary .tile[data-test-tile=\"1\"]");
+        if (viewport.width === 1280 && theme === "light") {
+          for (const name of ["home", "jobs", "buildings"]) {
+            await page.locator('button[data-act="tab"][data-screen="' + name + '"]').first().click();
+            await page.waitForTimeout(300);
+            await page.screenshot({ path: artifactDir + "/r2b4-" + name + "-" + viewport.width + "-" + theme + ".png" });
+          }
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  }
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.goto(server.base + "/");
+    await page.waitForSelector(".auth-split");
+    await assertCheckboxLabels(page);
+  } finally {
+    await page.close();
   }
   await browser.close();
   await server.close();

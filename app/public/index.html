@@ -104,18 +104,20 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   width: 100%; box-sizing: border-box;
 }
 .auth-split-logo {
-  display: block; width: min(220px, 88vw); height: auto; margin: 0 auto;
+  display: block; width: min(240px, 88vw); height: auto; margin: 0 auto;
   shape-rendering: geometricPrecision;
 }
 .auth-split-stack {
   width: 100%; max-width: 440px; margin: 0 auto;
-  display: flex; flex-direction: column; align-items: stretch; gap: 16px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 12px;
 }
 .auth-form-card {
-  width: 100%; max-width: 420px; margin: 0 auto; padding: 28px;
+  width: 100%; max-width: 420px; margin: 0 auto; padding: var(--card-inset);
   background: var(--surface); border-radius: 16px; border: 1px solid var(--line);
   box-sizing: border-box; align-self: center;
 }
+.auth-form-card .auth-card.stack { gap: 12px; }
+.auth-device-note { font-size: 12px !important; line-height: 1.35; margin: 0; }
 .auth-form-card .btn-primary,
 .auth-form-card .btn-secondary,
 .auth-form-card input,
@@ -127,7 +129,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .auth-form-card select { min-height: 44px; }
 .auth-tabs {
   display: grid; grid-template-columns: 1fr 1fr; gap: 0;
-  margin: -28px -28px 20px; border-radius: 16px 16px 0 0;
+  margin: calc(-1 * var(--card-inset)) calc(-1 * var(--card-inset)) 12px;
+  border-radius: 16px 16px 0 0;
   overflow: hidden; border-bottom: 1px solid var(--line);
 }
 .auth-tab {
@@ -140,17 +143,19 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 .auth-tab-body.stack { gap: 12px; }
 .auth-demo-list-card {
-  width: 100%; max-width: 420px; margin: 0 auto; padding: 12px 16px;
+  width: 100%; max-width: 420px; margin: 0 auto; padding: var(--card-inset);
   background: var(--surface); border-radius: 14px; border: 1px solid var(--line);
   box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 2px;
 }
-.auth-demo-list-card > p:first-child { margin: 0 0 8px; font-size: 0.92rem; }
+.auth-demo-list-card > p:first-child { margin: 0 0 6px; font-size: 0.92rem; }
+.auth-demo-list-card > p.small { margin: 4px 0 0; font-size: 10px; line-height: 1.25; }
 .auth-demo-row {
-  margin: 0; padding: 5px 0; min-height: 32px; font-size: 0.92rem; line-height: 1.25;
-  border-bottom: 1px solid var(--line);
+  margin: 0; padding: 2px 0; min-height: 22px; font-size: 0.84rem; line-height: 1.3;
+  border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
 }
 .auth-demo-row:last-child { border-bottom: 0; padding-bottom: 0; }
-.auth-demo-meta { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.auth-demo-meta { font-size: 12px; color: var(--muted); font-weight: 400; }
 .auth-terms-line {
   margin: 0 auto; max-width: 420px; text-align: center; font-size: 0.8rem; color: var(--muted); line-height: 1.35;
 }
@@ -172,7 +177,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .shell.auth-shell .topbar .brand { display: none; }
 .shell.auth-shell .topbar { min-height: 48px; justify-content: flex-end; }
 .shell.auth-shell .samplebar { padding: 6px 16px; }
-.shell.auth-shell .auth-form-card .check { min-height: 0; padding: 2px 0; }
 .shell.auth-shell .auth-form-card .small.muted { margin: 0; line-height: 1.35; }
 .brand-logo-img { image-rendering: auto; shape-rendering: geometricPrecision; }
 @media (min-width: 768px) {
@@ -205,30 +209,55 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   }
   .auth-split-main { overflow: hidden; }
   .auth-split-stack { max-width: 440px; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
-  .auth-split-logo {
-    width: clamp(340px, 36vw, 460px); margin: 0; max-width: 100%;
-  }
+  .auth-split-logo { width: 300px; margin: 0; max-width: 100%; }
   .auth-form-card { max-width: 420px; width: 100%; flex: none; max-height: none; }
 }
-@media (min-width: 1600px) {
-  .auth-split-logo { width: 560px; }
+@media (min-width: 1024px) {
+  .auth-split-logo { width: 300px; }
+}
+@media (min-width: 1280px) {
+  .auth-split-logo { width: 380px; }
+}
+@media (min-width: 1440px) {
+  .auth-split-logo { width: 440px; }
   .auth-form-card, .auth-demo-list-card, .auth-terms-line { max-width: 440px; }
 }
-@media (min-width: 768px) and (max-height: 800px) {
-  .auth-form-card { padding: 16px 20px; }
-  .auth-tabs { margin: -16px -20px 10px; }
+@media (min-width: 1920px) {
+  .auth-split-logo { width: 520px; }
+}
+@media (min-width: 768px) and (min-height: 800px) {
+  .auth-split-stack { overflow-y: hidden; }
+  .auth-demo-row {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+}
+@media (min-width: 768px) and (max-height: 799px) {
+  .auth-split-stack { overflow-y: auto; }
+}
+@media (min-width: 768px) and (max-height: 820px) {
+  .auth-form-card { padding: 14px 16px; }
+  .auth-tabs { margin: -14px -16px 8px; }
   .auth-form-card .auth-card.stack { gap: 6px; }
-  .auth-form-card .check { padding: 0; }
-  .auth-form-card .check span { font-size: 0.85rem; line-height: 1.25; }
-  .auth-form-card .small.muted { font-size: 0.8rem; line-height: 1.3; }
-  .auth-form-card input,
-  .auth-form-card .btn { min-height: 40px; }
-  .auth-demo-list-card { padding: 10px 14px; }
-  .auth-demo-row { min-height: 28px; padding: 4px 0; }
-  .auth-terms-line { font-size: 0.75rem; }
-  .shell.auth-shell .main { padding-top: 4px; padding-bottom: 8px; }
-  .shell.auth-shell .topbar { min-height: 44px; }
-  .shell.auth-shell .samplebar { padding: 4px 16px; font-size: 0.85rem; }
+  .auth-tab { min-height: 40px; padding: 8px 10px; }
+  .auth-device-note {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  }
+  .auth-form-card label.field { gap: 4px; font-size: 0.88rem; }
+  .auth-demo-list-card { padding: 12px 16px; }
+  .auth-split-stack { gap: 4px; }
+  .auth-demo-row { min-height: 18px; padding: 1px 0; }
+  .auth-demo-list-card > p.small {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
+  }
+  .auth-form-card .btn-ghost[data-act="auth-goto"][data-screen="forgot"] { min-height: 32px; padding: 2px 0; }
+  .auth-form-card .check { min-height: 32px; }
+  .auth-terms-line {
+    font-size: 0.68rem; line-height: 1.2; margin: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .shell.auth-shell .main { padding-top: 2px; padding-bottom: 6px; }
+  .shell.auth-shell .topbar { min-height: 40px; }
+  .shell.auth-shell .samplebar { padding: 3px 16px; font-size: 0.82rem; line-height: 1.25; }
 }
 @media (max-width: 767px) {
   .auth-split { display: flex; flex-direction: column; gap: 16px; }
@@ -301,8 +330,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: var(--space-5);
+  padding: var(--card-inset);
   box-shadow: var(--shadow);
+  box-sizing: border-box;
 }
 .notice { box-shadow: none; }
 button.notice {
@@ -469,8 +499,16 @@ input[type="text"], input[type="email"], input[type="tel"], input[type="number"]
   background: var(--field); color: var(--ink); padding: 10px 12px; font-weight: 500;
 }
 textarea { min-height: 120px; resize: vertical; }
-.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; min-height: 40px; }
-.check input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--brand); flex: none; }
+.check {
+  display: flex; flex-direction: row; flex-wrap: nowrap; align-items: flex-start;
+  gap: 10px; font-weight: 500; min-height: 40px; width: 100%; max-width: 100%;
+}
+.check input[type="checkbox"],
+.check input[type="radio"] {
+  width: 18px; height: 18px; margin: 0; margin-top: 2px;
+  accent-color: var(--brand); flex: 0 0 18px;
+}
+.check span { flex: 1; min-width: 0; line-height: 1.35; }
 .progress { height: 4px; background: var(--line); border-radius: 99px; overflow: hidden; }
 .progress > span { display: block; height: 100%; background: var(--brand); }
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
@@ -979,7 +1017,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .day.today { box-shadow: inset 0 0 0 1.5px var(--brand); font-weight: 700; }
 .skyline svg { display: block; width: 100%; height: 108px; }
 .building-card { padding: 0; overflow: hidden; }
-.building-body { padding: 18px 20px 20px; }
+.building-body { padding: var(--card-inset); }
 .empty {
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px;
   padding: 28px 16px; border: 1px dashed var(--line); border-radius: 16px;
@@ -1404,12 +1442,42 @@ button.stat { cursor: pointer; }
   border-color: var(--line);
 }
 :root[data-look="taskspeck"] .card,
-:root[data-look="taskspeck"] .diary-card {
-  padding: clamp(var(--space-4), 2vw, 20px);
-}
+:root[data-look="taskspeck"] .notice,
+:root[data-look="taskspeck"] .summary-card,
+:root[data-look="taskspeck"] .diary-card,
+:root[data-look="taskspeck"] .cal-card,
 :root[data-look="taskspeck"] .stat,
-:root[data-look="taskspeck"] .tile {
-  padding: var(--space-4);
+:root[data-look="taskspeck"] .tile,
+:root[data-look="taskspeck"] .auth-form-card,
+:root[data-look="taskspeck"] .auth-demo-list-card {
+  padding: var(--card-inset);
+}
+:root[data-look="taskspeck"] .card :is(h1, h2, h3, h4, p, ul, ol, .field, label.field, .check, .notice) {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  text-indent: 0;
+}
+:root[data-look="taskspeck"] .card :is(h1, h2, h3, h4, p) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+:root[data-look="taskspeck"] .card > .stack,
+:root[data-look="taskspeck"] .building-body.stack {
+  gap: var(--space-3);
+}
+:root[data-look="taskspeck"] .building-body .between h2 { margin: 0; }
+:root[data-look="taskspeck"] .needs-you-k,
+:root[data-look="taskspeck"] .needs-you-v {
+  margin-left: 0;
+  padding-left: 0;
+}
+:root[data-look="taskspeck"] .job-row {
+  padding: var(--card-inset);
+}
+:root[data-look="taskspeck"] .job-row-body :is(.job-row-title, .job-row-place, .job-row-meta) {
+  margin: 0;
+  padding: 0;
 }
 :root[data-look="taskspeck"] .stat-grid,
 :root[data-look="taskspeck"] .trade-grid,
@@ -1487,7 +1555,7 @@ button.stat { cursor: pointer; }
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--card-radius);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--card-inset);
   position: relative;
 }
 :root[data-look="taskspeck"] .needs-you-chip::before {
@@ -3316,18 +3384,19 @@ const PHOTOS = {
   function demoAccountsBlock() {
     if (!state.demo) return "";
     const row = (role, name, email, pass, extra) =>
-      '<p class="auth-demo-row"><span class="demo-account-head"><strong>' + esc(role) + "</strong></span> " + esc(name) +
-      '<span class="auth-demo-meta">' + esc(email) + " · Password " + esc(pass) + (extra ? " · " + esc(extra) : "") + "</span></p>";
-    return '<div class="auth-demo-list-card card stack"><p><strong>Five demo accounts. Pick one.</strong></p>' +
+      '<p class="auth-demo-row"><span class="demo-account-head"><strong>' + esc(role) + "</strong></span> " + esc(name) + " " +
+      '<span class="auth-demo-meta">· ' + esc(email) + " · Password " + esc(pass) + (extra ? " · " + esc(extra) : "") + "</span></p>";
+    return '<div class="auth-demo-list-card card"><p><strong>Five demo accounts. Pick one.</strong></p>' +
       row("Building manager", "Mina Costa", "mina.costa@harbour.example", "Harbour1", "Harbour View Apartments") +
       row("Owners Corporation manager", "Helen Tran", "helen.tran@riverside.example", "Riverside1", "Riverside Court") +
       row("Property manager", "Leo Park", "leo.park@southbanklets.example", "Lettings1", "12 Clarendon Street rental") +
       row("Contractor", "Sam Okonkwo", "sam@plumbing.example", "Pipes123", "") +
       row("Platform owner", "Nick Owner", "owner@taskspeck.example", "Ownerpass1", "Back office only") +
-      '<p class="small">A new account shows its confirmation link on this screen. No email is sent. The Lift 1 report page is /r/demo-lift-1.</p></div>';
+      '<p class="small" title="A new account shows its confirmation link on this screen. No email is sent. The Lift 1 report page is /r/demo-lift-1.">A new account shows its confirmation link on this screen. No email is sent. The Lift 1 report page is /r/demo-lift-1.</p></div>';
   }
   function authTermsLine() {
-    return '<p class="auth-terms-line"><span class="muted">The terms and privacy summary are a draft for a solicitor to review.</span> ' +
+    const text = "The terms and privacy summary are a draft for a solicitor to review. Read the terms and privacy summary.";
+    return '<p class="auth-terms-line" title="' + esc(text) + '"><span class="muted">The terms and privacy summary are a draft for a solicitor to review.</span> ' +
       '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="terms">Read the terms and privacy summary</button></p>';
   }
   function photoHeroWide() {
@@ -3445,7 +3514,7 @@ const PHOTOS = {
       field("Email", "email", "auth.email", a.email, "", { id: "f-auth-email", name: "username", autocomplete: "username" }) +
       field("Password", "password", "auth.password", a.password, "", { id: "f-auth-password", name: "password", autocomplete: "current-password" }) +
       '<label class="check"><input type="checkbox" data-field="auth.keep"' + (a.keep !== false ? " checked" : "") + "> <span>Keep me signed in on this device</span></label>" +
-      '<p class="small muted">Your account data is the same on every device. This tick only keeps this device signed in; the app does not store your password.</p>' +
+      '<p class="small muted auth-device-note" title="Your account data is the same on every device. This tick only keeps this device signed in; the app does not store your password.">Your account data is the same on every device. This tick only keeps this device signed in; the app does not store your password.</p>' +
       '<button class="btn btn-primary" type="submit" data-act="auth-signin">Sign in</button>' +
       '<button class="btn btn-ghost" type="button" data-act="auth-goto" data-screen="forgot">Forgot your password?</button></form>';
   }

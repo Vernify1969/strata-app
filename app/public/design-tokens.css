@@ -34,6 +34,7 @@
   --space-5: 24px;
   --space-6: 32px;
   --space-7: 48px;
+  --card-inset: 16px;
 
   /* Radius */
   --radius-sm: 8px;
@@ -443,4 +444,10 @@
   --btn-primary-bg: var(--gold);
   --btn-primary-ink: var(--on-gold);
   --link: var(--brand);
+}
+
+@media (min-width: 768px) {
+  :root {
+    --card-inset: 20px;
+  }
 }
