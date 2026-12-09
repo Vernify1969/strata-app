@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { client, lastLink, startApp } from "./helpers.js";
 import {
@@ -33,6 +33,8 @@ test("push copy is short and hides names, prices and job titles", () => {
 });
 
 test("quotes, approvals, arrivals, review and expiry use generic push deliveries", async () => {
+  // Quote and arrival pushes are immediate only outside quiet hours; pin Melbourne daytime so CI and evening runs match.
+  mock.timers.enable({ apis: ["Date"], now: new Date("2026-06-15T03:00:00.000Z") });
   const server = await startApp({ securityGate: true });
   const manager = client(server.base);
   const plumber = client(server.base);
@@ -105,7 +107,8 @@ test("quotes, approvals, arrivals, review and expiry use generic push deliveries
     assert.equal(result.inApp, true);
     assert.equal(result.quietSkipped, false);
     assert.ok(result.pushed >= 1);
-    const daytimePush = db.prepare("SELECT title, body FROM push_deliveries ORDER BY created_at DESC LIMIT 1").get();
+    const daytimePush = db.prepare("SELECT title, body FROM push_deliveries WHERE title = ? ORDER BY created_at DESC LIMIT 1").get("Message received");
+    assert.ok(daytimePush, "Message received push delivery");
     assert.equal(daytimePush.title, "Message received");
     assert.doesNotMatch(daytimePush.body, /tap|sam|hello/i);
 
@@ -134,10 +137,14 @@ test("quotes, approvals, arrivals, review and expiry use generic push deliveries
     const morning = new Date(queued[0].deliver_at);
     const flushed = await flushQueuedPushes(db, server.config, morning);
     assert.ok(flushed.sent >= 1);
-    const afterMorning = db.prepare("SELECT title FROM push_deliveries WHERE user_id = ? ORDER BY created_at DESC LIMIT 1").get(managerId);
+    const afterMorning = db.prepare(
+      "SELECT title FROM push_deliveries WHERE user_id = ? AND title = ? ORDER BY created_at DESC LIMIT 1"
+    ).get(managerId, "Message received");
+    assert.ok(afterMorning, "flushed quiet-hours push should appear in push_deliveries");
     assert.equal(afterMorning.title, "Message received");
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM queued_pushes WHERE sent_at = ''").get().n, 0);
   } finally {
     await server.close();
+    mock.timers.reset();
   }
 });

@@ -830,6 +830,93 @@ test("demo accounts sign in from the sign-in page with show-password enabled", a
   }
 });
 
+async function assertSignInLogoUpright(page, theme) {
+  const stats = await page.evaluate(async () => {
+    const img = document.querySelector(".auth-split-logo");
+    if (!img) return null;
+    await img.decode();
+    const box = img.getBoundingClientRect();
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(box.width));
+    c.height = Math.max(1, Math.round(box.height));
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const data = ctx.getImageData(0, 0, c.width, c.height).data;
+    let minX = c.width;
+    let minY = c.height;
+    let maxX = 0;
+    let maxY = 0;
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4;
+        if (data[i + 3] < 32) continue;
+        const lum = (data[i] + data[i + 1] + data[i + 2]) / 3;
+        if (lum < 210) {
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+    }
+  if (maxX <= minX) return null;
+  const h = maxY - minY;
+  const w = maxX - minX;
+  const bandH = h * 0.25;
+  const tLeft = minX;
+  const tRight = minX + w * 0.2;
+  function ink(y0, y1) {
+    let count = 0;
+    const yStart = Math.max(0, Math.floor(y0));
+    const yEnd = Math.min(c.height, Math.ceil(y1));
+    const xStart = Math.max(0, Math.floor(tLeft));
+    const xEnd = Math.min(c.width, Math.ceil(tRight));
+    for (let y = yStart; y < yEnd; y++) {
+      for (let x = xStart; x < xEnd; x++) {
+        const i = (y * c.width + x) * 4;
+        if (data[i + 3] < 32) continue;
+        const lum = (data[i] + data[i + 1] + data[i + 2]) / 3;
+        if (lum < 210) count++;
+      }
+    }
+    return count;
+  }
+  const topBand = ink(minY, minY + bandH);
+  const bottomBand = ink(maxY - bandH, maxY);
+  return { topBand, bottomBand };
+  });
+  assert.ok(stats && stats.topBand > 0, theme + " logo ink missing near top of T");
+  assert.ok(stats.topBand > stats.bottomBand, theme + " sign-in logo upside down (top " + stats.topBand + ", bottom " + stats.bottomBand + ")");
+}
+
+test("TaskSpeck sign-in logo is upright in light and dark", async () => {
+  const fs = await import("node:fs");
+  const { chromium } = await import("playwright");
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  const artifactDir = "/opt/cursor/artifacts";
+  fs.mkdirSync(artifactDir, { recursive: true });
+  for (const theme of ["light", "dark"]) {
+    const page = await browser.newPage({ viewport: { width: 1536, height: 730 } });
+    try {
+      await page.addInitScript((mode) => {
+        try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
+      }, theme);
+      await page.goto(server.base + "/");
+      await page.waitForSelector(".auth-split-logo");
+      await page.waitForFunction((t) => document.documentElement.getAttribute("data-theme") === t, theme);
+      await assertSignInLogoUpright(page, theme);
+      await page.screenshot({ path: artifactDir + "/r2k-logo-upright-1536-" + theme + ".png" });
+      const logoSrc = await page.locator(".auth-split-logo").getAttribute("src");
+      assert.ok(logoSrc && logoSrc.endsWith(".svg"), theme + " sign-in logo must be SVG");
+    } finally {
+      await page.close();
+    }
+  }
+  await browser.close();
+  await server.close();
+});
+
 test("TaskSpeck logo files are not blank and demo user select signs in", async () => {
   const fs = await import("node:fs");
   const path = await import("node:path");
