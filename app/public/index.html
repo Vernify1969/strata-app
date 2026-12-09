@@ -1400,10 +1400,12 @@ button.stat { cursor: pointer; }
 }
 :root[data-look="taskspeck"] .hero::before { display: none; }
 :root[data-look="taskspeck"] .hero.hero-photo {
-  background:
-    linear-gradient(155deg, rgba(4, 32, 36, 0.28) 0%, rgba(4, 32, 36, 0.06) 42%, transparent 58%),
-    var(--hero) center 78% / cover no-repeat;
   box-shadow: none;
+  background-color: var(--bg-soft);
+  background-image: linear-gradient(155deg, rgba(4, 32, 36, 0.28) 0%, rgba(4, 32, 36, 0.06) 42%, transparent 58%), var(--hero);
+  background-repeat: no-repeat, no-repeat;
+  background-position: 0 0, 78% center;
+  background-size: auto, cover;
 }
 :root[data-look="taskspeck"] .hero h1,
 :root[data-look="taskspeck"] .hero p,
