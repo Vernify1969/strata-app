@@ -103,14 +103,16 @@ test("the app serves the council map, self-hosted fonts, tokens, and the new lay
     assert.match(tokens, /--accent-bar:\s*#147350/i);
     const page = await (await fetch(server.base + "/")).text();
     assert.doesNotMatch(page, /fonts\.googleapis\.com/);
-    assert.match(page, /Roboto/);
+    assert.match(page, /roboto-400\.woff2/);
+    assert.match(page, /var\(--font-sans\)/);
+    assert.match(tokens, /font-family:\s*"Roboto"/);
     assert.match(page, /design-tokens\.css/);
     assert.match(page, /data-look="taskspeck"/);
     assert.match(page, /TaskSpeck/);
     assert.match(page, /height: 360px/);
     assert.match(page, /height: 220px/);
     assert.doesNotMatch(page, /Try a look/);
-    assert.match(page, /taskspeck-name-colour\.svg/);
+    assert.match(page, /taskspeck-logo-full-colour\.svg/);
     assert.match(page, /\/favicon\.ico/);
     assert.match(page, /Grove/);
     assert.match(page, /Harbour/);

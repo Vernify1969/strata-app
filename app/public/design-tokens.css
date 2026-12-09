@@ -44,7 +44,7 @@
   --radius-pill: 999px;
 
   /* Typography */
-  --font-sans: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Roboto", sans-serif;
   --text-page-title: 2rem;
   --text-page-title-lh: 1.15;
   --text-section-title: 1.5rem;

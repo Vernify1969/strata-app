@@ -12,8 +12,13 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="/design-tokens.css">
+<link rel="preload" href="/fonts/roboto-400.woff2" as="font" type="font/woff2" crossorigin="">
+<link rel="preload" href="/fonts/roboto-500.woff2" as="font" type="font/woff2" crossorigin="">
 <style>
 * { box-sizing: border-box; }
+html {
+  font-family: var(--font-sans);
+}
 html, body { margin: 0; padding: 0; width: 100%; max-width: 100%; min-width: 0; }
 #app {
   width: 100%;
@@ -34,7 +39,6 @@ body {
   font-synthesis: none;
 }
 h1, h2 {
-  font-family: var(--font-sans);
   font-weight: var(--weight-medium);
   color: var(--heading);
   letter-spacing: -0.02em;
@@ -43,7 +47,6 @@ h1, h2 {
 h1 { font-size: var(--text-page-title); line-height: var(--text-page-title-lh); }
 h2 { font-size: var(--text-section-title); line-height: var(--text-section-title-lh); }
 h3, .brand, .top-title, .price {
-  font-family: var(--font-sans);
   font-weight: var(--weight-medium);
   color: var(--heading);
   letter-spacing: -0.01em;
@@ -51,7 +54,7 @@ h3, .brand, .top-title, .price {
 }
 h3 { font-size: var(--text-body); line-height: 1.35; }
 h1.top-title { font-size: 1.05rem; font-weight: var(--weight-medium); color: var(--chrome-ink); }
-button, input, textarea, select { font-family: var(--font-sans); font-size: inherit; font-weight: inherit; line-height: inherit; color: inherit; }
+button, input, textarea, select, optgroup, option { font: inherit; color: inherit; }
 .small { font-size: var(--text-small); line-height: var(--text-small-lh); }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -97,12 +100,25 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .brand { display: flex; align-items: center; gap: 8px; font-size: 0.98rem; white-space: nowrap; color: var(--chrome-ink); text-decoration: none; }
 .brand-logo { align-self: flex-start; }
 .brand-logo-img {
-  display: block; width: auto; height: 28px; max-width: 100%;
+  display: block; width: 150px; height: auto; max-width: 100%;
 }
-.topbar .brand-logo-img { height: 24px; }
+.topbar .brand-logo-img { width: 120px; height: auto; }
 .auth-split {
   width: 100%; box-sizing: border-box;
 }
+.auth-split-outer {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 100%; max-height: 100%; gap: 16px; box-sizing: border-box;
+}
+.auth-split-pair {
+  display: flex; flex-direction: row; align-items: center; justify-content: center;
+  gap: 80px; max-width: 100%;
+}
+.auth-split-below {
+  width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 16px;
+}
+.auth-split-logo-wrap { flex: none; display: flex; align-items: center; justify-content: center; }
+.auth-split-card-col { flex: none; width: 100%; max-width: 440px; }
 .auth-split-logo {
   display: block; width: min(240px, 88vw); height: auto; margin: 0 auto;
   shape-rendering: geometricPrecision;
@@ -128,18 +144,20 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .auth-form-card textarea,
 .auth-form-card select { min-height: 44px; }
 .auth-tabs {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0;
   margin: calc(-1 * var(--card-inset)) calc(-1 * var(--card-inset)) 12px;
   border-radius: 16px 16px 0 0;
   overflow: hidden; border-bottom: 1px solid var(--line);
 }
 .auth-tab {
-  min-height: 44px; padding: 10px 12px; border: 0; background: var(--field);
-  font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--muted); cursor: pointer;
+  min-height: 44px; height: 44px; padding: 0 8px; border: 0; background: var(--field);
+  font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--muted); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; text-align: center;
 }
 .auth-tab.is-active {
-  background: var(--surface); color: var(--heading);
-  box-shadow: inset 0 -3px 0 0 #147350;
+  background: color-mix(in srgb, var(--gold) 18%, var(--surface));
+  color: var(--heading);
+  box-shadow: inset 0 -3px 0 0 var(--gold);
 }
 .auth-tab-body.stack { gap: 12px; }
 .auth-demo-list-card {
@@ -151,11 +169,13 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .auth-demo-list-card > p:first-child { margin: 0 0 6px; font-size: 0.92rem; }
 .auth-demo-list-card > p.small { margin: 4px 0 0; font-size: 10px; line-height: 1.25; }
 .auth-demo-row {
-  margin: 0; padding: 2px 0; min-height: 22px; font-size: 0.84rem; line-height: 1.3;
+  margin: 0; padding: 4px 0; font-size: 0.88rem; line-height: 1.3;
   border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
+  display: flex; flex-direction: column; gap: 2px; white-space: normal;
 }
 .auth-demo-row:last-child { border-bottom: 0; padding-bottom: 0; }
-.auth-demo-meta { font-size: 12px; color: var(--muted); font-weight: 400; }
+.auth-demo-line1 { display: block; }
+.auth-demo-line2 { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
 .auth-terms-line {
   margin: 0 auto; max-width: 420px; text-align: center; font-size: 0.8rem; color: var(--muted); line-height: 1.35;
 }
@@ -175,7 +195,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 .shell.auth-shell .skel { display: none; }
 .shell.auth-shell .topbar .brand { display: none; }
-.shell.auth-shell .topbar { min-height: 48px; justify-content: flex-end; }
+.shell.auth-shell .topbar { min-height: 48px; justify-content: flex-end; padding-right: 24px; padding-left: 24px; }
 .shell.auth-shell .samplebar { padding: 6px 16px; }
 .shell.auth-shell .auth-form-card .small.muted { margin: 0; line-height: 1.35; }
 .brand-logo-img { image-rendering: auto; shape-rendering: geometricPrecision; }
@@ -198,19 +218,16 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
     display: flex; align-items: center; justify-content: center;
     width: 100%; height: 100%; min-height: 0; overflow: hidden;
   }
-  .auth-split {
-    display: grid; grid-template-columns: 1fr 1fr; column-gap: 64px; align-items: center;
-    width: 100%; height: 100%; max-height: 100%; min-height: 0; padding: 0 24px; box-sizing: border-box;
-  }
-  .auth-split-logo-col,
-  .auth-split-main {
-    display: flex; align-items: center; justify-content: center;
-    min-height: 0; height: 100%; padding: 16px 0; box-sizing: border-box;
-  }
-  .auth-split-main { overflow: hidden; }
-  .auth-split-stack { max-width: 440px; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
-  .auth-split-logo { width: 300px; margin: 0; max-width: 100%; }
-  .auth-form-card { max-width: 420px; width: 100%; flex: none; max-height: none; }
+  .auth-split-outer { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px; }
+  .auth-split-logo { width: 300px; margin: 0; max-width: min(520px, 42vw); }
+  .auth-form-card { max-width: 440px; width: 100%; flex: none; max-height: none; }
+  .auth-split-card-col { max-width: 440px; }
+}
+@media (min-width: 900px) and (max-width: 1099px) {
+  .auth-split-pair { gap: 64px; }
+}
+@media (max-width: 899px) {
+  .auth-split-pair { flex-direction: column; gap: 20px; }
 }
 @media (min-width: 1024px) {
   .auth-split-logo { width: 300px; }
@@ -226,25 +243,22 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   .auth-split-logo { width: 520px; }
 }
 @media (min-width: 768px) and (min-height: 800px) {
-  .auth-split-stack { overflow-y: hidden; }
-  .auth-demo-row {
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
+  .auth-split-outer { overflow-y: hidden; }
 }
 @media (min-width: 768px) and (max-height: 799px) {
-  .auth-split-stack { overflow-y: auto; }
+  .auth-split-outer { overflow-y: auto; }
 }
 @media (min-width: 768px) and (max-height: 820px) {
   .auth-form-card { padding: 14px 16px; }
   .auth-tabs { margin: -14px -16px 8px; }
   .auth-form-card .auth-card.stack { gap: 6px; }
-  .auth-tab { min-height: 40px; padding: 8px 10px; }
+  .auth-tab { min-height: 44px; height: 44px; padding: 0 8px; }
   .auth-device-note {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   }
   .auth-form-card label.field { gap: 4px; font-size: 0.88rem; }
   .auth-demo-list-card { padding: 12px 16px; }
-  .auth-split-stack { gap: 4px; }
+  .auth-split-outer { gap: 8px; }
   .auth-demo-row { min-height: 18px; padding: 1px 0; }
   .auth-demo-list-card > p.small {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
@@ -260,10 +274,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   .shell.auth-shell .samplebar { padding: 3px 16px; font-size: 0.82rem; line-height: 1.25; }
 }
 @media (max-width: 767px) {
-  .auth-split { display: flex; flex-direction: column; gap: 16px; }
   .shell.auth-shell .main { padding: 12px 16px 24px; }
-  .auth-split-stack { max-width: none; }
-  .auth-form-card, .auth-demo-list-card { max-width: none; width: 100%; }
+  .auth-form-card, .auth-demo-list-card, .auth-split-below { max-width: none; width: 100%; }
 }
 .topbar .top-title { color: var(--chrome-ink); }
 .mark {
@@ -500,12 +512,12 @@ input[type="text"], input[type="email"], input[type="tel"], input[type="number"]
 }
 textarea { min-height: 120px; resize: vertical; }
 .check {
-  display: flex; flex-direction: row; flex-wrap: nowrap; align-items: flex-start;
+  display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center;
   gap: 10px; font-weight: 500; min-height: 40px; width: 100%; max-width: 100%;
 }
 .check input[type="checkbox"],
 .check input[type="radio"] {
-  width: 18px; height: 18px; margin: 0; margin-top: 2px;
+  width: 18px; height: 18px; margin: 0;
   accent-color: var(--brand); flex: 0 0 18px;
 }
 .check span { flex: 1; min-width: 0; line-height: 1.35; }
@@ -527,7 +539,7 @@ textarea { min-height: 120px; resize: vertical; }
 .dot.outlined { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .time-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .quote-grid { display: grid; gap: 16px; }
-.price { font-family: "Roboto", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 2rem; font-weight: 500; letter-spacing: -0.03em; line-height: 1; }
+.price { font-size: 2rem; font-weight: 500; letter-spacing: -0.03em; line-height: 1; }
 .quote-facts { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
 .thumb {
@@ -676,11 +688,16 @@ textarea { min-height: 120px; resize: vertical; }
 :root[data-look="taskspeck"] .tabbar .brand .mark {
   display: none;
 }
-:root[data-look="taskspeck"] .rail .brand-logo-img,
-:root[data-look="taskspeck"] .topbar .brand-logo-img {
-  height: 28px;
+:root[data-look="taskspeck"] .rail .brand-logo {
+  display: block; align-self: stretch; padding: 20px var(--card-inset);
+  box-sizing: border-box;
 }
-:root[data-look="taskspeck"] .topbar .brand-logo-img { height: 24px; }
+:root[data-look="taskspeck"] .rail .brand-logo-img {
+  width: 150px; height: auto; max-width: 100%;
+}
+:root[data-look="taskspeck"] .topbar .brand-logo-img {
+  width: 120px; height: auto;
+}
 :root[data-look="taskspeck"] .rail button.tab,
 :root[data-look="taskspeck"] .tabbar button {
   color: var(--rail-ink);
@@ -843,16 +860,38 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   align-items: flex-end;
   gap: 16px;
   flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
 }
 .list-head h1 { margin: 0; }
 .list-head p { margin: 4px 0 0; }
+:root[data-look="taskspeck"] .list-head h1 {
+  font-size: 28px;
+  font-weight: var(--weight-bold);
+  color: var(--navy, var(--heading));
+}
 .list-filter { min-width: 200px; max-width: 280px; margin: 0; flex: 1 1 200px; }
 .list-search { margin: 0; }
+:root[data-look="taskspeck"] .list-search {
+  flex: 0 1 320px;
+  max-width: 320px;
+  width: 100%;
+}
+:root[data-look="taskspeck"] .list-search input {
+  min-height: 44px;
+  width: 100%;
+}
+.list-filter-row {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+  width: 100%;
+}
 .list-toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  flex: 1 1 auto;
 }
 .list-toolbar .chip { width: auto; min-height: 40px; }
 .card-grid {
@@ -950,7 +989,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   box-shadow: 0 12px 28px color-mix(in srgb, var(--gold) 45%, transparent);
 }
 .hero-stat { margin: 12px 0 0; font-size: 1.05rem; color: color-mix(in srgb, #fff 82%, var(--brand)); }
-.hero-stat strong { font-family: "Roboto", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 2.6rem; font-weight: 500; line-height: 1; letter-spacing: -0.03em; color: #fff; margin-right: 6px; vertical-align: -6px; }
+.hero-stat strong { font-size: 2.6rem; font-weight: 500; line-height: 1; letter-spacing: -0.03em; color: #fff; margin-right: 6px; vertical-align: -6px; }
 .dash { display: grid; gap: 12px; }
 @media (min-width: 800px) { .dash { grid-template-columns: 1fr 1fr; } }
 .notice.dash-card {
@@ -1020,13 +1059,16 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .building-body { padding: var(--card-inset); }
 .empty {
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px;
-  padding: 28px 16px; border: 1px dashed var(--line); border-radius: 16px;
-  background: linear-gradient(180deg, var(--surface), var(--bg)); color: var(--muted);
+  padding: 24px 16px; border: 1px dashed var(--line); border-radius: 16px;
+  background: var(--surface); color: var(--muted); max-width: 420px; margin: 0 auto;
 }
+.empty-icon.bubble,
 .empty .bubble {
-  width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+  width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center;
   background: var(--accent-bg); color: var(--brand);
 }
+.empty-title { margin: 0; font-weight: 600; color: var(--heading); }
+.empty-photo { display: none !important; }
 .job-card { position: relative; overflow: hidden; }
 .job-card::before {
   content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
@@ -1149,7 +1191,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 }
 button.stat { cursor: pointer; }
 .stat-k { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.stat-v { margin: 2px 0; font-family: "Roboto", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1.7rem; font-weight: 500; letter-spacing: -0.02em; }
+.stat-v { margin: 2px 0; font-size: 1.7rem; font-weight: 500; letter-spacing: -0.02em; }
 .needs-you-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 .needs-you-chip {
   flex: 0 0 auto; min-width: 7.2rem; max-width: 9.5rem; text-align: left;
@@ -1363,6 +1405,7 @@ button.stat { cursor: pointer; }
     var(--hero);
   background-size: cover;
   background-position: 78% center;
+  box-shadow: none;
 }
 :root[data-look="taskspeck"] .hero h1,
 :root[data-look="taskspeck"] .hero p,
@@ -1663,6 +1706,8 @@ button.stat { cursor: pointer; }
   padding: 16px 24px;
   background-position: 78% center;
   background-size: cover;
+  overflow: hidden;
+  border-radius: var(--card-radius);
 }
 :root[data-look="taskspeck"] .hero.hero-photo .hero-text-panel {
   max-width: 22rem;
@@ -3352,7 +3397,7 @@ const PHOTOS = {
     fullReversed: "/images/taskspeck-logo-full-reversed.svg"
   };
   function brandLogoSrc() {
-    return state.mode === "dark" ? TASKSPECK_LOGO.nameReversed : TASKSPECK_LOGO.nameColour;
+    return state.mode === "dark" ? TASKSPECK_LOGO.fullReversed : TASKSPECK_LOGO.fullColour;
   }
   function brandMark() {
     if (lookId() !== "taskspeck") {
@@ -3362,19 +3407,22 @@ const PHOTOS = {
     const homeNav = authScreens.indexOf(state.screen) !== -1
       ? 'data-act="auth-goto" data-screen="welcome"'
       : 'data-act="tab" data-screen="home"';
-    return '<a class="brand brand-logo" href="#" ' + homeNav + ' aria-label="Home"><img class="brand-logo-img" src="' + esc(brandLogoSrc()) + '" alt="TaskSpeck" width="160" height="28" decoding="async"></a>';
+    return '<a class="brand brand-logo" href="#" ' + homeNav + ' aria-label="Home"><img class="brand-logo-img" src="' + esc(brandLogoSrc()) + '" alt="TaskSpeck — Maintenance Made Smarter" width="150" height="32" decoding="async"></a>';
   }
   function authSplitLogo() {
     const src = state.mode === "dark" ? TASKSPECK_LOGO.fullReversed : TASKSPECK_LOGO.fullColour;
     return '<img class="auth-split-logo" src="' + esc(src) + '" alt="TaskSpeck — Maintenance Made Smarter" width="460" height="75" decoding="async">';
   }
   function authSplitPage(rightHtml) {
-    return '<div class="auth-split auth-panel">' +
-      '<div class="auth-split-logo-col">' + authSplitLogo() + "</div>" +
-      '<div class="auth-split-main"><div class="auth-split-stack">' + rightHtml + "</div></div></div>";
+    return '<div class="auth-split auth-panel"><div class="auth-split-outer">' + rightHtml + "</div></div>";
+  }
+  function authSplitPair(cardInner) {
+    return '<div class="auth-split-pair">' +
+      '<div class="auth-split-logo-wrap">' + authSplitLogo() + "</div>" +
+      '<div class="auth-split-card-col">' + cardInner + "</div></div>";
   }
   function authSplitCard(inner) {
-    return authSplitPage('<div class="auth-form-card card stack">' + inner + "</div>");
+    return authSplitPage(authSplitPair('<div class="auth-form-card card stack">' + inner + "</div>"));
   }
   function authTabs(active) {
     const tab = (screen, label) =>
@@ -3384,8 +3432,8 @@ const PHOTOS = {
   function demoAccountsBlock() {
     if (!state.demo) return "";
     const row = (role, name, email, pass, extra) =>
-      '<p class="auth-demo-row"><span class="demo-account-head"><strong>' + esc(role) + "</strong></span> " + esc(name) + " " +
-      '<span class="auth-demo-meta">· ' + esc(email) + " · Password " + esc(pass) + (extra ? " · " + esc(extra) : "") + "</span></p>";
+      '<p class="auth-demo-row"><span class="auth-demo-line1 demo-account-head"><strong>' + esc(role) + "</strong> " + esc(name) + "</span>" +
+      '<span class="auth-demo-line2">' + esc(email) + " · Password " + esc(pass) + (extra ? " · " + esc(extra) : "") + "</span></p>";
     return '<div class="auth-demo-list-card card"><p><strong>Five demo accounts. Pick one.</strong></p>' +
       row("Building manager", "Mina Costa", "mina.costa@harbour.example", "Harbour1", "Harbour View Apartments") +
       row("Owners Corporation manager", "Helen Tran", "helen.tran@riverside.example", "Riverside1", "Riverside Court") +
@@ -3406,13 +3454,7 @@ const PHOTOS = {
     return (typeof PHOTOS !== "undefined" && (PHOTOS.heroPortrait || PHOTOS.empty)) || "";
   }
   function pagePhotoStrip() {
-    const screens = { jobs: "Jobs", calendar: "Calendar", contractors: "Contractors", profile: "Profile", area: "Map" };
-    let title = screens[state.screen] || "";
-    if (state.screen === "buildings") title = state.manager && state.manager.role === "property" ? "Properties" : "Buildings";
-    if (!title) return "";
-    const src = photoHeroWide();
-    if (!src) return "";
-    return '<div class="page-photo-strip"><img class="ts-photo" src="' + esc(src) + '" alt="Teal sky and glass towers with a yellow tower on the left"><div class="page-photo-strip-overlay" aria-hidden="true"></div><h1 class="page-photo-strip-title">' + esc(title) + "</h1></div>";
+    return "";
   }
   function avatar(c) {
     const parts = String(c.name || "").split(" ").filter(Boolean);
@@ -3540,9 +3582,8 @@ const PHOTOS = {
   }
   function authSplitSignPage(tab) {
     const form = tab === "register" ? authRegisterFormHtml() : authSignFormHtml();
-    const right = '<div class="auth-form-card">' + authTabs(tab) + form + "</div>" +
-      demoAccountsBlock() + authTermsLine();
-    return authSplitPage(right);
+    return authSplitPage(authSplitPair('<div class="auth-form-card">' + authTabs(tab) + form + "</div>") +
+      '<div class="auth-split-below">' + demoAccountsBlock() + authTermsLine() + "</div>");
   }
   function authScreen() {
     const a = state.auth;
@@ -3670,11 +3711,7 @@ const PHOTOS = {
     return v || fallback;
   }
   function emptyState(message, next) {
-    const src = photoHeroPortrait();
-    const visual = src
-      ? '<img class="empty-photo ts-photo" src="' + esc(src) + '" alt="Teal sky and glass towers with a yellow tower on the left" width="160" height="213">'
-      : '<span class="bubble">' + icon("clipboard") + "</span>";
-    return '<div class="empty">' + visual + "<p>" + message + "</p>" + (next ? '<p class="small">' + next + "</p>" : "") + "</div>";
+    return '<div class="empty"><span class="empty-icon bubble" aria-hidden="true">' + icon("clipboard") + '</span><p class="empty-title">' + message + "</p>" + (next ? '<p class="small muted">' + next + "</p>" : "") + "</div>";
   }
   function skyline(id) {
     const n = String(id).split("").reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -4462,7 +4499,7 @@ const PHOTOS = {
     const grid = filtered.length
       ? '<div class="card-grid">' + cards + "</div>"
       : '<div class="card stack"><p><strong>No buildings match.</strong></p><p class="muted">Try another filter or clear the search.</p></div>';
-    return '<div class="stack">' + head + search + toolbar +
+    return '<div class="stack">' + head + '<div class="list-filter-row">' + search + toolbar + "</div>" +
       '<button class="btn btn-primary" type="button" data-act="add-building">Add a building</button>' +
       grid + (wait ? "<h2>Waiting list</h2>" + wait : "") + "</div>";
   }
@@ -4529,7 +4566,7 @@ const PHOTOS = {
     const body = list.length
       ? '<div class="card-grid">' + cards + "</div>"
       : '<div class="card stack"><p><strong>No contractors match.</strong></p><p class="muted">Try another trade or clear the search.</p></div>';
-    return '<div class="stack">' + head + search + body + "</div>";
+    return '<div class="stack">' + head + '<div class="list-filter-row">' + search + "</div>" + body + "</div>";
   }
 
   function inviteContractorScreen() {
@@ -4637,7 +4674,7 @@ const PHOTOS = {
         ? '<p class="small muted">Filtered: ' + esc(label) + '</p><div class="job-list">' + filtered.map(jobCardManager).join("") + "</div>"
         : emptyState("Nothing matches this counter.", "The list updates when job statuses change."));
     }
-    return '<div class="stack">' + head + search + toolbar + body + "</div>";
+    return '<div class="stack">' + head + '<div class="list-filter-row">' + search + toolbar + "</div>" + body + "</div>";
   }
 
   function calendarDots(role) {
@@ -5305,7 +5342,7 @@ const PHOTOS = {
     const moreTrades = f.filtersOpen ? '<div class="card stack"><span class="field">Trade</span><div class="list-toolbar">' + ALL_TRADES.map(t => '<button class="chip" type="button" data-act="find-trade" data-trade="' + t.id + '" aria-pressed="' + (f.trade === t.id ? "true" : "false") + '">' + esc(t.name) + "</button>").join("") + "</div></div>" : "";
     const head = '<div class="list-head"><div><h1>Find jobs</h1><p class="muted">' + list.length + (list.length === 1 ? " open job" : " open jobs") + " within " + f.distance + " km · " + esc(tradeName) + ".</p></div></div>";
     const search = '<label class="field list-search" for="find-q">Search<input id="find-q" type="text" data-field="find.q" value="' + esc(f.q) + '" placeholder="tap, leak, old sofa"></label>';
-    return '<div class="stack">' + head + search + toolbar + moreTrades + body + "</div>";
+    return '<div class="stack">' + head + '<div class="list-filter-row">' + search + toolbar + "</div>" + moreTrades + body + "</div>";
   }
 
   function project(lat, lng) {

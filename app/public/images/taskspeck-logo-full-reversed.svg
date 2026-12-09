@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 404 86" role="img" aria-label="TaskSpeck — Maintenance Made Smarter">
-  <text x="0" y="50" font-family="Roboto, system-ui, -apple-system, Segoe UI, sans-serif" font-size="48" font-weight="700" letter-spacing="-0.5">
-    <tspan fill="#FFFFFF">Task</tspan><tspan fill="#147350">Speck</tspan>
-  </text>
-  <text x="0" y="78" font-family="Roboto, system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="500" fill="#FFFFFF">Maintenance Made Smarter</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 237 86" role="img" aria-label="TaskSpeck — Maintenance Made Smarter">
+  <path fill="#FFFFFF" d=""/>
+  <path fill="#147350" d=""/>
+  <path fill="#FFFFFF" d=""/>
 </svg>

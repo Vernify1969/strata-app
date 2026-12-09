@@ -8,7 +8,8 @@ test("the server serves the existing front end and the account script", async ()
     const page = await fetch(server.base + "/");
     const html = await page.text();
     assert.equal(page.status, 200);
-    assert.match(html, /Roboto/);
+    assert.match(html, /roboto-400\.woff2/);
+    assert.match(html, /var\(--font-sans\)/);
     assert.match(html, /design-tokens\.css/);
     assert.match(html, /New request/);
     assert.match(html, /Notices and updates/);

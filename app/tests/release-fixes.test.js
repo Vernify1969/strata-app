@@ -99,7 +99,7 @@ test("unknown files and unknown API routes are 404, and app routes stay on the p
     assert.equal(post.status, 404);
     const appRoute = await fetch(server.base + "/buildings");
     assert.equal(appRoute.status, 200);
-    assert.match(await appRoute.text(), /Roboto/);
+    assert.match(await appRoute.text(), /roboto-400\.woff2/);
   } finally {
     await server.close();
   }
