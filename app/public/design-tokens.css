@@ -83,7 +83,7 @@
   --notice-highlight-bg: #e8f4ef;
   --outline-border: #b9c6be;
   --warn-yellow: #ffc93c;
-  --warn-yellow-hover: #f2b91f;
+  --warn-yellow-hover: #f2b820;
   --warn-yellow-ink: #10241d;
   --error-red: #c62828;
   --error-red-ink: #ffffff;
@@ -188,7 +188,7 @@
   --ok: #147350;
   --ok-bg: #e8f4ef;
   --warn-yellow: #ffc93c;
-  --warn-yellow-hover: #f2b91f;
+  --warn-yellow-hover: #f2b820;
   --warn-yellow-ink: #10241d;
   --error-red: #c62828;
   --emergency: #c62828;

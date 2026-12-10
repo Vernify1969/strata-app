@@ -646,8 +646,8 @@ test("TaskSpeck password fields expose a working show-password control", async (
     await page.goto(server.base + "/");
     await page.waitForSelector('[data-act="auth-goto"][data-screen="register"]');
     await page.evaluate(() => document.querySelector('[data-act="auth-goto"][data-screen="register"]')?.click());
-    await page.waitForSelector('input[data-field="auth.confirm"]', { timeout: 15000 });
-    assert.equal(await page.locator("#f-auth-password").getAttribute("type"), "password");
+    await page.waitForSelector("#f-register-confirm", { timeout: 15000 });
+    assert.equal(await page.locator("#f-register-password").getAttribute("type"), "password");
     const confirmId = await page.locator('input[data-field="auth.confirm"]').getAttribute("id");
     const confirmToggle = page.locator('[data-act="password-toggle"][aria-controls="' + confirmId + '"]');
     await page.fill('input[data-field="auth.confirm"]', "test1234");
@@ -1209,6 +1209,245 @@ test("TaskSpeck rail menu shows name logo and readable slogan", async () => {
     assert.ok(Math.abs(info.sloganRight - info.nameRight) <= 2, "slogan right align");
     await page.close();
   } finally {
+    await browser.close();
+    await server.close();
+  }
+});
+
+function parseRgbString(css) {
+  const m = String(css || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!m) return null;
+  return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) };
+}
+
+function isBrandYellow(css) {
+  const c = parseRgbString(css);
+  return c && c.r === 255 && c.g === 201 && c.b === 60;
+}
+
+function isUnwantedOrange(css) {
+  const c = parseRgbString(css);
+  if (!c) return false;
+  if (c.r === 255 && c.g === 201 && c.b === 60) return false;
+  const r = c.r / 255;
+  const g = c.g / 255;
+  const b = c.b / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max < 0.35) return false;
+  let h = 0;
+  const d = max - min;
+  if (d > 0.001) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return h >= 20 && h <= 38;
+}
+
+test("TaskSpeck R2l auth, profile, wedge, and brand yellow", async () => {
+  const fs = await import("node:fs");
+  const { chromium } = await import("playwright");
+  const { DEMO_OWNER } = await import("../src/demo-seed.js");
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  const artifactDir = "/opt/cursor/artifacts";
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const report = [];
+  const viewports = [
+    { width: 1920, height: 780, name: "1920x780" },
+    { width: 1536, height: 730, name: "1536x730" },
+    { width: 1366, height: 650, name: "1366x650" },
+    { width: 1280, height: 620, name: "1280x620" }
+  ];
+  const BRAND_YELLOW = "rgb(255, 201, 60)";
+
+  async function assertAuthYellow(page, screen) {
+    const tab = await page.locator(".auth-segment-tab.is-active").evaluate((el) => getComputedStyle(el).backgroundColor);
+    const btn = await page.locator('button[data-act="' + (screen === "register" ? "auth-register" : "auth-signin") + '"]').evaluate((el) => getComputedStyle(el).backgroundColor);
+    assert.equal(tab, BRAND_YELLOW, screen + " active tab yellow");
+    assert.equal(btn, BRAND_YELLOW, screen + " submit yellow");
+    const bad = await page.evaluate(() => {
+      const out = [];
+      document.querySelectorAll(".auth-form-card *").forEach((el) => {
+        const bg = getComputedStyle(el).backgroundColor;
+        if (!bg || bg === "rgba(0, 0, 0, 0)") return;
+        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (!m) return;
+        const r = +m[1];
+        const g = +m[2];
+        const b = +m[3];
+        if (r === 255 && g === 201 && b === 60) return;
+        const max = Math.max(r, g, b) / 255;
+        const min = Math.min(r, g, b) / 255;
+        const d = max - min;
+        if (d < 0.08 || max < 0.4) return;
+        let h = 0;
+        if (max === min) h = 0;
+        else {
+          const rr = r / 255;
+          const gg = g / 255;
+          const bb = b / 255;
+          const mm = Math.max(rr, gg, bb);
+          const mn = Math.min(rr, gg, bb);
+          const dd = mm - mn;
+          if (mm === rr) h = ((gg - bb) / dd) % 6;
+          else if (mm === gg) h = (bb - rr) / dd + 2;
+          else h = (rr - gg) / dd + 4;
+          h *= 60;
+          if (h < 0) h += 360;
+        }
+        if (h >= 20 && h <= 35) out.push(bg + " on " + el.tagName + (el.className ? "." + String(el.className).split(" ")[0] : ""));
+      });
+      return out;
+    });
+    assert.equal(bad.length, 0, "unexpected orange on " + screen + ": " + bad.join("; "));
+  }
+
+  async function measureRegister(page, vp) {
+    await page.goto(server.base + "/");
+    await page.click('.auth-segment-tab[data-screen="register"]');
+    await page.waitForSelector("#f-register-email");
+    const vals = await page.evaluate(() => ({
+      email: document.querySelector("#f-register-email")?.value || "",
+      name: document.querySelector("#f-register-name")?.value || "",
+      mobile: document.querySelector("#f-register-mobile")?.value || ""
+    }));
+    assert.equal(vals.email, "", vp + " register email prefilled");
+    assert.equal(vals.name, "", vp + " register name prefilled");
+    assert.equal(vals.mobile, "", vp + " register mobile prefilled");
+    const card = await page.locator(".auth-register-card").boundingBox();
+    assert.ok(card, vp + " register card");
+    assert.ok(Math.abs(card.width - 560) <= 2, vp + " register width " + card.width);
+    assert.ok(card.height <= 601, vp + " register height " + card.height);
+    const borders = await page.evaluate(() => {
+      const inputs = [...document.querySelectorAll(".auth-register-card input:not([type=checkbox])")];
+      return inputs.map((el) => {
+        const s = getComputedStyle(el);
+        return { border: s.borderColor, bg: s.backgroundColor };
+      });
+    });
+    for (const row of borders) {
+      assert.ok(row.border && row.border !== "rgba(0, 0, 0, 0)", "transparent border");
+    }
+    await assertAuthYellow(page, "register");
+    await page.screenshot({ path: artifactDir + "/r2l-register-" + vp + "-light.png", fullPage: vp.includes("390") });
+    report.push({ vp, registerW: card.width, registerH: card.height, emailEmpty: vals.email === "" });
+  }
+
+  try {
+    for (const vp of viewports) {
+      const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
+      await measureRegister(page, vp.name);
+      await page.goto(server.base + "/");
+      await page.waitForSelector("#f-auth-email");
+      await assertAuthYellow(page, "signin");
+      await page.screenshot({ path: artifactDir + "/r2l-signin-" + vp.name + "-light.png" });
+      await page.close();
+    }
+
+    for (const theme of ["light", "dark"]) {
+      const page = await browser.newPage({ viewport: { width: 1536, height: 730 } });
+      await page.addInitScript((mode) => {
+        try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
+      }, theme);
+      await signInDemo(page, server.base, DEMO_OWNER);
+      await page.click('.tab[data-screen="profile"]');
+      await page.waitForSelector(".profile-page h1");
+      const prof = await page.evaluate(() => {
+        const root = document.querySelector(".profile-page");
+        const input = root?.querySelector("input");
+        const btn = root?.querySelector(".btn-outline");
+        const h1 = root?.querySelector("h1");
+        const sub = root?.querySelector(".list-head .muted");
+        const cs = (el) => (el ? getComputedStyle(el) : null);
+        function lum(rgb) {
+          const m = rgb.match(/[\d.]+/g);
+          if (!m || m.length < 3) return 0;
+          const [r, g, b] = m.slice(0, 3).map(Number);
+          const lin = [r, g, b].map((v) => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+        }
+        function contrast(fg, bg) {
+          const l1 = lum(fg);
+          const l2 = lum(bg);
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        }
+        const pageBg = cs(document.body).backgroundColor;
+        const h1c = cs(h1);
+        const h1Ratio = contrast(h1c.color, pageBg);
+        const subRatio = contrast(cs(sub).color, pageBg);
+        return {
+          pageW: root?.getBoundingClientRect().width,
+          inputW: input ? getComputedStyle(input).maxWidth : "",
+          inputRect: input?.getBoundingClientRect().width,
+          btnW: btn?.getBoundingClientRect().width,
+          h1Ratio,
+          subRatio,
+          modeBg: cs(document.querySelector('.btn-outline[data-act="mode"]'))?.backgroundColor
+        };
+      });
+      assert.ok(prof.pageW <= 720, theme + " profile width " + prof.pageW);
+      assert.ok(!prof.inputRect || prof.inputRect <= 521, theme + " input width " + prof.inputRect);
+      assert.ok(!prof.btnW || prof.btnW <= 320, theme + " button width " + prof.btnW);
+      assert.ok(prof.h1Ratio >= 4.5, theme + " h1 contrast " + prof.h1Ratio);
+      assert.ok(prof.subRatio >= 4.5, theme + " sub contrast " + prof.subRatio);
+      assert.ok(prof.modeBg && !isBrandYellow(prof.modeBg) && parseRgbString(prof.modeBg).r < 200, theme + " mode button not green bar");
+      await page.screenshot({ path: artifactDir + "/r2l-owner-profile-1536-" + theme + ".png", fullPage: true });
+      report.push({ screen: "owner-profile", theme, ...prof });
+      await page.click('button[data-act="tab"][data-screen="home"]');
+      await page.waitForSelector(".hero.hero-photo");
+      const wedge = await page.evaluate(() => {
+        const hero = document.querySelector(".hero.hero-photo");
+        if (!hero) return { orange: 1 };
+        const rect = hero.getBoundingClientRect();
+        let orange = 0;
+        for (let x = rect.left + 6; x < rect.right - 6; x += 10) {
+          for (let y = rect.bottom - 58; y < rect.bottom - 4; y += 8) {
+            const el = document.elementFromPoint(x, y);
+            if (!el || !hero.contains(el)) continue;
+            if (el.closest(".hero-text-panel")) continue;
+            const bg = getComputedStyle(el).backgroundColor;
+            const bi = getComputedStyle(el).backgroundImage;
+            const sample = bi && bi !== "none" ? bg : bg;
+            if (isUnwantedOrange(sample)) orange += 1;
+          }
+        }
+        function isUnwantedOrange(css) {
+          const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+          if (!m) return false;
+          const r = +m[1];
+          const g = +m[2];
+          const b = +m[3];
+          if (r === 255 && g === 201 && b === 60) return false;
+          return r > 200 && g > 90 && g < 200 && b < 80;
+        }
+        return { orange };
+      });
+      assert.equal(wedge.orange, 0, theme + " orange wedge pixels " + wedge.orange);
+      const heroBox = await page.locator(".hero.hero-photo").boundingBox();
+      if (heroBox) {
+        await page.screenshot({
+          path: artifactDir + "/r2l-hero-bottom-" + theme + ".png",
+          clip: { x: heroBox.x, y: Math.max(0, heroBox.y + heroBox.height - 72), width: heroBox.width, height: 72 }
+        });
+      }
+      await page.close();
+    }
+
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await phone.goto(server.base + "/");
+    await phone.click('.auth-segment-tab[data-screen="register"]');
+    await phone.waitForSelector("#f-register-email");
+    await phone.screenshot({ path: artifactDir + "/r2l-register-390x844-light.png", fullPage: true });
+    await phone.close();
+  } finally {
+    fs.writeFileSync(artifactDir + "/r2l-measurements.json", JSON.stringify(report, null, 2));
     await browser.close();
     await server.close();
   }

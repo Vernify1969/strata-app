@@ -336,7 +336,7 @@
       const params = new URLSearchParams(location.search);
       const state = api.state;
       state.auth = state.auth || { kind: "manager", role: "building_manager", name: "", email: "", mobile: "", password: "", confirm: "", businessName: "", agree: false, current: "", token: "" };
-      if (!state.auth.email) state.auth.email = rememberedEmail();
+      if (!state.auth.email && state.screen !== "register") state.auth.email = rememberedEmail();
       if (location.pathname === "/reset") state.auth.token = params.get("token") || "";
       try {
         const health = await fetch("/api/health");
@@ -428,6 +428,15 @@
         const next = t.dataset.screen;
         const flip = ["welcome", "signin", "register"];
         const keepScroll = flip.indexOf(state.screen) !== -1 && flip.indexOf(next) !== -1;
+        if (next === "register") {
+          state.auth.name = "";
+          state.auth.email = "";
+          state.auth.mobile = "";
+          state.auth.password = "";
+          state.auth.confirm = "";
+          state.auth.businessName = "";
+          state.auth.agree = false;
+        }
         state.screen = next;
         state.history = [];
         state.title = "";
