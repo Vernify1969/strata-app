@@ -1712,6 +1712,7 @@
       const res = await call("POST", "/api/notes", { text: text, date: api.state.noteDay || "" });
       if (!res.ok) { api.toast(res.json.error || "The note was not saved."); return; }
       api.state.noteDraft = "";
+      api.state.noticeComposeExpanded = false;
       await loadNotes();
       api.toast("Notice added.");
       api.render();

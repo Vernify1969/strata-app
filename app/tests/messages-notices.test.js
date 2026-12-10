@@ -124,7 +124,7 @@ test("job messages, help and notification settings stay with the person", async 
     assert.match(page, /A new quote arrives/);
     assert.match(page, /A new job near me/);
     assert.match(page, /always by email/);
-    assert.match(page, /Add notice/);
+    assert.match(page, /data-act="add-note"/);
     assert.match(page, /Notices and updates on this job/);
     assert.match(worker, /showNotification/);
     assert.match(page, /server\.arcgisonline\.com/);

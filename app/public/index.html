@@ -140,8 +140,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .auth-split-card-col--register { flex: 0 0 560px; width: 560px; }
 .auth-form-card.auth-register-card {
   width: 560px;
-  max-height: 600px;
-  overflow-y: auto;
+  max-height: none;
+  overflow: visible;
   padding: 20px 24px 18px;
 }
 .auth-form-card.auth-register-card .auth-segment {
@@ -252,14 +252,14 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 .auth-form-card {
   width: 440px; max-width: 100%; margin: 0; padding: 28px;
-  background: #fff; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
-  box-shadow: 0 10px 30px rgba(10, 33, 73, 0.1);
+  background: var(--card-bg, #fff); border-radius: var(--radius-card, 14px); border: 1px solid var(--line-soft, var(--line));
+  box-shadow: none;
   box-sizing: border-box; align-self: center; overflow: visible;
 }
 :root[data-theme="dark"][data-look="taskspeck"] .auth-form-card {
-  background: #16264A;
-  border-color: color-mix(in srgb, #3d5278 55%, transparent);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  background: var(--card-bg, #16264A);
+  border-color: var(--line-soft, #2A3D66);
+  box-shadow: none;
 }
 .auth-form-card .auth-card.stack { gap: 14px; }
 .auth-device-note { font-size: 12px !important; line-height: 1.35; margin: 0; }
@@ -917,8 +917,9 @@ textarea { min-height: 120px; resize: vertical; }
   color: var(--rail-active-ink);
   font-weight: var(--weight-medium);
   min-height: 44px;
-  box-shadow: inset 3px 0 0 0 var(--accent-bar);
-  border: 0;
+  box-shadow: none;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent-bar);
   outline: none;
 }
 :root[data-look="taskspeck"] .rail button.tab[aria-current="page"] .ico,
@@ -2203,7 +2204,7 @@ button.stat { cursor: pointer; }
   border: 1px solid #2a3d66;
   color: #e6ecf5;
   font-weight: var(--weight-regular);
-  box-shadow: inset 0 3px 0 0 color-mix(in srgb, var(--tile-accent, #1f3358) 42%, #1f3358);
+  box-shadow: none;
 }
 :root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .tile .bubble,
 :root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .tile .ico,
@@ -2216,7 +2217,11 @@ button.stat { cursor: pointer; }
   box-shadow: none;
 }
 :root[data-look="taskspeck"] .tile {
-  box-shadow: inset 0 3px 0 0 var(--tile-accent, transparent);
+  box-shadow: none;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .tile {
+  box-shadow: none;
+  border: 1px solid var(--line);
 }
 :root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .shell {
   background: var(--page);
@@ -2401,7 +2406,9 @@ button.stat { cursor: pointer; }
 :root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .tabbar button[aria-current="page"] {
   background: var(--rail-active-bg);
   color: var(--rail-active-ink);
-  box-shadow: inset 3px 0 0 0 var(--accent-bar);
+  box-shadow: none;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent-bar);
 }
 :root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .rail button.tab[aria-current="page"] .ico,
 :root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .tabbar button[aria-current="page"] .ico {
@@ -2457,6 +2464,385 @@ button.stat { cursor: pointer; }
     min-width: 44px;
     height: 44px;
     min-height: 44px;
+  }
+}
+
+/* R2m — one border system (TaskSpeck) */
+:root[data-look="taskspeck"] .btn,
+:root[data-look="taskspeck"] .chip,
+:root[data-look="taskspeck"] .tile,
+:root[data-look="taskspeck"] .stat,
+:root[data-look="taskspeck"] .card,
+:root[data-look="taskspeck"] .notice,
+:root[data-look="taskspeck"] .auth-form-card,
+:root[data-look="taskspeck"] .auth-segment-tab,
+:root[data-look="taskspeck"] .icon-btn,
+:root[data-look="taskspeck"] .diary-filter-tab,
+:root[data-look="taskspeck"] .diary-day-btn {
+  text-shadow: none;
+  filter: none;
+}
+:root[data-look="taskspeck"] .card,
+:root[data-look="taskspeck"] .notice:not(.notice-warn):not(.notice-bad):not(.notice-ok),
+:root[data-look="taskspeck"] .diary-card,
+:root[data-look="taskspeck"] .cal-card,
+:root[data-look="taskspeck"] .summary-card {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .tile,
+:root[data-look="taskspeck"] .stat,
+:root[data-look="taskspeck"] .more-row .chip {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  background: var(--card-bg);
+}
+:root[data-look="taskspeck"] .chip {
+  border-radius: var(--radius-control);
+  min-height: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .chip[aria-pressed="true"] {
+  background: var(--chip-active-bg);
+  color: var(--chip-active-ink);
+  border-color: var(--chip-active-bg);
+}
+:root[data-look="taskspeck"] .btn-secondary,
+:root[data-look="taskspeck"] .btn-outline,
+:root[data-look="taskspeck"] .icon-btn,
+:root[data-look="taskspeck"] .btn-small.icon-btn {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  background: var(--card-bg);
+}
+:root[data-look="taskspeck"] .btn-primary.btn-yellow,
+:root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"],
+:root[data-look="taskspeck"] .auth-form-card .btn-primary,
+:root[data-look="taskspeck"] .diary-add-btn {
+  background: #ffc93c;
+  color: #10241d;
+  border: 1px solid #e0a800;
+  border-radius: var(--radius-control);
+  opacity: 1;
+  box-shadow: none;
+  filter: none;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .btn-primary.btn-yellow,
+:root[data-theme="dark"][data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"],
+:root[data-theme="dark"][data-look="taskspeck"] .auth-form-card .btn-primary,
+:root[data-theme="dark"][data-look="taskspeck"] .diary-add-btn {
+  color: #10241d;
+}
+:root[data-look="taskspeck"] .btn-primary.btn-yellow:hover,
+:root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"]:hover,
+:root[data-look="taskspeck"] .auth-form-card .btn-primary:hover,
+:root[data-look="taskspeck"] .diary-add-btn:hover {
+  background: #f2b820;
+  filter: none;
+}
+:root[data-look="taskspeck"] .btn[disabled],
+:root[data-look="taskspeck"] .btn[aria-disabled="true"] {
+  opacity: 1;
+  background: var(--btn-disabled-bg);
+  color: var(--btn-disabled-ink);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  filter: none;
+}
+:root[data-look="taskspeck"] label.field input,
+:root[data-look="taskspeck"] label.field select,
+:root[data-look="taskspeck"] label.field textarea,
+:root[data-look="taskspeck"] .password-wrap > input {
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] label.field input:focus-visible,
+:root[data-look="taskspeck"] label.field select:focus-visible,
+:root[data-look="taskspeck"] label.field textarea:focus-visible,
+:root[data-look="taskspeck"] .password-wrap > input:focus-visible {
+  outline: 2px solid var(--focus-ring-ui);
+  border-color: var(--focus-ring-ui);
+  background: var(--field-bg);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .auth-form-card label.field input:-webkit-autofill,
+:root[data-look="taskspeck"] .profile-page label.field input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--field-bg) inset !important;
+}
+:root[data-look="taskspeck"] .check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .notice.diary-pin {
+  box-shadow: none;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+}
+:root[data-look="taskspeck"] .btn,
+:root[data-look="taskspeck"] .card,
+:root[data-look="taskspeck"] .tile,
+:root[data-look="taskspeck"] .chip {
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+/* Notices and updates panel (R2m) */
+:root[data-look="taskspeck"] .diary-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  height: 100%;
+  padding: 14px;
+  box-sizing: border-box;
+}
+:root[data-look="taskspeck"] .diary-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+:root[data-look="taskspeck"] .diary-panel-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  flex: 1 1 auto;
+}
+:root[data-look="taskspeck"] .diary-unread-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  background: #ffc93c;
+  color: #10241d;
+  border: 1px solid #e0a800;
+  white-space: nowrap;
+}
+:root[data-look="taskspeck"] .diary-info-btn {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  color: var(--heading);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .diary-info-btn .ico { width: 18px; height: 18px; }
+:root[data-look="taskspeck"] .diary-info-popover {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .diary-info-popover[hidden] { display: none; }
+:root[data-look="taskspeck"] .diary-filter-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  padding: 4px;
+  border-radius: var(--radius-control);
+  background: var(--bg-soft);
+  border: 1px solid var(--line-soft);
+}
+:root[data-look="taskspeck"] .diary-filter-tab {
+  min-height: 40px;
+  height: 40px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .diary-filter-tab[aria-pressed="true"] {
+  background: var(--chip-active-bg);
+  color: var(--chip-active-ink);
+  border-color: var(--chip-active-bg);
+}
+:root[data-look="taskspeck"] .diary-day-row {
+  display: grid;
+  grid-template-columns: 36px 1fr 36px;
+  align-items: center;
+  gap: 8px;
+}
+:root[data-look="taskspeck"] .diary-day-btn {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--card-bg);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .diary-day-label {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--heading);
+  margin: 0;
+}
+:root[data-look="taskspeck"] .diary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  max-height: none;
+  padding-right: 2px;
+}
+:root[data-look="taskspeck"] .notice-card {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  padding: 12px 14px;
+  background: var(--card-bg);
+  box-shadow: none;
+  cursor: pointer;
+  display: block;
+  box-sizing: border-box;
+}
+:root[data-look="taskspeck"] .notice-card.unread {
+  border-left: 4px solid #147350;
+  padding-left: 11px;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .notice-card.unread {
+  border-left-color: #3dbe8c;
+}
+:root[data-look="taskspeck"] .notice-card.read {
+  color: var(--muted);
+}
+:root[data-look="taskspeck"] .notice-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+:root[data-look="taskspeck"] .notice-card-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+:root[data-look="taskspeck"] .notice-card-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #147350;
+  flex: none;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .notice-card-dot { background: #3dbe8c; }
+:root[data-look="taskspeck"] .notice-card-time { font-size: 12px; color: var(--muted); }
+:root[data-look="taskspeck"] .notice-card-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+:root[data-look="taskspeck"] .notice-card.read .notice-card-body { color: var(--muted); }
+:root[data-look="taskspeck"] .diary-compose {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+  flex: 0 0 auto;
+}
+:root[data-look="taskspeck"] .diary-compose-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+:root[data-look="taskspeck"] .diary-compose-input,
+:root[data-look="taskspeck"] .diary-compose-text {
+  flex: 1 1 auto;
+  min-height: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--field-bg);
+  padding: 10px 12px;
+  font-size: 14px;
+  box-shadow: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+:root[data-look="taskspeck"] .diary-compose-text {
+  height: 96px;
+  min-height: 96px;
+  resize: vertical;
+}
+:root[data-look="taskspeck"] .diary-compose-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+:root[data-look="taskspeck"] .diary-add-btn {
+  flex: 0 0 80px;
+  width: 80px;
+  min-width: 80px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0;
+}
+@media (min-width: 700px) {
+  :root[data-look="taskspeck"] .home-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 340px);
+    gap: 16px;
+    align-items: stretch;
+  }
+  :root[data-look="taskspeck"] .diary {
+    width: 100%;
+    min-width: 320px;
+    position: sticky;
+    top: 72px;
+    align-self: stretch;
+    height: calc(100vh - 104px);
+    max-height: calc(100vh - 104px);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+  }
+  :root[data-look="taskspeck"] .diary > .diary-card {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0;
+    box-sizing: border-box;
+  }
+}
+@media (max-width: 699px) {
+  :root[data-look="taskspeck"] .home-layout > .diary {
+    width: 100%;
+    order: 2;
   }
 }
 </style>
@@ -4209,14 +4595,14 @@ const PHOTOS = {
   }
   function diaryFilterHtml() {
     const filter = state.noticeFilter || "all";
-    const chips = [
+    const tabs = [
       ["all", "All"],
       ["unread", "Unread"],
-      ["job", "This job"],
-      ["urgent", "Urgent"]
+      ["urgent", "Urgent"],
+      ["job", "This job"]
     ];
-    return '<div class="diary-filters" role="group" aria-label="Filter notices">' +
-      chips.map(pair => '<button class="chip" type="button" data-act="notice-filter" data-filter="' + pair[0] + '" aria-pressed="' + (filter === pair[0] ? "true" : "false") + '">' + pair[1] + "</button>").join("") +
+    return '<div class="diary-filter-track" role="group" aria-label="Filter notices">' +
+      tabs.map(pair => '<button class="diary-filter-tab" type="button" data-act="notice-filter" data-filter="' + pair[0] + '" aria-pressed="' + (filter === pair[0] ? "true" : "false") + '">' + pair[1] + "</button>").join("") +
       "</div>";
   }
   function diaryFeedHtml() {
@@ -4231,12 +4617,11 @@ const PHOTOS = {
     }
     return items.map(item => {
       const unread = noticeIsUnread(item);
-      const jobLine = item.jobTitle ? '<span class="pill pill-muted">' + esc(item.jobTitle) + "</span>" : "";
       const open = item.jobId ? ' data-act="notice-open-job" data-id="' + esc(item.jobId) + '" data-notice="' + esc(item.id) + '"' : ' data-act="notice-mark-read" data-notice="' + esc(item.id) + '"';
-      return '<article class="diary-item' + (unread ? " unread" : "") + '"><button type="button" class="notice diary-feed" style="width:100%;text-align:left;border:0;background:transparent;padding:0"' + open + ">" +
-        '<p class="small diary-meta"><strong>' + esc(item.author) + "</strong><span>" + esc(fmtStamp(item.at)) + "</span>" + jobLine +
-        (unread ? '<span class="pill">Unread</span>' : "") + (item.urgent ? '<span class="pill pill-bad">Urgent</span>' : "") +
-        (item.sample ? '<span class="pill pill-muted">Sample</span>' : "") + "</p><p>" + esc(item.text) + "</p></button></article>";
+      return '<button type="button" class="notice-card' + (unread ? " unread" : " read") + '"' + open + ">" +
+        '<div class="notice-card-top"><span class="notice-card-author">' + (unread ? '<span class="notice-card-dot" aria-hidden="true"></span>' : "") + esc(item.author) + "</span>" +
+        '<span class="notice-card-time">' + esc(fmtStamp(item.at)) + "</span></div>" +
+        '<p class="notice-card-body">' + esc(item.text) + "</p></button>";
     }).join("");
   }
 
@@ -4275,10 +4660,10 @@ const PHOTOS = {
     const primary = '<div class="home-primary stack"><section class="hero' + heroPhoto + '><div class="hero-text-panel"><p class="eyebrow">For managers</p><h1>What do you need?</h1><p>Describe the job. A licensed contractor can make an offer.</p></div></section>' +
       '<p class="small">Ask Chloe from the top of the page, or the Ask tab on a phone. Drafts only.</p>' +
       '<div class="' + requestRowClass + '">' +
-      '<button class="btn btn-primary request-bar" type="button" data-act="new-request">New request</button>' +
+      '<button class="btn btn-primary btn-yellow request-bar" type="button" data-act="new-request">New request</button>' +
       (state.manager.role === "property" ? "" : '<button class="btn btn-secondary request-bar" type="button" data-act="open-reports">Resident reports</button>') +
       '<button class="btn btn-secondary request-bar" type="button" data-act="open-pack">Maintenance reports</button></div>' +
-      (isPlatformOwner() ? '<div class="home-request-row home-request-row--two"><button class="btn btn-secondary request-bar" type="button" data-act="open-office">Back office</button><a class="btn btn-secondary request-bar" href="/admin">Admin console</a></div>' : "") +
+      (isPlatformOwner() ? '<div class="home-request-row home-request-row--two"><button class="btn btn-primary btn-yellow request-bar" type="button" data-act="open-office">Back office</button><a class="btn btn-primary btn-yellow request-bar" href="/admin">Admin console</a></div>' : "") +
       renderNeedsYouRow() +
       stats +
       '<div class="trade-grid">' + tiles + "</div>" +
@@ -4364,20 +4749,19 @@ const PHOTOS = {
     if (iso === addDays(todayISO(), -1)) return "Yesterday";
     return fmtDateLong(iso);
   }
-  function diaryNoticesHeading(iso) {
-    if (iso === todayISO()) return "Notices for Today";
+  function diaryDayLabel(iso) {
     const d = parseISO(iso);
     const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
-    return "Notices for " + DOW[d.getDay()] + " " + d.getDate() + " " + mon;
+    const dayNum = d.getDate() + " " + mon;
+    if (iso === todayISO()) return "Today, " + dayNum;
+    if (iso === addDays(todayISO(), -1)) return "Yesterday, " + dayNum;
+    return DOW[d.getDay()] + ", " + dayNum;
   }
   function diaryDateNavHtml(selected) {
-    const showTodayLink = selected !== todayISO();
-    return '<div class="diary-date-nav" role="group" aria-label="Choose notice day">' +
-      '<button class="icon-btn btn-small" type="button" data-act="note-nav" data-dir="-1" aria-label="Previous day">' + icon("back") + "</button>" +
-      '<span class="diary-date-title">' + esc(diaryNoticesHeading(selected)) + "</span>" +
-      '<button class="icon-btn btn-small" type="button" data-act="note-nav" data-dir="1" aria-label="Next day">' + icon("forward") + "</button>" +
-      (showTodayLink ? '<button class="btn btn-link-small" type="button" data-act="note-today">Today</button>' : "") +
-      "</div>";
+    return '<div class="diary-day-row" role="group" aria-label="Choose notice day">' +
+      '<button class="diary-day-btn" type="button" data-act="note-nav" data-dir="-1" aria-label="Previous day">' + icon("back") + "</button>" +
+      '<p class="diary-day-label">' + esc(diaryDayLabel(selected)) + "</p>" +
+      '<button class="diary-day-btn" type="button" data-act="note-nav" data-dir="1" aria-label="Next day">' + icon("forward") + "</button></div>";
   }
   function syncNoteCalFromDay(iso) {
     if (!iso || iso === "all") return;
@@ -4393,7 +4777,6 @@ const PHOTOS = {
     return rows || '<p class="small muted">This device is the only sign-in.</p>';
   }
   function diaryPanel() {
-    const notes = state.notes || [];
     const today = todayISO();
     if (!state.noteCal) state.noteCal = { year: new Date().getFullYear(), month: new Date().getMonth() };
     if (!state.noteDay || state.noteDay === "all") state.noteDay = today;
@@ -4401,15 +4784,24 @@ const PHOTOS = {
     const unread = noticeUnreadCount();
     const pinned = diaryPinnedNotices();
     const showDayNav = state.noticeFilter === "all" || state.noticeFilter === "unread";
-    return '<aside class="diary" aria-labelledby="diary-title"><div class="card diary-card"><div class="between"><h2 id="diary-title">Notices and updates</h2>' + (unread ? '<span class="badge" aria-label="' + unread + ' unread">' + unread + "</span>" : "") + (state.account ? "" : '<span class="pill pill-muted">Sample</span>') + "</div>" +
+    const expanded = !!state.noticeComposeExpanded;
+    const composeField = expanded
+      ? '<textarea id="diary-text" class="diary-compose-text" data-field="note.draft" placeholder="Add a notice for today" rows="3">' + esc(state.noteDraft || "") + "</textarea>"
+      : '<input id="diary-notice-input" class="diary-compose-input" type="text" data-field="note.draft" autocomplete="off" placeholder="Add a notice for today" value="' + esc(state.noteDraft || "") + '">';
+    const badge = unread ? '<span class="diary-unread-badge">' + unread + " new</span>" : "";
+    const infoOpen = !!state.diaryInfoOpen;
+    return '<aside class="diary" aria-labelledby="diary-title"><div class="card diary-card diary-panel">' +
+      '<div class="diary-panel-head"><h2 id="diary-title">Notices and updates</h2>' + badge +
+      '<button type="button" class="diary-info-btn" data-act="diary-info" aria-expanded="' + (infoOpen ? "true" : "false") + '" aria-controls="diary-info-tip" aria-label="About notices and your name">' + icon("help") + "</button></div>" +
+      '<div id="diary-info-tip" class="diary-info-popover" role="tooltip"' + (infoOpen ? "" : " hidden") + ">" + esc(diaryPanelHint()) + (infoOpen ? ' <button type="button" class="btn btn-ghost" data-act="diary-info-close">Close</button>' : "") + "</div>" +
       diaryFilterHtml() +
       (pinned ? '<div class="diary-pinned" aria-label="Pinned notices">' + pinned + "</div>" : "") +
-      '<p class="small muted">' + esc(diaryPanelHint()) + "</p>" +
       (showDayNav ? diaryDateNavHtml(selected) : "") +
       '<div class="diary-list">' + diaryFeedHtml() + "</div>" +
-      '<form data-form="notice"><label class="field" for="diary-text">Add a notice for ' + esc(diaryDateLabel(selected)) + '<textarea id="diary-text" data-field="note.draft" placeholder="' + (state.role === "contractor" ? "What should your team know?" : "What should the next manager know?") + '">' + esc(state.noteDraft || "") + "</textarea></label>" +
-      '<p class="small muted">It will be saved as ' + esc(diaryAuthorLabel()) + ".</p>" +
-      '<button class="btn btn-primary" type="submit" data-act="add-note">Add notice</button></form></div></aside>';
+      '<form class="diary-compose" data-form="notice"><div class="diary-compose-row">' + composeField +
+      '<button class="btn btn-primary btn-yellow diary-add-btn" type="submit" data-act="add-note">Add</button></div>' +
+      (expanded ? '<p class="diary-compose-hint">It will be saved as ' + esc(diaryAuthorLabel()) + ".</p>" : "") +
+      "</form></div></aside>";
   }
 
   function ownerProfile() {
@@ -6631,6 +7023,8 @@ const PHOTOS = {
     if (act === "open-person") { push("person", { id: t.dataset.id }, "Contractor"); return; }
     if (t.dataset && t.dataset.noticePin) markNoticeRead(t.dataset.noticePin);
     if (act === "notice-filter") { state.noticeFilter = t.dataset.filter || "all"; render({ keepScroll: true }); return; }
+    if (act === "diary-info") { state.diaryInfoOpen = !state.diaryInfoOpen; render({ keepScroll: true }); return; }
+    if (act === "diary-info-close") { state.diaryInfoOpen = false; render({ keepScroll: true }); return; }
     if (act === "note-today") {
       state.noteDay = todayISO();
       syncNoteCalFromDay(state.noteDay);
@@ -6850,6 +7244,7 @@ const PHOTOS = {
         sample: false
       });
       state.noteDraft = "";
+      state.noticeComposeExpanded = false;
       state.noteDay = todayISO();
       saveNotes();
       toast("Notice added.");
@@ -7167,6 +7562,19 @@ const PHOTOS = {
   });
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     if (state.themeChoice === "auto") applyTheme();
+  });
+
+  document.addEventListener("focusin", (e) => {
+    const el = e.target;
+    if (!el || el.id !== "diary-notice-input" || state.noticeComposeExpanded) return;
+    state.noticeComposeExpanded = true;
+    render({ keepScroll: true, keepFocus: true });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.diaryInfoOpen) {
+      state.diaryInfoOpen = false;
+      render({ keepScroll: true });
+    }
   });
 
   loadTheme();

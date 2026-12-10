@@ -1321,7 +1321,11 @@ test("TaskSpeck R2l auth, profile, wedge, and brand yellow", async () => {
     const card = await page.locator(".auth-register-card").boundingBox();
     assert.ok(card, vp + " register card");
     assert.ok(Math.abs(card.width - 560) <= 2, vp + " register width " + card.width);
-    assert.ok(card.height <= 601, vp + " register height " + card.height);
+    const scroll = await page.evaluate(() => {
+      const el = document.querySelector(".auth-register-card");
+      return { sh: el.scrollHeight, ch: el.clientHeight };
+    });
+    assert.equal(scroll.sh, scroll.ch, vp + " register internal scroll");
     const borders = await page.evaluate(() => {
       const inputs = [...document.querySelectorAll(".auth-register-card input:not([type=checkbox])")];
       return inputs.map((el) => {
@@ -1448,6 +1452,142 @@ test("TaskSpeck R2l auth, profile, wedge, and brand yellow", async () => {
     await phone.close();
   } finally {
     fs.writeFileSync(artifactDir + "/r2l-measurements.json", JSON.stringify(report, null, 2));
+    await browser.close();
+    await server.close();
+  }
+});
+
+test("TaskSpeck R2m borders, notices panel, and yellow buttons", async () => {
+  const fs = await import("node:fs");
+  const { chromium } = await import("playwright");
+  const { DEMO_MANAGER } = await import("../src/demo-seed.js");
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  const artifactDir = "/opt/cursor/artifacts";
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const report = [];
+  const viewports = [
+    { width: 1920, height: 780, name: "1920x780" },
+    { width: 1536, height: 730, name: "1536x730" },
+    { width: 1366, height: 650, name: "1366x650" },
+    { width: 1280, height: 620, name: "1280x620" }
+  ];
+  const BRAND_YELLOW = "rgb(255, 201, 60)";
+  const BRAND_INK = "rgb(16, 36, 29)";
+
+  async function assertNoDecorShadows(page, label) {
+    const bad = await page.evaluate(() => {
+      const sel = "input, select, textarea, button, .chip, .tile, .stat, .card, .auth-form-card";
+      const out = [];
+      document.querySelectorAll(sel).forEach((el) => {
+        const s = getComputedStyle(el);
+        if (s.boxShadow && s.boxShadow !== "none") out.push(el.tagName + ":" + s.boxShadow.slice(0, 40));
+        if (s.textShadow && s.textShadow !== "none") out.push("text:" + el.tagName);
+        if (s.filter && s.filter !== "none") out.push("filter:" + el.tagName);
+      });
+      return out.slice(0, 8);
+    });
+    assert.equal(bad.length, 0, label + " shadows " + bad.join("; "));
+  }
+
+  try {
+    for (const theme of ["light", "dark"]) {
+      for (const vp of viewports) {
+        const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
+        await page.addInitScript((mode) => {
+          try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
+        }, theme);
+        await page.goto(server.base + "/");
+        await page.click('.auth-segment-tab[data-screen="register"]');
+        await page.waitForSelector(".auth-register-card");
+        const scroll = await page.evaluate(() => {
+          const card = document.querySelector(".auth-register-card");
+          return { sh: card.scrollHeight, ch: card.clientHeight };
+        });
+        assert.equal(scroll.sh, scroll.ch, vp.name + " register internal scroll");
+        await signInDemo(page, server.base, DEMO_MANAGER);
+        await page.waitForSelector(".diary-panel");
+        await assertNoDecorShadows(page, vp + "-" + theme + "-home");
+        const yellows = await page.evaluate(() => {
+          return [...document.querySelectorAll(".btn-primary.btn-yellow, .btn-primary.request-bar[data-act='new-request'], .diary-add-btn")].map((el) => ({
+            bg: getComputedStyle(el).backgroundColor,
+            color: getComputedStyle(el).color,
+            opacity: getComputedStyle(el).opacity
+          }));
+        });
+        for (const y of yellows) {
+          assert.equal(y.bg, BRAND_YELLOW, "yellow bg");
+          assert.equal(y.color, BRAND_INK, "yellow ink");
+          assert.ok(Number(y.opacity) >= 1, "yellow opacity " + y.opacity);
+        }
+        if (vp.width === 1280) {
+          const diary = await page.evaluate(() => {
+            const panel = document.querySelector(".diary");
+            const tabs = [...document.querySelectorAll(".diary-filter-tab")];
+            const tabRects = tabs.map((t) => t.getBoundingClientRect());
+            const hintVisible = [...document.querySelectorAll(".diary-info-popover")].some((p) => !p.hidden && p.textContent.includes("signed-in account"));
+            const paragraphVisible = [...document.querySelectorAll(".diary-panel p.small.muted")].some((p) => p.textContent.includes("signed-in account"));
+            const input = document.querySelector(".diary-compose-input") || document.querySelector(".diary-compose-text");
+            const unreadCard = document.querySelector(".notice-card.unread");
+            const ub = unreadCard ? getComputedStyle(unreadCard).borderLeftWidth : "";
+            const avail = window.innerHeight - 104;
+            const pr = panel ? panel.getBoundingClientRect() : null;
+            return {
+              tabH: tabRects[0]?.height,
+              tabW0: tabRects[0]?.width,
+              tabW1: tabRects[1]?.width,
+              badge: !!document.querySelector(".diary-unread-badge"),
+              hintVisible,
+              paragraphVisible,
+              inputH: input ? input.getBoundingClientRect().height : 0,
+              panelW: pr?.width,
+              panelH: pr?.height,
+              avail,
+              unreadBar: ub
+            };
+          });
+          assert.ok(diary.tabH >= 39 && diary.tabH <= 41, "tab height " + diary.tabH);
+          assert.ok(Math.abs(diary.tabW0 - diary.tabW1) <= 2, "equal tabs");
+          assert.ok(diary.badge, "unread badge");
+          assert.ok(!diary.paragraphVisible, "hint paragraph visible without info");
+          assert.ok(!diary.hintVisible, "popover open by default");
+          assert.ok(diary.inputH >= 43 && diary.inputH <= 45, "compose input " + diary.inputH);
+          assert.ok(diary.panelW >= 320, "panel width " + diary.panelW);
+          assert.ok(Math.abs(diary.panelH - diary.avail) <= 2, "panel height " + diary.panelH + " vs avail " + diary.avail);
+          assert.equal(diary.unreadBar, "4px", "unread bar");
+          await page.click('[data-act="diary-info"]');
+          await page.waitForSelector("#diary-info-tip:not([hidden])");
+          const noticeText = "R2m playwright notice " + Date.now();
+          await page.locator(".diary-compose-input").scrollIntoViewIfNeeded();
+          await page.evaluate(() => document.getElementById("diary-notice-input")?.focus());
+          await page.waitForSelector(".diary-compose-text");
+          await page.locator(".diary-compose").scrollIntoViewIfNeeded();
+          await page.fill(".diary-compose-text", noticeText);
+          const draftOk = await page.waitForFunction(() => {
+            const d = window.__strata && window.__strata.state && window.__strata.state.noteDraft;
+            return typeof d === "string" && d.length > 3;
+          });
+          assert.ok(draftOk, "note draft synced");
+          const [res] = await Promise.all([
+            page.waitForResponse((r) => r.url().includes("/api/notes") && r.request().method() === "POST"),
+            page.evaluate(() => document.querySelector('[data-act="add-note"]')?.click())
+          ]);
+          assert.ok(res.ok(), "add notice api " + res.status());
+          await page.waitForFunction((t) => [...document.querySelectorAll(".notice-card-body")].some((el) => el.textContent.indexOf(t) !== -1), noticeText, { timeout: 10000 });
+          report.push({ vp: vp.name, theme, diary });
+          await page.screenshot({ path: artifactDir + "/r2m-diary-" + vp.name + "-" + theme + ".png" });
+        }
+        await page.screenshot({ path: artifactDir + "/r2m-home-" + vp.name + "-" + theme + ".png", fullPage: false });
+        await page.close();
+      }
+    }
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await phone.goto(server.base + "/");
+    await phone.waitForSelector(".auth-split");
+    await phone.screenshot({ path: artifactDir + "/r2m-signin-390-light.png", fullPage: true });
+    await phone.close();
+  } finally {
+    fs.writeFileSync(artifactDir + "/r2m-measurements.json", JSON.stringify(report, null, 2));
     await browser.close();
     await server.close();
   }

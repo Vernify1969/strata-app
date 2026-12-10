@@ -42,6 +42,15 @@
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-pill: 999px;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --line-soft: #dce4df;
+  --field-bg: #ffffff;
+  --card-bg: #ffffff;
+  --btn-yellow-border: #e0a800;
+  --btn-disabled-bg: #d5dcd8;
+  --btn-disabled-ink: #5b6670;
+  --focus-ring-ui: #147350;
 
   /* Typography */
   --font-sans: "Roboto", sans-serif;
@@ -90,9 +99,11 @@
   --counter-wait: #b7791f;
   --counter-bad: #c62828;
   --chrome-active: var(--rail-active-bg);
-  --card-radius: 12px;
-  --chip-active-bg: #147350;
+  --card-radius: var(--radius-card);
+  --chip-active-bg: #0a2149;
   --chip-active-ink: #ffffff;
+  --field: var(--field-bg);
+  --surface: var(--card-bg);
   --ring-track: #dce3de;
   --focus-ring: #0a2149;
   --tile-ink: #10241d;
@@ -106,7 +117,7 @@
   --ink: var(--text-body-ink);
   --heading: var(--text-heading);
   --muted: var(--text-grey);
-  --line: #dce3de;
+  --line: #b9c5be;
   --brand: var(--green);
   --brand-ink: #ffffff;
   --on-brand: #ffffff;
@@ -116,7 +127,6 @@
   --gold: var(--warn-yellow);
   --gold-ink: var(--warn-yellow-ink);
   --on-gold: var(--warn-yellow-ink);
-  --field: #ffffff;
   --ok: #147350;
   --ok-bg: #e8f4ef;
   --warn: var(--warn-yellow-ink);
@@ -145,6 +155,14 @@
 }
 
 :root[data-look="taskspeck"] {
+  --line: #b9c5be;
+  --line-soft: #dce4df;
+  --field-bg: #ffffff;
+  --card-bg: #ffffff;
+  --field: var(--field-bg);
+  --surface: var(--card-bg);
+  --chip-active-bg: #0a2149;
+  --chip-active-ink: #ffffff;
   --navy: #0a2149;
   --topbar-bg: #ffffff;
   --topbar-ink: #0a2149;
@@ -167,9 +185,11 @@
   --notice-highlight-bg: #e8f4ef;
   --outline-border: #b9c6be;
   --chrome-active: var(--rail-active-bg);
-  --card-radius: 12px;
-  --chip-active-bg: #147350;
+  --card-radius: var(--radius-card);
+  --chip-active-bg: #0a2149;
   --chip-active-ink: #ffffff;
+  --field: var(--field-bg);
+  --surface: var(--card-bg);
   --ring-track: #dce3de;
   --focus-ring: #0a2149;
   --tile-ink: #10241d;
@@ -243,8 +263,21 @@
   --heading: #e6ecf5;
   --text-grey: #b5c2d9;
   --muted: #b5c2d9;
-  --line: #2a3d66;
-  --outline-border: #5e7396;
+  --line: #3a5080;
+  --line-soft: #2a3d66;
+  --field-bg: #1f3358;
+  --card-bg: #16264a;
+  --field: var(--field-bg);
+  --surface: var(--card-bg);
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --outline-border: #3a5080;
+  --btn-yellow-border: #e0a800;
+  --btn-disabled-bg: #2a3d66;
+  --btn-disabled-ink: #9fb0cc;
+  --focus-ring-ui: #3dbe8c;
+  --chip-active-bg: #3dbe8c;
+  --chip-active-ink: #10241d;
   --chrome: var(--rail-bg);
   --chrome-ink: var(--rail-ink);
   --chrome-icon: var(--rail-icon);
@@ -296,6 +329,20 @@
   --header-emergency-bg: #c62828;
   --header-emergency-ink: #ffffff;
   --tile-ink: #e6ecf5;
+}
+
+:root[data-theme="dark"][data-look="taskspeck"] {
+  --line: #3a5080;
+  --line-soft: #2a3d66;
+  --field-bg: #1f3358;
+  --card-bg: #16264a;
+  --field: var(--field-bg);
+  --surface: var(--card-bg);
+  --chip-active-bg: #3dbe8c;
+  --chip-active-ink: #10241d;
+  --btn-disabled-bg: #2a3d66;
+  --btn-disabled-ink: #9fb0cc;
+  --focus-ring-ui: #3dbe8c;
 }
 
 :root[data-look="grove"],
