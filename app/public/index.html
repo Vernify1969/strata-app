@@ -102,7 +102,21 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .brand-logo-img {
   display: block; width: 150px; height: auto; max-width: 100%;
 }
+.brand-logo-stack {
+  flex-direction: column; align-items: stretch; align-self: flex-start;
+  width: 150px; max-width: 100%; gap: 4px; text-decoration: none;
+}
+.brand-logo-slogan {
+  display: block; align-self: stretch; width: 100%; box-sizing: border-box;
+  font-size: 11px; line-height: 1.25; font-weight: 500;
+  letter-spacing: 0.02em; color: var(--rail-ink, var(--chrome-ink));
+}
+:root[data-theme="dark"][data-look="taskspeck"] .brand-logo-slogan {
+  color: var(--rail-ink, #d8e4ec);
+}
+.topbar .brand-logo-stack { width: 120px; }
 .topbar .brand-logo-img { width: 120px; height: auto; }
+.topbar .brand-logo-slogan { font-size: 10px; }
 .auth-split {
   width: 100%; box-sizing: border-box;
 }
@@ -690,11 +704,17 @@ textarea { min-height: 120px; resize: vertical; }
   display: none;
 }
 :root[data-look="taskspeck"] .rail .brand-logo {
-  display: block; align-self: stretch; padding: 20px var(--card-inset);
+  display: block; align-self: stretch; padding: 12px 0 14px;
   box-sizing: border-box;
 }
+:root[data-look="taskspeck"] .rail .brand.brand-logo.brand-logo-stack {
+  width: 150px;
+  box-sizing: border-box;
+  margin-left: var(--card-inset);
+  margin-right: var(--card-inset);
+}
 :root[data-look="taskspeck"] .rail .brand-logo-img {
-  width: 150px; height: auto; max-width: 100%;
+  width: 100%; height: auto; max-width: 100%;
 }
 :root[data-look="taskspeck"] .topbar .brand-logo-img {
   width: 120px; height: auto;
@@ -1403,10 +1423,10 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .hero.hero-photo {
   box-shadow: none;
   background-color: var(--bg-soft);
-  background-image: linear-gradient(155deg, rgba(4, 32, 36, 0.28) 0%, rgba(4, 32, 36, 0.06) 42%, transparent 58%), var(--hero);
-  background-repeat: no-repeat, no-repeat;
-  background-position: 0 0, 78% center;
-  background-size: auto, cover;
+  background-image: linear-gradient(180deg, rgba(4, 32, 36, 0.18), rgba(4, 32, 36, 0.32)), var(--hero);
+  background-repeat: no-repeat;
+  background-position: center center;
+  background-size: cover;
 }
 :root[data-look="taskspeck"] .hero h1,
 :root[data-look="taskspeck"] .hero p,
@@ -1528,15 +1548,33 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .stat-grid,
 :root[data-look="taskspeck"] .trade-grid,
 :root[data-look="taskspeck"] .dash,
-:root[data-look="taskspeck"] .home-primary.stack {
-  gap: var(--space-4);
+:root[data-look="taskspeck"] .home-primary.stack,
+:root[data-look="taskspeck"] .home-primary .stack {
+  gap: var(--space-3);
+}
+:root[data-look="taskspeck"] .home-primary.stack > h2 {
+  margin: 0;
 }
 :root[data-look="taskspeck"] .trade-grid {
   align-items: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+@media (min-width: 600px) {
+  :root[data-look="taskspeck"] .trade-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 :root[data-look="taskspeck"] .trade-grid .tile {
-  height: 100%;
-  min-height: 148px;
+  height: 88px;
+  min-height: 88px;
+  max-height: 88px;
+  padding: 12px;
+  box-sizing: border-box;
+}
+:root[data-look="taskspeck"] .trade-grid .tile .bubble {
+  width: 36px;
+  height: 36px;
 }
 :root[data-look="taskspeck"] .stat-k,
 :root[data-look="taskspeck"] .needs-you-k,
@@ -1562,13 +1600,14 @@ button.stat { cursor: pointer; }
   color: #4a5568;
   font-weight: var(--weight-medium);
 }
-:root[data-look="taskspeck"] .ring {
-  width: 72px;
-  height: 72px;
+:root[data-look="taskspeck"] .stat .ring {
+  width: 40px;
+  height: 40px;
+  flex: none;
 }
-:root[data-look="taskspeck"] .ring-bg,
-:root[data-look="taskspeck"] .ring-fg {
-  stroke-width: 8;
+:root[data-look="taskspeck"] .stat .ring-bg,
+:root[data-look="taskspeck"] .stat .ring-fg {
+  stroke-width: 5;
 }
 :root[data-look="taskspeck"] .needs-you-row {
   display: grid;
@@ -1577,20 +1616,14 @@ button.stat { cursor: pointer; }
   overflow: visible;
   padding: 0;
 }
-@media (min-width: 768px) {
+@media (min-width: 600px) {
   :root[data-look="taskspeck"] .needs-you-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   :root[data-look="taskspeck"] .needs-you-row {
-    grid-template-columns: repeat(20, minmax(0, 1fr));
-  }
-  :root[data-look="taskspeck"] .needs-you-chip {
-    grid-column: span 4;
-  }
-  :root[data-look="taskspeck"] .needs-you-chip:nth-child(n + 6) {
-    grid-column: span 5;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 :root[data-look="taskspeck"] .needs-you-chip {
@@ -1598,10 +1631,18 @@ button.stat { cursor: pointer; }
   min-width: 0;
   max-width: none;
   width: 100%;
+  height: 64px;
+  min-height: 64px;
+  max-height: 64px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--card-radius);
-  padding: var(--card-inset);
+  padding: 8px 12px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
   position: relative;
 }
 :root[data-look="taskspeck"] .needs-you-chip::before {
@@ -1634,7 +1675,8 @@ button.stat { cursor: pointer; }
   color: #4a5568;
 }
 :root[data-look="taskspeck"] .needs-you-v {
-  font-size: 1.75rem;
+  font-size: 1.25rem;
+  margin: 2px 0 0;
   font-weight: var(--weight-bold);
   color: var(--heading);
 }
@@ -1688,21 +1730,63 @@ button.stat { cursor: pointer; }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
 }
+:root[data-look="taskspeck"] .home-request-row--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 @media (max-width: 599px) {
   :root[data-look="taskspeck"] .home-request-row {
     grid-template-columns: 1fr;
   }
+  :root[data-look="taskspeck"] .home-request-row--two {
+    grid-template-columns: 1fr;
+  }
 }
-:root[data-look="taskspeck"] .home-request-row .btn {
+:root[data-look="taskspeck"] .home-request-row .btn,
+:root[data-look="taskspeck"] .home-request-row a.btn {
   width: 100%;
   min-height: 48px;
+  text-decoration: none;
 }
 :root[data-look="taskspeck"] .home-request-row .request-bar {
   min-height: 48px;
   font-size: var(--text-button);
 }
 :root[data-look="taskspeck"] .stat-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+}
+@media (min-width: 600px) {
+  :root[data-look="taskspeck"] .stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+:root[data-look="taskspeck"] .stat-grid .stat {
+  min-height: 88px;
+  height: 88px;
+  padding: 12px;
+  gap: 10px;
+  align-items: center;
+  box-sizing: border-box;
+}
+:root[data-look="taskspeck"] .stat-grid .stat > span {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+}
+:root[data-look="taskspeck"] .stat-grid .stat-v {
+  font-size: 1.35rem;
+  margin: 0;
+  line-height: 1.15;
+}
+:root[data-look="taskspeck"] .stat-grid .stat-k {
+  margin: 0;
+}
+:root[data-look="taskspeck"] .stat-grid .stat .small {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.25;
 }
 :root[data-look="taskspeck"] .hero.hero-photo {
   min-height: 140px;
@@ -1827,15 +1911,26 @@ button.stat { cursor: pointer; }
   color: var(--tile-ink);
   font-weight: var(--weight-medium);
 }
+:root[data-look="taskspeck"] .more-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: stretch;
+}
 :root[data-look="taskspeck"] .more-row .chip {
   background: var(--tile-bg, var(--surface));
   border: 1px solid var(--line);
-  justify-content: flex-start;
-  text-align: left;
-  min-height: 40px;
+  justify-content: center;
+  text-align: center;
+  min-height: 36px;
+  height: 36px;
+  flex: 1 1 auto;
+  width: auto;
   font-size: var(--text-small);
   font-weight: var(--weight-medium);
   color: var(--tile-ink);
+  border-radius: var(--card-radius);
+  padding: 0 12px;
 }
 :root[data-look="taskspeck"] .notice.dash-card,
 :root[data-look="taskspeck"] .notice.diary-pin {
@@ -2497,7 +2592,11 @@ const PHOTOS = {
   function streetPublic(job) { const p = placeOf(job); return p.street + ", " + p.suburb; }
   function addressFull(job) { const p = placeOf(job); return p.streetNumber + " " + p.street + ", " + p.suburb + " VIC"; }
 
+  function isPlatformOwner() {
+    return !!(state.account && state.account.role === "platform_owner");
+  }
   function profileMissing() {
+    if (isPlatformOwner()) return [];
     const m = state.manager;
     const items = [];
     if (!m.role) items.push("Choose your role");
@@ -3369,7 +3468,7 @@ const PHOTOS = {
         ["calendar", "Calendar", 0],
         ["buildings", state.manager.role === "property" ? "Properties" : "Buildings", 0],
         ["contractors", "Contractors", 0],
-        ["profile", "Profile", profileComplete() ? 0 : -1]
+        ["profile", "Profile", isPlatformOwner() ? 0 : (profileComplete() ? 0 : -1)]
       ];
     }
     return [
@@ -3400,6 +3499,9 @@ const PHOTOS = {
   function brandLogoSrc() {
     return state.mode === "dark" ? TASKSPECK_LOGO.fullReversed : TASKSPECK_LOGO.fullColour;
   }
+  function brandNameLogoSrc() {
+    return state.mode === "dark" ? TASKSPECK_LOGO.nameReversed : TASKSPECK_LOGO.nameColour;
+  }
   function brandMark() {
     if (lookId() !== "taskspeck") {
       return '<div class="brand"><span class="mark" aria-hidden="true">' + icon("house") + '</span><span>' + esc(appName()) + "</span></div>";
@@ -3408,7 +3510,9 @@ const PHOTOS = {
     const homeNav = authScreens.indexOf(state.screen) !== -1
       ? 'data-act="auth-goto" data-screen="welcome"'
       : 'data-act="tab" data-screen="home"';
-    return '<a class="brand brand-logo" href="#" ' + homeNav + ' aria-label="Home"><img class="brand-logo-img" src="' + esc(brandLogoSrc()) + '" alt="TaskSpeck — Maintenance Made Smarter" width="150" height="32" decoding="async"></a>';
+    return '<a class="brand brand-logo brand-logo-stack" href="#" ' + homeNav + ' aria-label="TaskSpeck — Maintenance Made Smarter">' +
+      '<img class="brand-logo-img brand-logo-name" src="' + esc(brandNameLogoSrc()) + '" alt="TaskSpeck" width="150" height="30" decoding="async">' +
+      '<span class="brand-logo-slogan">Maintenance Made Smarter</span></a>';
   }
   function authSplitLogo() {
     const src = state.mode === "dark" ? TASKSPECK_LOGO.fullReversed : TASKSPECK_LOGO.fullColour;
@@ -3644,7 +3748,7 @@ const PHOTOS = {
       calendar: calendarScreen,
       buildings: buildingsScreen,
       contractors: contractorsScreen,
-      profile: () => state.role === "manager" ? managerProfile() : contractorProfile(),
+      profile: () => isPlatformOwner() ? ownerProfile() : (state.role === "manager" ? managerProfile() : contractorProfile()),
       request: requestScreen,
       job: jobScreen,
       approve: approveScreen,
@@ -3738,6 +3842,7 @@ const PHOTOS = {
     return '<div class="photo-banner">' + skyline(b.id) + '<img src="' + src + '" alt="" onerror="this.remove()"></div>';
   }
   function noticeProfile() {
+    if (isPlatformOwner()) return "";
     const missing = profileMissing();
     if (!missing.length) return "";
     return '<button class="notice notice-warn diary-pin" type="button" data-act="tab" data-screen="profile" data-notice-pin="pin:profile"><span class="dash-badge">' + icon("user") + '</span><span><strong>Finish your profile</strong><span class="small">Still to do: ' + esc(missing.join(", ")) + '.</span></span><span class="pill pill-muted">Pinned</span></button>';
@@ -3959,13 +4064,14 @@ const PHOTOS = {
       '<button class="stat" type="button" data-act="tab" data-screen="calendar">' + ring(owned.length ? upcoming.length / owned.length : 0, "teal") + '<span><p class="stat-k">Upcoming</p><p class="stat-v">' + upcoming.length + '</p><p class="small">Booked on your buildings</p></span></button>' +
       '<div class="stat">' + ring(heldRatio, "teal") + '<span><p class="stat-k">Money held</p><p class="stat-v">' + moneyShort(held) + '</p><p class="small">Held until the work is finished</p></span></div>' +
       "</div>";
+    const requestRowClass = "home-request-row" + (state.manager.role === "property" ? " home-request-row--two" : "");
     const primary = '<div class="home-primary stack"><section class="hero' + heroPhoto + '><div class="hero-text-panel"><p class="eyebrow">For managers</p><h1>What do you need?</h1><p>Describe the job. A licensed contractor can make an offer.</p></div></section>' +
       '<p class="small">Ask Chloe from the top of the page, or the Ask tab on a phone. Drafts only.</p>' +
-      '<div class="home-request-row">' +
+      '<div class="' + requestRowClass + '">' +
       '<button class="btn btn-primary request-bar" type="button" data-act="new-request">New request</button>' +
-      (state.manager.role === "property" ? '<span aria-hidden="true"></span>' : '<button class="btn btn-secondary request-bar" type="button" data-act="open-reports">Resident reports</button>') +
+      (state.manager.role === "property" ? "" : '<button class="btn btn-secondary request-bar" type="button" data-act="open-reports">Resident reports</button>') +
       '<button class="btn btn-secondary request-bar" type="button" data-act="open-pack">Maintenance reports</button></div>' +
-      (state.account && state.account.role === "platform_owner" ? '<button class="btn btn-secondary" type="button" data-act="open-office">Back office</button><a class="btn btn-secondary" href="/admin">Admin console</a>' : "") +
+      (isPlatformOwner() ? '<div class="home-request-row home-request-row--two"><button class="btn btn-secondary request-bar" type="button" data-act="open-office">Back office</button><a class="btn btn-secondary request-bar" href="/admin">Admin console</a></div>' : "") +
       renderNeedsYouRow() +
       stats +
       '<div class="trade-grid">' + tiles + "</div>" +
@@ -4097,6 +4203,22 @@ const PHOTOS = {
       '<form data-form="notice"><label class="field" for="diary-text">Add a notice for ' + esc(diaryDateLabel(selected)) + '<textarea id="diary-text" data-field="note.draft" placeholder="' + (state.role === "contractor" ? "What should your team know?" : "What should the next manager know?") + '">' + esc(state.noteDraft || "") + "</textarea></label>" +
       '<p class="small muted">It will be saved as ' + esc(diaryAuthorLabel()) + ".</p>" +
       '<button class="btn btn-primary" type="submit" data-act="add-note">Add notice</button></form></div></aside>';
+  }
+
+  function ownerProfile() {
+    const ac = state.account;
+    const looks = LOOKS.map(item => '<button class="chip" type="button" data-act="save-look" data-look="' + item[0] + '" aria-pressed="' + (lookId() === item[0] ? "true" : "false") + '">' + esc(item[1]) + "</button>").join("");
+    const modeOn = state.mode === "dark";
+    const head = '<div class="list-head"><div><h1>Owner profile</h1><p class="muted">Platform owner account on this device.</p></div></div>';
+    return '<div class="stack">' + head +
+      '<div class="card stack">' +
+      field("Your name", "text", "manager.name", state.manager.name) +
+      '<p class="small"><strong>Email</strong><br>' + esc(ac ? ac.email : state.manager.email) + "</p>" +
+      '<button class="btn btn-secondary" type="button" data-act="open-password">Change password</button></div>' +
+      '<div class="card stack"><h2>Look</h2><p class="small">App look for everyone, and light or dark mode on this device.</p><div class="row" role="group" aria-label="App look">' + looks + '</div>' +
+      '<button class="chip" type="button" data-act="mode" aria-pressed="' + (modeOn ? "true" : "false") + '">' + (modeOn ? "Dark mode" : "Light mode") + "</button></div>" +
+      '<div class="card stack"><button class="btn btn-secondary" type="button" data-act="open-notify">Notification settings</button>' +
+      '<button class="btn btn-secondary" type="button" data-act="sign-out">Sign out</button></div></div>';
   }
 
   function managerProfile() {

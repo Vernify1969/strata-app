@@ -137,7 +137,7 @@ test("TaskSpeck manager jobs list uses full-width rows", async () => {
     assert.match(page, /class="job-list"/);
     assert.match(page, /class="job-row/);
     assert.match(page, /class="job-section-title"/);
-    assert.match(page, /class="home-request-row"/);
+    assert.match(page, /home-request-row/);
     assert.doesNotMatch(page, /pick: "note-day"/);
     assert.match(page, /diaryDateNavHtml/);
   } finally {
@@ -184,14 +184,13 @@ test("TaskSpeck dark Chloe and Notices panels have no gradient", async () => {
   }
 });
 
-test("TaskSpeck home needs-you counters use 2, 3, and 20 column grids", async () => {
+test("TaskSpeck home needs-you counters use 2, 3, and 5 column grids", async () => {
   const server = await startApp({ demoMode: true });
   try {
     const page = await (await fetch(server.base + "/")).text();
     assert.match(page, /:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(2,/);
-    assert.match(page, /@media \(min-width: 768px\)[\s\S]*:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(3,/);
-    assert.match(page, /@media \(min-width: 1280px\)[\s\S]*:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(20,/);
-    assert.match(page, /:root\[data-look="taskspeck"\] \.needs-you-chip:nth-child\(n \+ 6\)[\s\S]*span 5/);
+    assert.match(page, /@media \(min-width: 600px\)[\s\S]*:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(3,/);
+    assert.match(page, /@media \(min-width: 1024px\)[\s\S]*:root\[data-look="taskspeck"\] \.needs-you-row[\s\S]*repeat\(5,/);
   } finally {
     await server.close();
   }
@@ -734,7 +733,9 @@ test("TaskSpeck R2f Roboto, chrome, and inner-page headers", async () => {
           await page.evaluate(() => document.querySelector('[data-act="sign-out"]')?.click());
           await page.waitForSelector(".auth-split-logo", { timeout: 15000 });
           const signLogo = await page.locator(".auth-split-logo").getAttribute("src");
-          assert.equal(railLogoSrc, signLogo, "menu and sign-in logos differ");
+          assert.notEqual(railLogoSrc, signLogo);
+          assert.match(railLogoSrc || "", /taskspeck-name-colour\.svg/);
+          assert.match(signLogo || "", /taskspeck-logo-full-colour\.svg/);
           await signInDemo(page, server.base, DEMO_MANAGER);
         }
         const badFonts = await page.evaluate(() => {
@@ -1039,6 +1040,175 @@ test("TaskSpeck logo files are not blank and demo user select signs in", async (
     }
   } finally {
     await page.close();
+    await browser.close();
+    await server.close();
+  }
+});
+
+function groupRectsByRow(rects, tolerance = 1) {
+  const sorted = [...rects].sort((a, b) => a.top - b.top || a.left - b.left);
+  const rows = [];
+  for (const r of sorted) {
+    let row = rows.find((items) => Math.abs(items[0].top - r.top) <= tolerance);
+    if (!row) {
+      row = [];
+      rows.push(row);
+    }
+    row.push(r);
+  }
+  return rows;
+}
+
+function assertAlignedBoxRow(boxes, heroLeft, label) {
+  assert.ok(boxes.length >= 1, label + " missing boxes");
+  const w = boxes[0].width;
+  const h = boxes[0].height;
+  const top = boxes[0].top;
+  assert.ok(Math.abs(boxes[0].left - heroLeft) <= 1, label + " left edge off photo band by " + Math.abs(boxes[0].left - heroLeft));
+  for (const b of boxes) {
+    assert.ok(Math.abs(b.width - w) <= 1, label + " width mismatch " + b.width + " vs " + w);
+    assert.ok(Math.abs(b.height - h) <= 1, label + " height mismatch " + b.height + " vs " + h);
+    assert.ok(Math.abs(b.top - top) <= 1, label + " top mismatch " + b.top + " vs " + top);
+  }
+}
+
+test("TaskSpeck home boxes align in columns at 1280, 1024, and 390", async () => {
+  const { chromium } = await import("playwright");
+  const { DEMO_MANAGER } = await import("../src/demo-seed.js");
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  const fs = await import("node:fs");
+  const artifactDir = "/opt/cursor/artifacts";
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const widths = [1280, 1024, 390];
+  try {
+    for (const width of widths) {
+      for (const theme of ["light", "dark"]) {
+        const page = await browser.newPage({ viewport: { width, height: 900 } });
+        await page.addInitScript((mode) => {
+          try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
+        }, theme);
+        await page.goto(server.base + "/");
+        await signInDemo(page, server.base, DEMO_MANAGER);
+        await page.waitForSelector(".hero.hero-photo");
+        await page.waitForFunction((t) => document.documentElement.getAttribute("data-theme") === t, theme);
+        const report = await page.evaluate(() => {
+          function rect(sel) {
+            return [...document.querySelectorAll(sel)].map((el) => {
+              const r = el.getBoundingClientRect();
+              return { left: r.left, top: r.top, width: r.width, height: r.height };
+            });
+          }
+          const hero = document.querySelector(".hero.hero-photo")?.getBoundingClientRect();
+          return {
+            heroLeft: hero ? hero.left : 0,
+            actions: rect(".home-request-row .request-bar"),
+            counters: rect(".needs-you-chip"),
+            stats: rect(".stat-grid .stat"),
+            tiles: rect(".trade-grid .tile"),
+            more: rect(".more-row .chip")
+          };
+        });
+        assert.ok(report.heroLeft > 0, width + " " + theme + " hero missing");
+        if (report.actions.length) {
+          for (const row of groupRectsByRow(report.actions)) {
+            assertAlignedBoxRow(row, report.heroLeft, width + " actions " + theme);
+          }
+        }
+        const counterRows = groupRectsByRow(report.counters);
+        for (const row of counterRows) assertAlignedBoxRow(row, report.heroLeft, width + " counters " + theme);
+        for (const row of groupRectsByRow(report.stats)) {
+          assertAlignedBoxRow(row, report.heroLeft, width + " stats " + theme);
+        }
+        const tileRows = groupRectsByRow(report.tiles);
+        for (const row of tileRows) assertAlignedBoxRow(row, report.heroLeft, width + " tiles " + theme);
+        if (report.more.length) {
+          const moreRows = groupRectsByRow(report.more);
+          for (const row of moreRows) {
+            const h = row[0].height;
+            const top = row[0].top;
+            for (const b of row) {
+              assert.ok(Math.abs(b.height - h) <= 1, width + " more chip height");
+              assert.ok(Math.abs(b.top - top) <= 1, width + " more chip top");
+            }
+          }
+        }
+        await page.screenshot({ path: artifactDir + "/r2c-home-" + width + "-" + theme + ".png", fullPage: true });
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
+
+test("platform owner profile stays minimal; manager profile keeps setup fields", async () => {
+  const { chromium } = await import("playwright");
+  const { DEMO_MANAGER, DEMO_OWNER } = await import("../src/demo-seed.js");
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  try {
+    const ownerPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await ownerPage.goto(server.base + "/");
+    await signInDemo(ownerPage, server.base, DEMO_OWNER);
+    await ownerPage.waitForSelector(".hero.hero-photo");
+    assert.equal(await ownerPage.locator('.tab[data-screen="profile"] .badge-profile').count(), 0);
+    assert.equal(await ownerPage.locator('.diary-pinned button:has-text("Finish your profile")').count(), 0);
+    await ownerPage.click('.tab[data-screen="profile"]');
+    await ownerPage.waitForSelector("h1");
+    const ownerText = await ownerPage.locator(".stage").innerText();
+    assert.match(ownerText, /Owner profile/i);
+    assert.doesNotMatch(ownerText, /11 digit ABN/i);
+    assert.doesNotMatch(ownerText, /Choose your role/i);
+    assert.doesNotMatch(ownerText, /How you pay/i);
+    assert.doesNotMatch(ownerText, /Add a building/i);
+    assert.ok(await ownerPage.locator('[data-act="open-password"]').count());
+    assert.ok(await ownerPage.locator('[data-act="open-notify"]').count());
+    await ownerPage.close();
+
+    const mgrPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await mgrPage.goto(server.base + "/");
+    await signInDemo(mgrPage, server.base, DEMO_MANAGER);
+    await mgrPage.click('.tab[data-screen="profile"]');
+    await mgrPage.waitForSelector("h1");
+    const mgrText = await mgrPage.locator(".stage").innerText();
+    assert.match(mgrText, /^Profile/m);
+    assert.match(mgrText, /ABN/i);
+    assert.match(mgrText, /Your role/i);
+    assert.match(mgrText, /How you pay|Agree to pay/i);
+    await mgrPage.close();
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
+
+test("TaskSpeck rail menu shows name logo and readable slogan", async () => {
+  const { chromium } = await import("playwright");
+  const { DEMO_MANAGER } = await import("../src/demo-seed.js");
+  const server = await startApp({ demoMode: true });
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(server.base + "/");
+    await signInDemo(page, server.base, DEMO_MANAGER);
+    const info = await page.evaluate(() => {
+      const name = document.querySelector(".rail .brand-logo-name");
+      const slogan = document.querySelector(".rail .brand-logo-slogan");
+      if (!name || !slogan) return null;
+      const nr = name.getBoundingClientRect();
+      const sr = slogan.getBoundingClientRect();
+      const fontPx = parseFloat(getComputedStyle(slogan).fontSize || "0");
+      return { nameW: nr.width, sloganSize: fontPx, sloganLeft: sr.left, nameLeft: nr.left, nameRight: nr.right, sloganRight: sr.right };
+    });
+    assert.ok(info, "rail brand block missing");
+    assert.ok(info.nameW >= 140 && info.nameW <= 155, "rail name width " + info.nameW);
+    assert.ok(info.sloganSize >= 11, "slogan font " + info.sloganSize + "px");
+    assert.ok(Math.abs(info.sloganLeft - info.nameLeft) <= 1, "slogan left align");
+    assert.ok(Math.abs(info.sloganRight - info.nameRight) <= 2, "slogan right align");
+    await page.close();
+  } finally {
     await browser.close();
     await server.close();
   }
