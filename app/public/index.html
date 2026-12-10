@@ -1403,7 +1403,7 @@ button.stat { cursor: pointer; }
   border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px;
   cursor: pointer; color: inherit; font: inherit;
 }
-.needs-you-chip.quiet { opacity: 0.92; }
+.needs-you-chip.quiet { opacity: 1; }
 .needs-you-chip.quiet .needs-you-v { color: var(--muted); font-weight: 500; }
 .needs-you-chip.urgent { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
 .needs-you-chip.emphasis .needs-you-v { color: var(--warn); font-weight: 700; }
@@ -1646,7 +1646,7 @@ button.stat { cursor: pointer; }
   color: var(--btn-notice-ink);
 }
 :root[data-look="taskspeck"] .btn-primary[data-act^="save"],
-:root[data-look="taskspeck"] .btn-primary[data-act^="add-"]:not([data-act="add-note"]),
+:root[data-look="taskspeck"] .btn-primary[data-act^="add-"]:not([data-act="add-note"]):not(.btn-yellow):not(.page-shell-primary),
 :root[data-look="taskspeck"] .btn-primary[data-act="approve"],
 :root[data-look="taskspeck"] .btn-primary[data-act^="approve-"],
 :root[data-look="taskspeck"] .btn-primary[data-act="office-doc-review"],
@@ -1659,7 +1659,7 @@ button.stat { cursor: pointer; }
   filter: brightness(0.96);
 }
 :root[data-look="taskspeck"] .btn-primary[data-act^="save"]:hover,
-:root[data-look="taskspeck"] .btn-primary[data-act^="add-"]:not([data-act="add-note"]):hover,
+:root[data-look="taskspeck"] .btn-primary[data-act^="add-"]:not([data-act="add-note"]):not(.btn-yellow):not(.page-shell-primary):hover,
 :root[data-look="taskspeck"] .btn-primary[data-act="approve"]:hover,
 :root[data-look="taskspeck"] .btn-primary[data-act^="approve-"]:hover,
 :root[data-look="taskspeck"] .btn-primary[data-act="office-doc-review"]:hover,
@@ -2522,6 +2522,7 @@ button.stat { cursor: pointer; }
   background: var(--card-bg);
 }
 :root[data-look="taskspeck"] .btn-primary.btn-yellow,
+:root[data-look="taskspeck"] .page-shell-primary,
 :root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"],
 :root[data-look="taskspeck"] .auth-form-card .btn-primary,
 :root[data-look="taskspeck"] .diary-add-btn {
@@ -2809,40 +2810,308 @@ button.stat { cursor: pointer; }
   height: 44px;
   padding: 0;
 }
-@media (min-width: 700px) {
-  :root[data-look="taskspeck"] .home-layout {
+:root { --stack-h: 96px; }
+
+/* R2n — shared page shell */
+:root[data-look="taskspeck"] .page-shell {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0;
+  box-sizing: border-box;
+}
+:root[data-look="taskspeck"] .page-shell--narrow { max-width: 720px; }
+:root[data-look="taskspeck"] .page-shell--wide { max-width: 1100px; }
+:root[data-look="taskspeck"] .page-shell-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  margin-bottom: 12px;
+}
+:root[data-look="taskspeck"] .page-shell-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--heading);
+}
+:root[data-look="taskspeck"] .page-shell-hint {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--muted);
+  max-width: 720px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-look="taskspeck"] .page-shell-primary {
+  flex: none;
+  min-width: 120px;
+  min-height: 36px;
+  height: 36px;
+  align-self: flex-start;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+:root[data-look="taskspeck"] .page-shell-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+:root[data-look="taskspeck"] .page-shell-search {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+}
+:root[data-look="taskspeck"] .page-shell-search-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--field-bg);
+  box-sizing: border-box;
+}
+:root[data-look="taskspeck"] .page-shell-search-inner input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  height: 42px;
+  padding: 0;
+  font: inherit;
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .password-toggle {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] button.stat {
+  border-radius: var(--radius-card);
+}
+:root[data-look="taskspeck"] .page-shell-search-inner .ico {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+  flex: none;
+}
+:root[data-look="taskspeck"] .page-shell-tools-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+:root[data-look="taskspeck"] .page-shell-control-select,
+:root[data-look="taskspeck"] .page-shell-select select {
+  min-height: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--field-bg);
+  padding: 0 12px;
+  font-size: 14px;
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] article.empty.card {
+  opacity: 1;
+  max-width: 100%;
+}
+:root[data-look="taskspeck"] article.empty .empty-title { margin: 0 0 6px; }
+:root[data-look="taskspeck"] .btn-secondary.btn-outlined {
+  border: 1px solid var(--line);
+  background: var(--card-bg);
+  color: var(--ink);
+  opacity: 1;
+  box-shadow: none;
+}
+:root[data-look="taskspeck"] .more-row .chip {
+  color: var(--ink);
+  font-weight: 500;
+}
+:root[data-look="taskspeck"] .auth-segment-tab.is-active {
+  border: 1px solid #e0a800;
+  font-weight: 500;
+  box-shadow: none;
+  outline: none;
+}
+:root[data-theme="dark"][data-look="taskspeck"] {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .rail button.tab,
+:root[data-theme="dark"][data-look="taskspeck"] .tabbar button {
+  color: #e6ecf5;
+  font-weight: 500;
+  text-shadow: none;
+  letter-spacing: normal;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .tile .tile-name {
+  color: #e6ecf5;
+  font-weight: 500;
+  text-shadow: none;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .hero.hero-photo {
+  background-image: var(--hero);
+  background-size: cover;
+  background-position: center top;
+  box-shadow: none;
+  position: relative;
+  min-height: 168px;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .hero.hero-photo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 18, 36, 0.55);
+  pointer-events: none;
+  z-index: 1;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .hero.hero-photo .hero-text-panel {
+  position: relative;
+  z-index: 2;
+}
+
+/* R2n — hybrid notices layout */
+:root[data-look="taskspeck"] .app-layout {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+:root[data-look="taskspeck"] .app-layout-main {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+:root[data-look="taskspeck"] #main {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+:root[data-look="taskspeck"] .notices-bell {
+  display: none;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  color: var(--heading);
+  cursor: pointer;
+  box-shadow: none;
+  place-items: center;
+}
+:root[data-look="taskspeck"] .notices-bell .ico { width: 20px; height: 20px; }
+:root[data-look="taskspeck"] .notices-bell-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #ffc93c;
+  color: #10241d;
+  border: 1px solid #e0a800;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+:root[data-look="taskspeck"] .notices-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 16, 32, 0.45);
+  z-index: 40;
+}
+:root[data-look="taskspeck"] .notices-backdrop.is-open { display: block; }
+:root[data-look="taskspeck"] .diary--drawer {
+  display: none;
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: min(360px, 100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  z-index: 50;
+  box-sizing: border-box;
+  background: var(--bg-soft);
+  border-left: 1px solid var(--line);
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+}
+:root[data-look="taskspeck"] .diary--drawer.is-open { display: flex; }
+:root[data-look="taskspeck"] .diary--drawer .diary-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  border-radius: 0;
+  border: 0;
+}
+:root[data-look="taskspeck"] .notices-drawer-close {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  margin-left: auto;
+  cursor: pointer;
+}
+@media (max-width: 699px) {
+  :root[data-look="taskspeck"] .diary--drawer.is-open { width: 100vw; }
+  :root[data-look="taskspeck"] .page-shell-tools { flex-direction: column; align-items: stretch; }
+  :root[data-look="taskspeck"] .page-shell-tools-end { margin-left: 0; width: 100%; }
+}
+@media (min-width: 1366px) {
+  :root[data-look="taskspeck"] .app-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 340px);
+    grid-template-columns: minmax(0, 1fr) 340px;
     gap: 16px;
-    align-items: stretch;
+    align-items: start;
   }
-  :root[data-look="taskspeck"] .diary {
-    width: 100%;
-    min-width: 320px;
+  :root[data-look="taskspeck"] .diary--dock {
+    width: 340px;
+    min-width: 340px;
     position: sticky;
-    top: 72px;
-    align-self: stretch;
-    height: calc(100vh - 104px);
-    max-height: calc(100vh - 104px);
+    top: var(--stack-h);
+    align-self: start;
+    height: calc(100vh - var(--stack-h) - 16px);
+    max-height: calc(100vh - var(--stack-h) - 16px);
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
+    overflow: hidden;
   }
-  :root[data-look="taskspeck"] .diary > .diary-card {
+  :root[data-look="taskspeck"] .diary--dock > .diary-card {
     flex: 1 1 auto;
     min-height: 0;
     height: 100%;
-    max-height: 100%;
     display: flex;
     flex-direction: column;
     margin-bottom: 0;
-    box-sizing: border-box;
   }
+  :root[data-look="taskspeck"] .diary--drawer,
+  :root[data-look="taskspeck"] .notices-backdrop { display: none !important; }
+  :root[data-look="taskspeck"] .notices-bell { display: none !important; }
 }
-@media (max-width: 699px) {
-  :root[data-look="taskspeck"] .home-layout > .diary {
-    width: 100%;
-    order: 2;
+@media (max-width: 1365px) {
+  :root[data-look="taskspeck"] .diary--dock { display: none !important; }
+  :root[data-look="taskspeck"] .notices-bell { display: grid; }
+}
+@media (min-width: 700px) and (max-width: 1365px) {
+  :root[data-look="taskspeck"] .home-layout {
+    display: block;
   }
 }
 </style>
@@ -3210,6 +3479,7 @@ const PHOTOS = {
   function contractorProfileComplete() { return contractorProfileMissing().length === 0; }
 
   function insuranceDays(c) {
+    if (!c || !c.insuranceUntil) return 999;
     const end = parseISO(c.insuranceUntil).getTime();
     const start = parseISO(todayISO()).getTime();
     return Math.round((end - start) / 86400000);
@@ -3584,6 +3854,7 @@ const PHOTOS = {
       alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
       logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
       help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+      bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
       eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
       "eye-off": '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.576 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>'
     };
@@ -3770,6 +4041,49 @@ const PHOTOS = {
     const offer = document.getElementById("offer-form");
     if (opts.scrollOffer && offer) offer.scrollIntoView({ block: "start" });
     mountLiveMap();
+    measureAppStack();
+    if (state.noticesDrawerOpen) {
+      const focusTarget = document.querySelector("#notices-drawer [data-act='notices-close']") || document.querySelector("#notices-drawer .diary-compose-input");
+      if (focusTarget) focusTarget.focus();
+    }
+  }
+  let stackObserver = null;
+  function measureAppStack() {
+    if (stackObserver) {
+      stackObserver.disconnect();
+      stackObserver = null;
+    }
+    const main = document.getElementById("main");
+    if (!main) return;
+    const setStack = function () {
+      const anchor = document.querySelector(".app-layout") || document.querySelector(".app-layout-main") || document.getElementById("main");
+      if (!anchor) return;
+      document.documentElement.style.setProperty("--stack-h", Math.max(0, Math.round(anchor.getBoundingClientRect().top)) + "px");
+    };
+    setStack();
+    const dock = document.querySelector(".diary--dock");
+    if (dock) {
+      const top = Math.round(dock.getBoundingClientRect().top);
+      const h = Math.max(240, window.innerHeight - top - 16);
+      dock.style.height = h + "px";
+      dock.style.maxHeight = h + "px";
+    }
+    const workspace = document.querySelector(".shell:not(.auth-shell) .workspace");
+    if (!workspace || typeof ResizeObserver === "undefined") return;
+    const resizeAll = function () {
+      setStack();
+      const d = document.querySelector(".diary--dock");
+      if (d) {
+        const top = Math.round(d.getBoundingClientRect().top);
+        const h = Math.max(240, window.innerHeight - top - 16);
+        d.style.height = h + "px";
+        d.style.maxHeight = h + "px";
+      }
+    };
+    stackObserver = new ResizeObserver(resizeAll);
+    stackObserver.observe(workspace);
+    stackObserver.observe(main);
+    window.addEventListener("resize", resizeAll, { passive: true });
   }
 
   const METRO_COUNCILS = ["Banyule", "Bayside", "Boroondara", "Brimbank", "Cardinia", "Casey", "Darebin", "Frankston", "Glen Eira", "Greater Dandenong", "Hobsons Bay", "Hume", "Kingston", "Knox", "Manningham", "Maribyrnong", "Maroondah", "Melbourne", "Melton", "Merri-bek", "Monash", "Moonee Valley", "Mornington Peninsula", "Nillumbik", "Port Phillip", "Stonnington", "Whitehorse", "Whittlesea", "Wyndham", "Yarra", "Yarra Ranges"];
@@ -4231,14 +4545,15 @@ const PHOTOS = {
     const rail = onAuth ? "" : '<aside class="rail">' + brandMark() + tabsHtml("rail") + menuExtra + "</aside>";
     const nav = onAuth ? "" : '<nav class="tabbar" aria-label="Sections">' + tabsHtml("bar") + askTab + menuExtra + "</nav>";
     const stage = screenHtml();
-    const sideNotices = !onAuth && !detail && (state.role === "manager" || state.role === "contractor");
+    const sideNotices = !onAuth && (state.role === "manager" || state.role === "contractor");
+    const noticeBell = sideNotices ? noticesBellHtml() : "";
     const stageBody = sideNotices
-      ? '<div class="home-layout"><div class="home-primary">' + stage + "</div>" + diaryPanel() + "</div>"
+      ? '<div class="app-layout"><div class="app-layout-main">' + stage + "</div>" + diaryPanel("dock") + "</div>" + diaryPanel("drawer")
       : stage;
     const mainStage = screenNavHtml() + pagePhotoStrip() + stageBody;
-    return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + (onAuth ? " auth-shell" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
+    return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + (state.noticesDrawerOpen ? " notices-open" : "") + (onAuth ? " auth-shell" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
       rail +
-      '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + askBtn + modeBtn + (lookId() === "taskspeck" ? emergencyTopBtn : "") + "</div></header>" + sample +
+      '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + noticeBell + askBtn + modeBtn + (lookId() === "taskspeck" ? emergencyTopBtn : "") + "</div></header>" + sample +
       '<main class="main" id="main"><div class="stage"><div class="skel" aria-hidden="true"><span></span><span></span><span></span></div>' + mainStage + "</div></main>" +
       (onAuth ? authFooterHtml() : "") + "</div>" +
       drawer + emergencyBar + "</div>" +
@@ -4410,8 +4725,21 @@ const PHOTOS = {
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return v || fallback;
   }
+  function pageShell(opts) {
+    opts = opts || {};
+    const hint = opts.hint ? '<p class="page-shell-hint">' + esc(opts.hint) + "</p>" : "";
+    const primary = opts.primaryAct
+      ? '<button class="btn btn-primary btn-yellow page-shell-primary" type="button" data-act="' + esc(opts.primaryAct) + '">' + esc(opts.primaryLabel || "Continue") + "</button>"
+      : "";
+    const tools = opts.tools ? '<div class="page-shell-tools">' + opts.tools + "</div>" : "";
+    const mod = (opts.narrow ? " page-shell--narrow" : "") + (opts.wide ? " page-shell--wide" : "");
+    return '<div class="page-shell' + mod + '"><header class="page-shell-head"><div class="page-shell-head-text"><h1 class="page-shell-title">' + esc(opts.title || "") + "</h1>" + hint + '</div>' + primary + "</header>" + tools + '<div class="page-shell-body">' + (opts.body || "") + "</div></div>";
+  }
+  function searchFieldHtml(id, label, field, value, placeholder) {
+    return '<label class="page-shell-search" for="' + id + '"><span class="sr">' + esc(label) + '</span><span class="page-shell-search-inner">' + icon("search") + '<input id="' + id + '" type="search" data-field="' + field + '" value="' + esc(value || "") + '" placeholder="' + esc(placeholder || "Search") + '" autocomplete="off"></span></label>';
+  }
   function emptyState(message, next) {
-    return '<div class="empty"><span class="empty-icon bubble" aria-hidden="true">' + icon("clipboard") + '</span><p class="empty-title">' + message + "</p>" + (next ? '<p class="small muted">' + next + "</p>" : "") + "</div>";
+    return '<h2 class="sr">' + esc(message) + '</h2><article class="empty card"><p class="empty-title"><strong>' + message + "</strong></p>" + (next ? '<p class="small muted">' + next + "</p>" : "") + "</article>";
   }
   function skyline(id) {
     const n = String(id).split("").reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -4661,8 +4989,8 @@ const PHOTOS = {
       '<p class="small">Ask Chloe from the top of the page, or the Ask tab on a phone. Drafts only.</p>' +
       '<div class="' + requestRowClass + '">' +
       '<button class="btn btn-primary btn-yellow request-bar" type="button" data-act="new-request">New request</button>' +
-      (state.manager.role === "property" ? "" : '<button class="btn btn-secondary request-bar" type="button" data-act="open-reports">Resident reports</button>') +
-      '<button class="btn btn-secondary request-bar" type="button" data-act="open-pack">Maintenance reports</button></div>' +
+      (state.manager.role === "property" ? "" : '<button class="btn btn-secondary btn-outlined request-bar" type="button" data-act="open-reports">Resident reports</button>') +
+      '<button class="btn btn-secondary btn-outlined request-bar" type="button" data-act="open-pack">Maintenance reports</button></div>' +
       (isPlatformOwner() ? '<div class="home-request-row home-request-row--two"><button class="btn btn-primary btn-yellow request-bar" type="button" data-act="open-office">Back office</button><a class="btn btn-primary btn-yellow request-bar" href="/admin">Admin console</a></div>' : "") +
       renderNeedsYouRow() +
       stats +
@@ -4776,7 +5104,12 @@ const PHOTOS = {
     const rows = (state.devices || []).map(device => '<p class="small"><strong>' + esc(device.label) + "</strong> · " + (device.current ? "This device" : "Another device") + (device.keep ? " · Kept for 30 days" : " · Until this browser closes") + "</p>").join("");
     return rows || '<p class="small muted">This device is the only sign-in.</p>';
   }
-  function diaryPanel() {
+  function noticesBellHtml() {
+    const unread = noticeUnreadCount();
+    return '<button type="button" class="notices-bell" data-act="notices-open" aria-label="Notices and updates' + (unread ? ", " + unread + " unread" : "") + '">' + icon("bell") + (unread ? '<span class="notices-bell-badge">' + unread + "</span>" : "") + "</button>";
+  }
+  function diaryPanelInner(mode) {
+    const suf = mode === "drawer" ? "-drawer" : "";
     const today = todayISO();
     if (!state.noteCal) state.noteCal = { year: new Date().getFullYear(), month: new Date().getMonth() };
     if (!state.noteDay || state.noteDay === "all") state.noteDay = today;
@@ -4786,14 +5119,15 @@ const PHOTOS = {
     const showDayNav = state.noticeFilter === "all" || state.noticeFilter === "unread";
     const expanded = !!state.noticeComposeExpanded;
     const composeField = expanded
-      ? '<textarea id="diary-text" class="diary-compose-text" data-field="note.draft" placeholder="Add a notice for today" rows="3">' + esc(state.noteDraft || "") + "</textarea>"
-      : '<input id="diary-notice-input" class="diary-compose-input" type="text" data-field="note.draft" autocomplete="off" placeholder="Add a notice for today" value="' + esc(state.noteDraft || "") + '">';
+      ? '<textarea id="diary-text' + suf + '" class="diary-compose-text" data-field="note.draft" placeholder="Add a notice for today" rows="3">' + esc(state.noteDraft || "") + "</textarea>"
+      : '<input id="diary-notice-input' + suf + '" class="diary-compose-input" type="text" data-field="note.draft" autocomplete="off" placeholder="Add a notice for today" value="' + esc(state.noteDraft || "") + '">';
     const badge = unread ? '<span class="diary-unread-badge">' + unread + " new</span>" : "";
     const infoOpen = !!state.diaryInfoOpen;
-    return '<aside class="diary" aria-labelledby="diary-title"><div class="card diary-card diary-panel">' +
-      '<div class="diary-panel-head"><h2 id="diary-title">Notices and updates</h2>' + badge +
-      '<button type="button" class="diary-info-btn" data-act="diary-info" aria-expanded="' + (infoOpen ? "true" : "false") + '" aria-controls="diary-info-tip" aria-label="About notices and your name">' + icon("help") + "</button></div>" +
-      '<div id="diary-info-tip" class="diary-info-popover" role="tooltip"' + (infoOpen ? "" : " hidden") + ">" + esc(diaryPanelHint()) + (infoOpen ? ' <button type="button" class="btn btn-ghost" data-act="diary-info-close">Close</button>' : "") + "</div>" +
+    const closeBtn = mode === "drawer" ? '<button type="button" class="notices-drawer-close" data-act="notices-close" aria-label="Close notices">' + icon("back") + "</button>" : "";
+    return '<div class="card diary-card diary-panel">' +
+      '<div class="diary-panel-head"><h2 id="diary-title' + suf + '">Notices and updates</h2>' + badge +
+      '<button type="button" class="diary-info-btn" data-act="diary-info" aria-expanded="' + (infoOpen ? "true" : "false") + '" aria-controls="diary-info-tip' + suf + '" aria-label="About notices and your name">' + icon("help") + "</button>" + closeBtn + "</div>" +
+      '<div id="diary-info-tip' + suf + '" class="diary-info-popover" role="tooltip"' + (infoOpen ? "" : " hidden") + ">" + esc(diaryPanelHint()) + (infoOpen ? ' <button type="button" class="btn btn-ghost" data-act="diary-info-close">Close</button>' : "") + "</div>" +
       diaryFilterHtml() +
       (pinned ? '<div class="diary-pinned" aria-label="Pinned notices">' + pinned + "</div>" : "") +
       (showDayNav ? diaryDateNavHtml(selected) : "") +
@@ -4801,7 +5135,17 @@ const PHOTOS = {
       '<form class="diary-compose" data-form="notice"><div class="diary-compose-row">' + composeField +
       '<button class="btn btn-primary btn-yellow diary-add-btn" type="submit" data-act="add-note">Add</button></div>' +
       (expanded ? '<p class="diary-compose-hint">It will be saved as ' + esc(diaryAuthorLabel()) + ".</p>" : "") +
-      "</form></div></aside>";
+      "</form></div>";
+  }
+  function diaryPanel(mode) {
+    mode = mode || "dock";
+    const inner = diaryPanelInner(mode);
+    if (mode === "drawer") {
+      const open = !!state.noticesDrawerOpen;
+      return '<div class="notices-backdrop' + (open ? " is-open" : "") + '" data-act="notices-close" aria-hidden="true"></div>' +
+        '<aside class="diary diary--drawer' + (open ? " is-open" : "") + '" role="dialog" aria-modal="true" aria-labelledby="diary-title-drawer" id="notices-drawer">' + inner + "</aside>";
+    }
+    return '<aside class="diary diary--dock" aria-labelledby="diary-title">' + inner + "</aside>";
   }
 
   function ownerProfile() {
@@ -5062,12 +5406,17 @@ const PHOTOS = {
       return '<article class="card stack"><div class="between"><h2>' + esc(item.reference) + '</h2><span class="pill pill-muted">' + esc(reportStatusLabel(item.status)) + "</span></div><p>" + esc(item.buildingName || "") + " · " + esc(item.placeName || "") + "</p><p>" + esc(item.description) + "</p>" +
         '<button class="btn btn-ghost" type="button" data-act="open-report" data-id="' + esc(item.id) + '">Details</button>' + detail + actions + "</article>";
     }).join("") || emptyState("No resident reports yet.", "Reports show up here after someone scans a code.");
-    return '<div class="stack"><h1>Resident reports</h1><p class="small muted">A resident scans a code and sends a report with no account. The page shows the building name and the place, not the street address. You can show the code on screen or download it. Printing a label sheet stays off.</p>' +
-      '<div class="card stack"><h2>New code</h2><label class="field">Building<select data-field="qr.buildingId">' + opts + "</select></label>" +
+    const body = '<div class="card stack"><h2>New code</h2><label class="field">Building<select data-field="qr.buildingId">' + opts + "</select></label>" +
       field("Place, if this code is not for the whole building", "text", "qr.name", draft.name, "Lift 1") +
       field("Level (optional)", "text", "qr.level", draft.level, "Ground") +
-      '<button class="btn btn-primary" type="button" data-act="create-code">Create a QR code</button></div>' +
-      "<h2>Codes</h2>" + codes + "<h2>Inbox</h2>" + reports + "</div>";
+      '<button class="btn btn-secondary" type="button" data-act="create-code">Create a QR code</button></div>' +
+      "<h2>Codes</h2>" + codes + "<h2>Inbox</h2>" + reports;
+    return pageShell({
+      title: "Resident reports",
+      hint: "Residents scan a QR code to report maintenance — no account needed.",
+      narrow: true,
+      body: body
+    });
   }
 
   function buildingNeedsSetup(b) {
@@ -5197,8 +5546,8 @@ const PHOTOS = {
       '<button class="chip" type="button" data-act="building-filter" data-filter="all" aria-pressed="' + (filter === "all" ? "true" : "false") + '">All</button>' +
       (state.manager.role === "property" ? "" : '<button class="chip" type="button" data-act="building-filter" data-filter="setup" aria-pressed="' + (filter === "setup" ? "true" : "false") + '">Needs budgets</button>') +
       '<button class="chip" type="button" data-act="building-filter" data-filter="outside" aria-pressed="' + (filter === "outside" ? "true" : "false") + '">Outside area</button></div>';
-    const head = '<div class="list-head"><div><h1>' + title + '</h1><p class="muted">' + filtered.length + (filtered.length === 1 ? " result" : " results") + ".</p></div></div>";
-    const search = '<label class="field list-search" for="bld-q">Search<input id="bld-q" type="search" data-field="buildingQuery" value="' + esc(state.buildingQuery || "") + '" placeholder="Name, suburb or street"></label>';
+    const search = searchFieldHtml("bld-q", "Search buildings", "buildingQuery", state.buildingQuery, "Name, suburb or street");
+    const tools = '<div class="page-shell-tools-end">' + toolbar + "</div>";
     const cards = filtered.map(b => {
       const km = kmFromCbd(b.lat, b.lng);
       const outside = !inRadius(b.lat, b.lng);
@@ -5225,10 +5574,16 @@ const PHOTOS = {
     const wait = state.waiting.map(b => '<article class="card stack"><h2>' + esc(b.name) + '</h2><p class="small">Waiting list · ' + esc(b.suburb) + " · " + kmText(kmFromCbd(b.lat, b.lng)) + " from Flinders Street Station</p><p>We do not cover this area yet. The details are saved.</p></article>").join("");
     const grid = filtered.length
       ? '<div class="card-grid">' + cards + "</div>"
-      : '<div class="card stack"><p><strong>No buildings match.</strong></p><p class="muted">Try another filter or clear the search.</p></div>';
-    return '<div class="stack">' + head + '<div class="list-filter-row">' + search + toolbar + "</div>" +
-      '<button class="btn btn-primary" type="button" data-act="add-building">Add a building</button>' +
-      grid + (wait ? "<h2>Waiting list</h2>" + wait : "") + "</div>";
+      : emptyState("No buildings match.", "Try another filter or clear the search.");
+    return pageShell({
+      title: title,
+      hint: filtered.length + (filtered.length === 1 ? " result" : " results") + ".",
+      primaryAct: "add-building",
+      primaryLabel: "Add a building",
+      wide: true,
+      tools: search + tools,
+      body: grid + (wait ? "<h2>Waiting list</h2>" + wait : "")
+    });
   }
 
   function buildingNewScreen() {
@@ -5263,16 +5618,19 @@ const PHOTOS = {
     }).sort((a, b) => a.name.localeCompare(b.name));
     const managerLive = state.remote && state.account && state.account.role !== "contractor" && state.account.role !== "platform_owner";
     const cards = list.map(c => {
-      const names = c.trades.map(id => tradeById(id).name).join(", ");
+      const tradeIds = c.trades && c.trades.length ? c.trades : ["plumbing"];
+      const names = tradeIds.map(id => tradeById(id).name).join(", ");
       const show = c.consentPublic;
       const badge = contractorShowsVerified(c) ? '<span class="pill pill-verified">Verified</span>' : (managerLive ? "" : '<span class="pill pill-muted">' + esc(c.badge || "Awaiting check") + "</span>");
-      const ins = insuranceExpired(c)
-        ? "Public liability insurance expired"
-        : "Insurance to " + fmtDateShort(c.insuranceUntil) + ", $" + c.cover + "m cover";
+      const ins = !c.insuranceUntil
+        ? ""
+        : insuranceExpired(c)
+          ? "Public liability insurance expired"
+          : "Insurance to " + fmtDateShort(c.insuranceUntil) + ", $" + (c.cover != null ? c.cover : "—") + "m cover";
       const favTag = c.favourite ? '<span class="pill pill-muted">Favourite</span>' : "";
       return '<article class="card stack person-card"><div class="between"><h2>' + esc(c.name) + "</h2><div class=\"row\">" + favTag + (managerLive ? badge : (insuranceExpired(c) ? '<span class="pill pill-warn">Check insurance</span>' : badge)) + "</div></div>" +
-        '<p><span class="pill pill-trade" style="--hue:' + lookHue(tradeById(c.trades[0]).hue) + '">' + esc(names) + "</span></p>" +
-        (managerLive ? "" : '<p class="cred">' + esc(c.licence) + " · valid to " + fmtDateShort(c.licenceUntil) + "</p><p class=\"cred\">" + esc(ins) + "</p>") +
+        '<p><span class="pill pill-trade" style="--hue:' + lookHue(tradeById(tradeIds[0]).hue) + '">' + esc(names) + "</span></p>" +
+        (managerLive ? "" : '<p class="cred">' + esc(c.licence || "") + (c.licenceUntil ? " · valid to " + fmtDateShort(c.licenceUntil) : "") + "</p>" + (ins ? '<p class="cred">' + esc(ins) + "</p>" : "")) +
         (show ? "<p>" + esc(c.years) + " years in the trade</p><p>" + esc(c.description) + "</p>" : '<p class="muted">Profile hidden until the contractor agrees to share it.</p>') +
         '<div class="row"><button class="btn btn-secondary" type="button" data-act="open-person" data-id="' + c.id + '">View profile</button>' +
         (state.remote && state.role === "manager" ? '<button class="btn btn-secondary" type="button" data-act="toggle-favourite" data-id="' + c.id + '">' + (c.favourite ? "Remove favourite" : "Add favourite") + "</button>" : "") +
@@ -5284,16 +5642,22 @@ const PHOTOS = {
     const favFilter = state.remote && state.role === "manager"
       ? '<button class="chip" type="button" data-act="people-favourites" aria-pressed="' + (favouritesOnly ? "true" : "false") + '">My favourites</button>'
       : "";
-    const inviteBtn = state.remote && state.role === "manager"
-      ? '<button class="btn btn-primary" type="button" data-act="open-invite-contractor">Invite my contractor</button>'
-      : "";
-    const head = '<div class="list-head"><div><h1>Contractors</h1><p class="muted">' + list.length + (list.length === 1 ? " contractor" : " contractors") + tradeLine + "." + demo + "</p></div><div class=\"row\">" + inviteBtn + favFilter +
-      '<label class="field list-filter" for="ppl-trade">Trade<select id="ppl-trade" data-field="people.trade">' + opts + "</select></label></div></div>";
-    const search = '<label class="field list-search" for="ppl-q">Search contractors<input id="ppl-q" type="search" data-field="peopleQuery" value="' + esc(state.peopleQuery || "") + '" placeholder="Name, trade or licence"></label>';
+    const search = searchFieldHtml("ppl-q", "Search contractors", "peopleQuery", state.peopleQuery, "Name, trade or licence");
+    const tradeSelect = '<label class="page-shell-select field" for="ppl-trade"><span class="sr">Trade</span><select id="ppl-trade" class="page-shell-control-select" data-field="people.trade">' + opts + "</select></label>";
+    const tools = '<div class="page-shell-tools-end">' + favFilter + tradeSelect + "</div>";
     const body = list.length
       ? '<div class="card-grid">' + cards + "</div>"
-      : '<div class="card stack"><p><strong>No contractors match.</strong></p><p class="muted">Try another trade or clear the search.</p></div>';
-    return '<div class="stack">' + head + '<div class="list-filter-row">' + search + "</div>" + body + "</div>";
+      : emptyState("No contractors match.", "Try another trade or clear the search.");
+    const primary = state.remote && state.role === "manager"
+      ? { primaryAct: "open-invite-contractor", primaryLabel: "Invite my contractor" }
+      : {};
+    return pageShell(Object.assign({
+      title: "Contractors",
+      hint: list.length + (list.length === 1 ? " contractor" : " contractors") + tradeLine + "." + demo,
+      wide: true,
+      tools: search + tools,
+      body: body
+    }, primary));
   }
 
   function inviteContractorScreen() {
@@ -5375,8 +5739,8 @@ const PHOTOS = {
     });
     const toolbar = '<div class="list-toolbar" role="group" aria-label="Filter by status">' + groups.map(g =>
       '<button class="chip" type="button" data-act="jobs-filter" data-filter="' + g[0] + '" aria-pressed="' + (filter === g[0] ? "true" : "false") + '">' + esc(g[1]) + "</button>").join("") + "</div>";
-    const head = '<div class="list-head"><div><h1>Jobs</h1><p class="muted">' + owned.length + (owned.length === 1 ? " job" : " jobs") + " on your list.</p></div></div>";
-    const search = '<label class="field list-search" for="job-q">Search your jobs<input id="job-q" type="search" data-field="jobQuery" value="' + esc(state.jobQuery || "") + '" placeholder="Title, building, trade or place"></label>';
+    const search = searchFieldHtml("job-q", "Search your jobs", "jobQuery", state.jobQuery, "Title, building, trade or place");
+    const tools = '<div class="page-shell-tools-end">' + toolbar + "</div>";
     let body = "";
     if (!owned.length) {
       body = emptyState("No jobs match.", "Try a building, a trade, or words from the title.");
@@ -5401,7 +5765,15 @@ const PHOTOS = {
         ? '<p class="small muted">Filtered: ' + esc(label) + '</p><div class="job-list">' + filtered.map(jobCardManager).join("") + "</div>"
         : emptyState("Nothing matches this counter.", "The list updates when job statuses change."));
     }
-    return '<div class="stack">' + head + '<div class="list-filter-row">' + search + toolbar + "</div>" + body + "</div>";
+    return pageShell({
+      title: "Jobs",
+      hint: owned.length + (owned.length === 1 ? " job" : " jobs") + " on your list.",
+      primaryAct: "new-request",
+      primaryLabel: "New request",
+      wide: true,
+      tools: search + tools,
+      body: body
+    });
   }
 
   function calendarDots(role) {
@@ -6284,10 +6656,15 @@ const PHOTOS = {
         '<button class="btn btn-primary" type="submit" data-act="submit-support">Send message</button></form>'
       : '<div class="card stack"><p class="small">Sign in as a manager or contractor to use the contact form.</p></div>';
     const lastRef = state.supportLastReference ? '<div class="notice notice-ok"><strong>Saved as ' + esc(state.supportLastReference) + "</strong><p>We emailed you a confirmation if email is connected.</p></div>" : "";
-    return '<div class="stack"><h1>Help and support</h1>' + lastRef +
-      '<div class="notice notice-bad"><strong>In an emergency call 000.</strong><p>' + appName() + " is not an emergency service.</p><p>" + esc(help.emergency || "") + "</p></div>" +
+    return pageShell({
+      title: "Help and support",
+      hint: "Common questions and a contact form when you are signed in.",
+      narrow: true,
+      body: lastRef +
+      '<div class="notice notice-bad help-emergency"><strong>In an emergency call 000.</strong><p>' + appName() + " is not an emergency service.</p></div>" +
       form + "<h2>Common questions</h2>" +
-      questions.map(item => '<details class="card"><summary>' + esc(item.question) + "</summary><p>" + esc(item.answer) + "</p></details>").join("") + "</div>";
+      questions.map(item => '<details class="card"><summary>' + esc(item.question) + "</summary><p>" + esc(item.answer) + "</p></details>").join("")
+    });
   }
   function notifyScreen() {
     const prefs = state.notify || { channels: { email: true, push: true }, events: {} };
@@ -6919,6 +7296,11 @@ const PHOTOS = {
       render({ keepScroll: true });
       return;
     }
+    if (act === "open-reports") {
+      push("reports", {}, "Resident reports");
+      if (state.remote && window.StrataWire && window.StrataWire.openReports) window.StrataWire.openReports();
+      return;
+    }
     if (act === "open-pack") {
       push("pack", {}, "Reports");
       if (state.remote && window.StrataWire && window.StrataWire.loadReports) window.StrataWire.loadReports();
@@ -7025,6 +7407,19 @@ const PHOTOS = {
     if (act === "notice-filter") { state.noticeFilter = t.dataset.filter || "all"; render({ keepScroll: true }); return; }
     if (act === "diary-info") { state.diaryInfoOpen = !state.diaryInfoOpen; render({ keepScroll: true }); return; }
     if (act === "diary-info-close") { state.diaryInfoOpen = false; render({ keepScroll: true }); return; }
+    if (act === "notices-open") {
+      state.noticesDrawerOpen = true;
+      state.noticesBellFocus = true;
+      render({ keepScroll: true });
+      return;
+    }
+    if (act === "notices-close") {
+      state.noticesDrawerOpen = false;
+      render({ keepScroll: true });
+      const bell = document.querySelector(".notices-bell");
+      if (bell) bell.focus();
+      return;
+    }
     if (act === "note-today") {
       state.noteDay = todayISO();
       syncNoteCalFromDay(state.noteDay);
@@ -7571,6 +7966,13 @@ const PHOTOS = {
     render({ keepScroll: true, keepFocus: true });
   });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.noticesDrawerOpen) {
+      state.noticesDrawerOpen = false;
+      render({ keepScroll: true });
+      const bell = document.querySelector(".notices-bell");
+      if (bell) bell.focus();
+      return;
+    }
     if (e.key === "Escape" && state.diaryInfoOpen) {
       state.diaryInfoOpen = false;
       render({ keepScroll: true });
@@ -7603,6 +8005,8 @@ const PHOTOS = {
     feeFor: feeFor,
     navSnapshot: navSnapshot,
     pushNav: push,
+    goTab: goTab,
+    measureAppStack: measureAppStack,
     backNav: back,
     forwardNav: forwardNav
   };
