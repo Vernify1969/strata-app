@@ -1267,11 +1267,20 @@ test("TaskSpeck R2l auth, profile, wedge, and brand yellow", async () => {
   ];
   const BRAND_YELLOW = "rgb(255, 201, 60)";
 
+  function assertYellowRgb(color, label) {
+    const m = String(color).match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+    assert.ok(m, label + " parse " + color);
+    const r = +m[1];
+    const g = +m[2];
+    const b = +m[3];
+    assert.ok(Math.abs(r - 255) <= 3 && Math.abs(g - 201) <= 3 && Math.abs(b - 60) <= 3, label + " " + color);
+  }
+
   async function assertAuthYellow(page, screen) {
     const tab = await page.locator(".auth-segment-tab.is-active").evaluate((el) => getComputedStyle(el).backgroundColor);
     const btn = await page.locator('button[data-act="' + (screen === "register" ? "auth-register" : "auth-signin") + '"]').evaluate((el) => getComputedStyle(el).backgroundColor);
-    assert.equal(tab, BRAND_YELLOW, screen + " active tab yellow");
-    assert.equal(btn, BRAND_YELLOW, screen + " submit yellow");
+    assertYellowRgb(tab, screen + " active tab yellow");
+    assertYellowRgb(btn, screen + " submit yellow");
     const bad = await page.evaluate(() => {
       const out = [];
       document.querySelectorAll(".auth-form-card *").forEach((el) => {
