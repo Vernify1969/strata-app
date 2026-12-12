@@ -44,7 +44,7 @@
   --radius-pill: 999px;
   --radius-control: 10px;
   --radius-card: 14px;
-  --line-soft: #dce4df;
+  --line-soft: #b4c0b9;
   --field-bg: #ffffff;
   --card-bg: #ffffff;
   --btn-yellow-border: #e0a800;
@@ -117,7 +117,7 @@
   --ink: var(--text-body-ink);
   --heading: var(--text-heading);
   --muted: var(--text-grey);
-  --line: #b9c5be;
+  --line: #7f908a;
   --brand: var(--green);
   --brand-ink: #ffffff;
   --on-brand: #ffffff;
@@ -155,8 +155,8 @@
 }
 
 :root[data-look="taskspeck"] {
-  --line: #b9c5be;
-  --line-soft: #dce4df;
+  --line: #7f908a;
+  --line-soft: #b4c0b9;
   --field-bg: #ffffff;
   --card-bg: #ffffff;
   --field: var(--field-bg);
@@ -202,7 +202,7 @@
   --ink: var(--text-body-ink);
   --heading: var(--text-heading);
   --muted: var(--text-grey);
-  --line: #dce3de;
+  --line: #7f908a;
   --accent: var(--green);
   --accent-bg: #e8f4ef;
   --ok: #147350;
@@ -263,15 +263,15 @@
   --heading: #e6ecf5;
   --text-grey: #b5c2d9;
   --muted: #b5c2d9;
-  --line: #3a5080;
-  --line-soft: #2a3d66;
+  --line: #5c77b0;
+  --line-soft: #3a5080;
   --field-bg: #1f3358;
   --card-bg: #16264a;
   --field: var(--field-bg);
   --surface: var(--card-bg);
   --radius-control: 10px;
   --radius-card: 14px;
-  --outline-border: #3a5080;
+  --outline-border: #5c77b0;
   --btn-yellow-border: #e0a800;
   --btn-disabled-bg: #2a3d66;
   --btn-disabled-ink: #9fb0cc;
@@ -332,8 +332,8 @@
 }
 
 :root[data-theme="dark"][data-look="taskspeck"] {
-  --line: #3a5080;
-  --line-soft: #2a3d66;
+  --line: #5c77b0;
+  --line-soft: #3a5080;
   --field-bg: #1f3358;
   --card-bg: #16264a;
   --field: var(--field-bg);

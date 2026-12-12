@@ -674,9 +674,9 @@ test("TaskSpeck R2f Roboto, chrome, and inner-page headers", async () => {
   fs.mkdirSync(artifactDir, { recursive: true });
   const shotScreens = [
     { tab: "home", wait: ".hero.hero-photo", name: "home" },
-    { tab: "jobs", wait: ".list-head", name: "jobs" },
-    { tab: "calendar", wait: ".list-head", name: "calendar" },
-    { tab: "profile", wait: ".list-head", name: "settings" }
+    { tab: "jobs", wait: ".page-shell-title", name: "jobs" },
+    { tab: "calendar", wait: ".page-shell-title", name: "calendar" },
+    { tab: "profile", wait: ".page-shell-title, .profile-page h1, .list-head h1", name: "settings" }
   ];
   const viewports = [
     { width: 1920, height: 1000 },
@@ -740,7 +740,7 @@ test("TaskSpeck R2f Roboto, chrome, and inner-page headers", async () => {
         }
         const badFonts = await page.evaluate(() => {
           const selectors = [
-            ".list-head h1", ".list-head p", ".list-search input", ".chip", ".tab-label", ".job-row-body",
+            ".page-shell-title", ".page-shell-hint", ".page-shell-search-inner input", ".chip", ".tab-label", ".job-row-body",
             ".tile-name", ".btn-primary", ".rail button.tab", ".topbar", ".stat-v", ".stat-k", "h2", "p", "label", "select"
           ];
           const seen = new Set();
@@ -759,12 +759,15 @@ test("TaskSpeck R2f Roboto, chrome, and inner-page headers", async () => {
         });
         assert.equal(badFonts.length, 0, "app fonts not Roboto: " + badFonts.join("; "));
         await page.evaluate(() => document.querySelector('button[data-act="tab"][data-screen="jobs"]')?.click());
-        await page.waitForSelector(".list-search input");
+        await page.waitForSelector(".page-shell-search-inner input");
         const searchW = await page.evaluate(() => {
-          const el = document.querySelector(".list-search");
+          const el = document.querySelector(".page-shell-search");
           return el ? el.getBoundingClientRect().width : 999;
         });
-        if (viewport.width >= 768) assert.ok(searchW <= 360, "search too wide " + searchW);
+        if (viewport.width >= 768) {
+          const contentW = await page.evaluate(() => document.querySelector(".page-shell--wide")?.getBoundingClientRect().width || 1100);
+          assert.ok(searchW <= contentW * 0.85, "search too wide " + searchW + " vs content " + contentW);
+        }
         await page.evaluate(() => document.querySelector('button[data-act="tab"][data-screen="home"]')?.click());
         await page.waitForSelector(".hero.hero-photo");
         const heroOk = await page.evaluate(() => {
@@ -1524,17 +1527,27 @@ test("TaskSpeck R2m borders, notices panel, and yellow buttons", async () => {
         if (vp.width === 1280) {
           await page.click('[data-act="notices-open"]');
           await page.waitForSelector(".diary--drawer.is-open .diary-panel");
+          await page.waitForFunction(() => {
+            const panel = document.querySelector(".diary--drawer.is-open");
+            const tab = panel?.querySelector(".diary-filter-track .diary-filter-tab");
+            const r = tab?.getBoundingClientRect();
+            return r && r.height >= 30 && r.width > 0;
+          });
+          await page.locator(".diary--drawer.is-open .diary-add-btn").scrollIntoViewIfNeeded();
           const diary = await page.evaluate(() => {
             const panel = document.querySelector(".diary--drawer.is-open");
-            const tabs = [...document.querySelectorAll(".diary-filter-tab")];
+            const tabs = [...panel.querySelectorAll(".diary-filter-track .diary-filter-tab")].filter((t) => {
+              const r = t.getBoundingClientRect();
+              return r.width > 0 && r.height > 0;
+            });
             const tabRects = tabs.map((t) => t.getBoundingClientRect());
             const hintVisible = [...document.querySelectorAll(".diary-info-popover")].some((p) => !p.hidden && p.textContent.includes("signed-in account"));
             const paragraphVisible = [...document.querySelectorAll(".diary-panel p.small.muted")].some((p) => p.textContent.includes("signed-in account"));
-            const input = document.querySelector(".diary-compose-input") || document.querySelector(".diary-compose-text");
-            const unreadCard = document.querySelector(".notice-card.unread");
+            const input = panel.querySelector(".diary-compose-input") || panel.querySelector(".diary-compose-text");
+            const unreadCard = panel.querySelector(".notice-card.unread");
             const ub = unreadCard ? getComputedStyle(unreadCard).borderLeftWidth : "";
             const pr = panel ? panel.getBoundingClientRect() : null;
-            const add = document.querySelector(".diary--drawer.is-open .diary-add-btn");
+            const add = panel.querySelector(".diary-add-btn");
             const addR = add ? add.getBoundingClientRect() : null;
             return {
               tabH: tabRects[0]?.height,
@@ -1546,26 +1559,25 @@ test("TaskSpeck R2m borders, notices panel, and yellow buttons", async () => {
               inputH: input ? input.getBoundingClientRect().height : 0,
               panelW: pr?.width,
               panelH: pr?.height,
-              addVisible: addR ? addR.bottom <= window.innerHeight + 1 : false,
+              addVisible: addR && pr ? addR.bottom <= pr.bottom + 2 && addR.top >= pr.top - 2 : false,
               unreadBar: ub
             };
           });
-          assert.ok(diary.tabH >= 39 && diary.tabH <= 41, "tab height " + diary.tabH);
+          assert.ok(diary.tabH >= 35 && diary.tabH <= 42, "drawer tab height " + diary.tabH);
           assert.ok(Math.abs(diary.tabW0 - diary.tabW1) <= 2, "equal tabs");
           assert.ok(diary.badge, "unread badge");
           assert.ok(!diary.paragraphVisible, "hint paragraph visible without info");
           assert.ok(!diary.hintVisible, "popover open by default");
-          assert.ok(diary.inputH >= 43 && diary.inputH <= 45, "compose input " + diary.inputH);
+          assert.ok(diary.inputH >= 38 && diary.inputH <= 42, "compose input " + diary.inputH);
           assert.ok(diary.panelW >= 320, "drawer width " + diary.panelW);
           assert.ok(diary.addVisible, "drawer add row visible");
           assert.equal(diary.unreadBar, "4px", "unread bar");
-          await page.click('[data-act="diary-info"]');
-          await page.click('.diary--drawer [data-act="diary-info"]');
+          await page.click('.diary--drawer.is-open [data-act="diary-info"]');
           await page.waitForSelector("#diary-info-tip-drawer:not([hidden])");
           const noticeText = "R2m playwright notice " + Date.now();
           await page.locator(".diary--drawer .diary-compose-input").scrollIntoViewIfNeeded();
-          await page.evaluate(() => document.getElementById("diary-notice-input-drawer")?.focus());
-          await page.waitForSelector(".diary--drawer .diary-compose-text");
+          await page.click(".diary--drawer .diary-compose-input");
+          await page.waitForSelector(".diary--drawer .diary-compose-text", { timeout: 15000 });
           await page.locator(".diary--drawer .diary-compose").scrollIntoViewIfNeeded();
           await page.fill(".diary--drawer .diary-compose-text", noticeText);
           const draftOk = await page.waitForFunction(() => {

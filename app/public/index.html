@@ -155,7 +155,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .auth-chip-row .chip {
   min-height: 36px; height: 36px; width: auto; flex: 1 1 auto;
   padding: 0 10px; font-size: 14px; border-radius: 10px;
-  border: 1px solid #B9C5BE; justify-content: center;
+  border: 1px solid var(--line); justify-content: center;
 }
 .auth-chip-row--kind .chip { flex: 1 1 calc(50% - 4px); min-width: calc(50% - 4px); }
 .auth-role-chips .chip { flex: 1 1 30%; min-width: 0; font-size: 12px; padding: 0 6px; }
@@ -215,7 +215,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   height: 44px;
   padding: 0 16px;
   border-radius: 10px;
-  border: 1px solid #B9C5BE;
+  border: 1px solid var(--line);
   background: transparent;
   color: var(--heading);
   box-shadow: none;
@@ -241,7 +241,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   min-height: 36px;
   height: auto;
   width: auto;
-  border: 1px solid #B9C5BE;
+  border: 1px solid var(--line);
 }
 :root[data-theme="dark"][data-look="taskspeck"] .profile-page .row .chip {
   border-color: #3A5080;
@@ -306,7 +306,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   min-height: 44px;
   height: 44px;
   border-radius: 10px;
-  border: 1px solid #B9C5BE;
+  border: 1px solid var(--line);
   background: #ffffff;
   color: var(--ink);
   padding: 10px 12px;
@@ -1667,8 +1667,8 @@ button.stat { cursor: pointer; }
   background: var(--btn-confirm-hover);
 }
 :root[data-look="taskspeck"] .btn-secondary {
-  border-color: var(--outline-border);
-  color: var(--navy);
+  border-color: var(--line);
+  color: #10241d;
 }
 :root[data-look="taskspeck"] .btn-secondary:hover {
   background: var(--btn-secondary-hover);
@@ -1690,17 +1690,53 @@ button.stat { cursor: pointer; }
   border-color: var(--line);
 }
 :root[data-look="taskspeck"] .card,
-:root[data-look="taskspeck"] .notice,
-:root[data-look="taskspeck"] .summary-card,
-:root[data-look="taskspeck"] .diary-card,
-:root[data-look="taskspeck"] .cal-card,
-:root[data-look="taskspeck"] .stat,
-:root[data-look="taskspeck"] .tile,
+:root[data-look="taskspeck"] .notice:not(.diary-pin),
+:root[data-look="taskspeck"] .summary-card {
+  padding: 16px 20px;
+  box-sizing: border-box;
+}
 :root[data-look="taskspeck"] .card :is(h1, h2, h3, h4, p, ul, ol, .field, label.field, .check, .notice) {
   margin-left: 0;
   margin-right: 0;
-  padding-left: 0;
   text-indent: 0;
+}
+:root[data-look="taskspeck"] .person-card h2 {
+  font-size: 16px;
+  font-weight: 500;
+}
+:root[data-look="taskspeck"] .btn {
+  width: auto;
+  max-width: 100%;
+}
+:root[data-look="taskspeck"] .auth-form-card .btn,
+:root[data-look="taskspeck"] .auth-card .btn,
+:root[data-look="taskspeck"] .home-request-row .btn,
+:root[data-look="taskspeck"] button.notice,
+:root[data-look="taskspeck"] .request-bar {
+  width: 100%;
+}
+:root[data-look="taskspeck"] .card .row .btn,
+:root[data-look="taskspeck"] .person-card .row .btn,
+:root[data-look="taskspeck"] .stack .row .btn {
+  width: auto;
+  flex: none;
+  min-height: 40px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  text-decoration: none;
+  text-underline-offset: unset;
+}
+:root[data-look="taskspeck"] .btn-link-small {
+  width: auto;
+  min-height: 40px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  color: var(--ink);
+  text-decoration: none;
 }
 :root[data-look="taskspeck"] .auth-form-card {
   margin-left: 0;
@@ -1875,7 +1911,7 @@ button.stat { cursor: pointer; }
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
 }
@@ -1900,13 +1936,41 @@ button.stat { cursor: pointer; }
   border-color: var(--line);
 }
 .screen-nav .nav-forward {
-  display: none;
-  margin-left: auto;
+  display: inline-flex;
+  margin-left: 0;
 }
-@media (min-width: 720px) {
-  .screen-nav .nav-forward {
-    display: inline-flex;
-  }
+:root[data-look="taskspeck"] .screen-nav {
+  gap: 8px;
+  margin: 0 0 12px;
+}
+:root[data-look="taskspeck"] .screen-nav .btn.nav-back,
+:root[data-look="taskspeck"] .screen-nav .btn.nav-forward {
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  color: var(--ink);
+  box-shadow: none;
+  filter: none;
+}
+:root[data-look="taskspeck"] .screen-nav .btn.nav-back .ico,
+:root[data-look="taskspeck"] .screen-nav .btn.nav-forward .ico {
+  width: 18px;
+  height: 18px;
+  margin: 0 auto;
+}
+:root[data-look="taskspeck"] .screen-nav .btn.nav-back:disabled,
+:root[data-look="taskspeck"] .screen-nav .btn.nav-forward:disabled {
+  opacity: 1;
+  background: var(--btn-disabled-bg);
+  color: var(--btn-disabled-ink);
+  border-color: var(--line);
 }
 :root[data-look="taskspeck"] .home-request-row {
   display: grid;
@@ -2029,7 +2093,7 @@ button.stat { cursor: pointer; }
   min-height: 64px;
   border-radius: 6px;
   background: #ffffff;
-  border: 1px solid #dce3de;
+  border: 1px solid var(--line);
   color: #0a2149;
   font-weight: var(--weight-medium);
   box-shadow: none;
@@ -2042,7 +2106,7 @@ button.stat { cursor: pointer; }
   background: #ffffff;
   color: #0a2149;
   box-shadow: inset 0 0 0 2px #0a2149;
-  border-color: #dce3de;
+  border-color: var(--line);
 }
 :root[data-look="taskspeck"] .cal-card {
   background: var(--surface);
@@ -2161,7 +2225,7 @@ button.stat { cursor: pointer; }
 }
 :root[data-look="taskspeck"] .day.today {
   background: var(--calendar-today-bg);
-  color: var(--calendar-today-ink);
+  color: #ffffff;
   box-shadow: none;
   font-weight: var(--weight-medium);
   border-radius: 6px;
@@ -2193,11 +2257,20 @@ button.stat { cursor: pointer; }
   background: var(--ok-bg);
   color: var(--ok);
 }
-:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .btn-primary,
-:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .btn.request-bar {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-ink);
+:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .btn-primary.btn-yellow,
+:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .btn-primary.page-shell-primary,
+:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .btn-primary.request-bar[data-act="new-request"],
+:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .diary-add-btn {
+  background: rgb(255, 201, 60);
+  background-image: none;
+  color: rgb(16, 36, 29);
   box-shadow: none;
+  filter: none;
+}
+:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .btn-secondary.btn-outlined.request-bar {
+  background: var(--card-bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
 }
 :root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .tile {
   background: var(--tile-surface-dark) !important;
@@ -2524,27 +2597,41 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .btn-primary.btn-yellow,
 :root[data-look="taskspeck"] .page-shell-primary,
 :root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"],
-:root[data-look="taskspeck"] .auth-form-card .btn-primary,
+:root[data-look="taskspeck"] .auth-form-card .btn-primary[type="submit"],
+:root[data-look="taskspeck"] .auth-segment-tab.is-active,
 :root[data-look="taskspeck"] .diary-add-btn {
-  background: #ffc93c;
+  background-image: none;
+}
+:root[data-look="taskspeck"] .btn-primary.btn-yellow,
+:root[data-look="taskspeck"] .page-shell-primary,
+:root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"],
+:root[data-look="taskspeck"] .auth-form-card .btn-primary[type="submit"],
+:root[data-look="taskspeck"] .auth-segment-tab.is-active,
+:root[data-look="taskspeck"] .diary-add-btn {
+  background-color: rgb(255, 201, 60);
   color: #10241d;
   border: 1px solid #e0a800;
   border-radius: var(--radius-control);
   opacity: 1;
   box-shadow: none;
   filter: none;
+  font-weight: 500;
 }
-:root[data-theme="dark"][data-look="taskspeck"] .btn-primary.btn-yellow,
-:root[data-theme="dark"][data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"],
-:root[data-theme="dark"][data-look="taskspeck"] .auth-form-card .btn-primary,
-:root[data-theme="dark"][data-look="taskspeck"] .diary-add-btn {
+:root[data-look="taskspeck"] .btn-primary.btn-yellow *,
+:root[data-look="taskspeck"] .page-shell-primary *,
+:root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"] *,
+:root[data-look="taskspeck"] .auth-form-card .btn-primary[type="submit"] *,
+:root[data-look="taskspeck"] .auth-segment-tab.is-active *,
+:root[data-look="taskspeck"] .diary-add-btn * {
   color: #10241d;
 }
 :root[data-look="taskspeck"] .btn-primary.btn-yellow:hover,
+:root[data-look="taskspeck"] .page-shell-primary:hover,
 :root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"]:hover,
-:root[data-look="taskspeck"] .auth-form-card .btn-primary:hover,
+:root[data-look="taskspeck"] .auth-form-card .btn-primary[type="submit"]:hover,
+:root[data-look="taskspeck"] .auth-segment-tab.is-active:hover,
 :root[data-look="taskspeck"] .diary-add-btn:hover {
-  background: #f2b820;
+  background-color: #f2b820;
   filter: none;
 }
 :root[data-look="taskspeck"] .btn[disabled],
@@ -2600,10 +2687,10 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .diary-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-height: 0;
   height: 100%;
-  padding: 14px;
+  padding: 10px 12px;
   box-sizing: border-box;
 }
 :root[data-look="taskspeck"] .diary-panel-head {
@@ -2665,8 +2752,8 @@ button.stat { cursor: pointer; }
   border: 1px solid var(--line-soft);
 }
 :root[data-look="taskspeck"] .diary-filter-tab {
-  min-height: 40px;
-  height: 40px;
+  min-height: 36px;
+  height: 36px;
   padding: 0 4px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -2714,13 +2801,93 @@ button.stat { cursor: pointer; }
   overflow-y: auto;
   max-height: none;
   padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+:root[data-look="taskspeck"] .diary-list::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+:root[data-look="taskspeck"] .diary-list::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+:root[data-look="taskspeck"] .diary-list::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 999px;
+}
+:root[data-look="taskspeck"] .diary-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+:root[data-look="taskspeck"] .help-emergency.notice-bad {
+  background: #fdecec;
+  border: 1px solid #c8473f;
+  color: #5a1a16;
+  opacity: 1;
+}
+:root[data-look="taskspeck"] .help-emergency.notice-bad strong,
+:root[data-look="taskspeck"] .help-emergency.notice-bad p {
+  color: #5a1a16;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .help-emergency.notice-bad {
+  background: #3b1a22;
+  border: 1px solid #e5736e;
+  color: #ffe3e0;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .help-emergency.notice-bad strong,
+:root[data-theme="dark"][data-look="taskspeck"] .help-emergency.notice-bad p {
+  color: #ffe3e0;
+}
+:root[data-theme="dark"][data-look="taskspeck"] body,
+:root[data-theme="dark"][data-look="taskspeck"] .main,
+:root[data-theme="dark"][data-look="taskspeck"] .stage,
+:root[data-theme="dark"][data-look="taskspeck"] p,
+:root[data-theme="dark"][data-look="taskspeck"] li,
+:root[data-theme="dark"][data-look="taskspeck"] .tile,
+:root[data-theme="dark"][data-look="taskspeck"] .card,
+:root[data-theme="dark"][data-look="taskspeck"] .chip,
+:root[data-theme="dark"][data-look="taskspeck"] .tab-label {
+  letter-spacing: normal;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  filter: none;
+  font-weight: 400;
+}
+:root[data-theme="dark"][data-look="taskspeck"] label,
+:root[data-theme="dark"][data-look="taskspeck"] button,
+:root[data-theme="dark"][data-look="taskspeck"] .chip {
+  font-weight: 500;
+}
+:root[data-theme="dark"][data-look="taskspeck"] h1,
+:root[data-theme="dark"][data-look="taskspeck"] h2,
+:root[data-theme="dark"][data-look="taskspeck"] h3,
+:root[data-theme="dark"][data-look="taskspeck"] .brand {
+  letter-spacing: normal;
+  font-weight: 700;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .page-shell-title {
+  font-weight: 500;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .shell,
+:root[data-theme="dark"][data-look="taskspeck"] .workspace,
+:root[data-theme="dark"][data-look="taskspeck"] .main,
+:root[data-theme="dark"][data-look="taskspeck"] .stage,
+:root[data-theme="dark"][data-look="taskspeck"] .card,
+:root[data-theme="dark"][data-look="taskspeck"] .stat,
+:root[data-theme="dark"][data-look="taskspeck"] .tile,
+:root[data-theme="dark"][data-look="taskspeck"] .chip,
+:root[data-theme="dark"][data-look="taskspeck"] .empty,
+:root[data-theme="dark"][data-look="taskspeck"] .diary-card,
+:root[data-theme="dark"][data-look="taskspeck"] .btn {
+  background-image: none;
 }
 :root[data-look="taskspeck"] .notice-card {
   width: 100%;
   text-align: left;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-control);
-  padding: 12px 14px;
+  padding: 10px 12px;
   background: var(--card-bg);
   box-shadow: none;
   cursor: pointer;
@@ -2768,6 +2935,8 @@ button.stat { cursor: pointer; }
 }
 :root[data-look="taskspeck"] .notice-card.read .notice-card-body { color: var(--muted); }
 :root[data-look="taskspeck"] .diary-compose {
+  flex-shrink: 0;
+  margin-top: auto;
   margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid var(--line-soft);
@@ -2781,8 +2950,8 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .diary-compose-input,
 :root[data-look="taskspeck"] .diary-compose-text {
   flex: 1 1 auto;
-  min-height: 44px;
-  height: 44px;
+  min-height: 40px;
+  height: 40px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--field-bg);
@@ -2803,11 +2972,11 @@ button.stat { cursor: pointer; }
   color: var(--muted);
 }
 :root[data-look="taskspeck"] .diary-add-btn {
-  flex: 0 0 80px;
-  width: 80px;
-  min-width: 80px;
-  min-height: 44px;
-  height: 44px;
+  flex: 0 0 72px;
+  width: 72px;
+  min-width: 72px;
+  min-height: 40px;
+  height: 40px;
   padding: 0;
 }
 :root { --stack-h: 96px; }
@@ -2823,7 +2992,7 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .page-shell--wide { max-width: 1100px; }
 :root[data-look="taskspeck"] .page-shell-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   min-height: 56px;
@@ -2848,12 +3017,16 @@ button.stat { cursor: pointer; }
 }
 :root[data-look="taskspeck"] .page-shell-primary {
   flex: none;
+  width: auto;
   min-width: 120px;
-  min-height: 36px;
-  height: 36px;
-  align-self: flex-start;
-  padding: 0 14px;
+  max-width: 220px;
+  min-height: 40px;
+  height: 40px;
+  align-self: center;
+  padding: 0 20px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 :root[data-look="taskspeck"] .page-shell-tools {
   display: flex;
@@ -3077,15 +3250,28 @@ button.stat { cursor: pointer; }
   :root[data-look="taskspeck"] .app-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-areas:
+      "app-nav app-gap"
+      "app-main app-dock";
     gap: 16px;
     align-items: start;
   }
+  :root[data-look="taskspeck"] .app-layout-nav {
+    grid-area: app-nav;
+    min-width: 0;
+  }
+  :root[data-look="taskspeck"] .app-layout-main {
+    grid-area: app-main;
+    min-width: 0;
+  }
   :root[data-look="taskspeck"] .diary--dock {
+    grid-area: app-dock;
     width: 340px;
     min-width: 340px;
     position: sticky;
     top: var(--stack-h);
     align-self: start;
+    margin-top: var(--dock-mt, 0px);
     height: calc(100vh - var(--stack-h) - 16px);
     max-height: calc(100vh - var(--stack-h) - 16px);
     display: flex;
@@ -4056,15 +4242,28 @@ const PHOTOS = {
     const main = document.getElementById("main");
     if (!main) return;
     const setStack = function () {
-      const anchor = document.querySelector(".app-layout") || document.querySelector(".app-layout-main") || document.getElementById("main");
-      if (!anchor) return;
-      document.documentElement.style.setProperty("--stack-h", Math.max(0, Math.round(anchor.getBoundingClientRect().top)) + "px");
+      const topbar = document.querySelector(".topbar");
+      const stackTop = topbar
+        ? Math.max(0, Math.round(topbar.getBoundingClientRect().bottom) + 16)
+        : 96;
+      document.documentElement.style.setProperty("--stack-h", stackTop + "px");
     };
     setStack();
     const dock = document.querySelector(".diary--dock");
     if (dock) {
-      const top = Math.round(dock.getBoundingClientRect().top);
-      const h = Math.max(240, window.innerHeight - top - 16);
+      const alignHead = document.querySelector(".page-shell-head") || document.querySelector(".home-layout .home-request-row");
+      if (alignHead && window.scrollY < 48) {
+        for (let pass = 0; pass < 2; pass++) {
+          document.documentElement.style.setProperty("--dock-mt", "0px");
+          void dock.offsetHeight;
+          const delta = Math.round(alignHead.getBoundingClientRect().top - dock.getBoundingClientRect().top);
+          document.documentElement.style.setProperty("--dock-mt", delta + "px");
+        }
+      } else {
+        document.documentElement.style.setProperty("--dock-mt", "0px");
+      }
+      const dockTop = Math.round(dock.getBoundingClientRect().top);
+      const h = Math.max(240, window.innerHeight - dockTop - 16);
       dock.style.height = h + "px";
       dock.style.maxHeight = h + "px";
     }
@@ -4074,14 +4273,29 @@ const PHOTOS = {
       setStack();
       const d = document.querySelector(".diary--dock");
       if (d) {
-        const top = Math.round(d.getBoundingClientRect().top);
-        const h = Math.max(240, window.innerHeight - top - 16);
+        const alignHead = document.querySelector(".page-shell-head") || document.querySelector(".home-layout .home-request-row");
+        if (alignHead && window.scrollY < 48) {
+          for (let pass = 0; pass < 2; pass++) {
+            document.documentElement.style.setProperty("--dock-mt", "0px");
+            void d.offsetHeight;
+            const delta = Math.round(alignHead.getBoundingClientRect().top - d.getBoundingClientRect().top);
+            document.documentElement.style.setProperty("--dock-mt", delta + "px");
+          }
+        } else {
+          document.documentElement.style.setProperty("--dock-mt", "0px");
+        }
+        const dockTop = Math.round(d.getBoundingClientRect().top);
+        const h = Math.max(240, window.innerHeight - dockTop - 16);
         d.style.height = h + "px";
         d.style.maxHeight = h + "px";
       }
     };
     stackObserver = new ResizeObserver(resizeAll);
     stackObserver.observe(workspace);
+    if (!window.__strataDockScrollBound) {
+      window.__strataDockScrollBound = true;
+      window.addEventListener("scroll", resizeAll, { passive: true });
+    }
     stackObserver.observe(main);
     window.addEventListener("resize", resizeAll, { passive: true });
   }
@@ -4490,6 +4704,12 @@ const PHOTOS = {
     if (authScreens.indexOf(state.screen) !== -1 || state.screen === "home") return "";
     const canBack = state.history.length > 0;
     const canForward = state.forward.length > 0;
+    if (lookId() === "taskspeck") {
+      return '<nav class="screen-nav" aria-label="Screen history">' +
+        '<button type="button" class="btn btn-secondary nav-back" data-act="nav-back" aria-label="Back"' + (canBack ? "" : " disabled") + ">" + icon("back") + "</button>" +
+        '<button type="button" class="btn btn-secondary nav-forward" data-act="nav-forward" aria-label="Forward"' + (canForward ? "" : " disabled") + ">" + icon("forward") + "</button>" +
+        "</nav>";
+    }
     return '<nav class="screen-nav" aria-label="Screen history">' +
       '<button type="button" class="btn btn-secondary btn-quiet nav-back" data-act="nav-back"' + (canBack ? "" : " disabled") + ">" + icon("back") + " Back</button>" +
       '<button type="button" class="btn btn-secondary btn-quiet nav-forward" data-act="nav-forward"' + (canForward ? "" : " disabled") + ">Forward " + icon("forward") + "</button>" +
@@ -4518,10 +4738,10 @@ const PHOTOS = {
     const onAuth = ["welcome", "signin", "register", "checkmail", "forgot", "reset", "terms"].indexOf(state.screen) !== -1;
     if (onAuth) {
       bar = brandMark();
-    } else if (detail) {
-      bar = brandMark() + '<h1 class="top-title">' + esc(state.title || section || appName()) + "</h1><div class=\"spacer\"></div>";
     } else if (state.account) {
       bar = brandMark() + '<p class="topbar-signed"><span class="signed-label">Signed in as </span>' + esc(state.account.name) + '</p><span class="pill pill-muted role-pill">' + esc(state.account.roleLabel) + '</span><div class="spacer"></div>';
+    } else if (detail) {
+      bar = brandMark() + '<h1 class="top-title">' + esc(state.title || section || appName()) + "</h1><div class=\"spacer\"></div>";
     } else {
       bar = brandMark() + '<div class="section-label">' + esc(section || appName()) + '</div><div class="spacer"></div><div class="roles" role="group" aria-label="Choose who you are"><button type="button" data-act="role" data-role="manager" aria-pressed="' + (state.role === "manager" ? "true" : "false") + '">Manager</button><button type="button" data-act="role" data-role="contractor" aria-pressed="' + (state.role === "contractor" ? "true" : "false") + '">Contractor</button></div>';
     }
@@ -4547,10 +4767,11 @@ const PHOTOS = {
     const stage = screenHtml();
     const sideNotices = !onAuth && (state.role === "manager" || state.role === "contractor");
     const noticeBell = sideNotices ? noticesBellHtml() : "";
+    const navBlock = screenNavHtml() + pagePhotoStrip();
     const stageBody = sideNotices
-      ? '<div class="app-layout"><div class="app-layout-main">' + stage + "</div>" + diaryPanel("dock") + "</div>" + diaryPanel("drawer")
-      : stage;
-    const mainStage = screenNavHtml() + pagePhotoStrip() + stageBody;
+      ? '<div class="app-layout"><div class="app-layout-nav">' + navBlock + '</div><div class="app-layout-main">' + stage + "</div>" + diaryPanel("dock") + "</div>" + diaryPanel("drawer")
+      : navBlock + stage;
+    const mainStage = stageBody;
     return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + (state.noticesDrawerOpen ? " notices-open" : "") + (onAuth ? " auth-shell" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
       rail +
       '<div class="workspace"><header class="topbar">' + bar + (detail && !onAuth ? '<div class="spacer"></div>' : "") + '<div class="header-actions">' + noticeBell + askBtn + modeBtn + (lookId() === "taskspeck" ? emergencyTopBtn : "") + "</div></header>" + sample +
@@ -7961,7 +8182,7 @@ const PHOTOS = {
 
   document.addEventListener("focusin", (e) => {
     const el = e.target;
-    if (!el || el.id !== "diary-notice-input" || state.noticeComposeExpanded) return;
+    if (!el || !el.classList.contains("diary-compose-input") || state.noticeComposeExpanded) return;
     state.noticeComposeExpanded = true;
     render({ keepScroll: true, keepFocus: true });
   });
