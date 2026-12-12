@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#0A2149">
 <title></title>
 <link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/images/taskspeck-mark-colour.svg" type="image/svg+xml">
 <link rel="icon" href="/images/taskspeck-icon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/images/taskspeck-icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -126,8 +127,29 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 .auth-split-pair {
   display: flex; flex-direction: row; align-items: center; justify-content: center;
-  gap: 48px; width: 888px; max-width: 100%; margin: 0 auto; flex: none;
-  transition: width 280ms ease, gap 280ms ease;
+  gap: 48px; width: min(100%, 992px); max-width: 100%; margin: 0 auto; flex: none;
+  transition: none;
+}
+.auth-split-brand {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.auth-split-slogan {
+  display: block;
+  width: 80%;
+  margin: 10px auto 0;
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--navy, #0a2149);
+  line-height: 1.35;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .auth-split-slogan {
+  color: #e6ecf5;
 }
 .auth-split-pair--register { width: min(1008px, 100%); }
 .auth-split-logo-wrap {
@@ -174,7 +196,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
 }
 :root[data-look="taskspeck"] .profile-page {
-  max-width: 720px;
+  max-width: none;
+  width: 100%;
   font-size: 16px;
   line-height: 1.5;
 }
@@ -302,16 +325,22 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 :root[data-look="taskspeck"] .profile-page label.field input,
 :root[data-look="taskspeck"] .profile-page label.field select,
 :root[data-look="taskspeck"] .profile-page label.field textarea,
-:root[data-look="taskspeck"] .profile-page .password-wrap > input {
-  min-height: 44px;
-  height: 44px;
-  border-radius: 10px;
+:root[data-look="taskspeck"] .profile-page .password-wrap > input,
+:root[data-look="taskspeck"] label.field input,
+:root[data-look="taskspeck"] label.field select,
+:root[data-look="taskspeck"] label.field textarea,
+:root[data-look="taskspeck"] .password-wrap > input,
+:root[data-look="taskspeck"] .page-shell-search-inner input {
+  min-height: 40px;
+  height: 40px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   background: #ffffff;
   color: var(--ink);
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 16px;
   line-height: 1.5;
+  box-shadow: none;
   font-weight: 500;
   box-shadow: none;
   max-width: 520px;
@@ -446,7 +475,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
     min-height: 0;
   }
   .shell.auth-shell .main {
-    flex: 1 1 auto; overflow: visible; padding: 16px 0 8px; display: flex;
+    flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 8px 0 4px; display: flex;
     align-items: center; justify-content: center;
   }
   .shell.auth-shell .stage {
@@ -454,8 +483,36 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
     width: 100%; min-height: 0; overflow: visible;
   }
   .auth-split-outer {
-    overflow: visible; padding: 0 24px; justify-content: center;
+    overflow: visible; padding: 0 16px; justify-content: center;
   }
+  .shell.auth-shell .workspace {
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+  .shell.auth-shell .main {
+    padding: 8px 0 4px;
+  }
+  .auth-form-card.auth-register-card {
+    padding: 16px 20px 14px;
+  }
+  .auth-register-card .auth-card.stack {
+    gap: 10px;
+  }
+@media (min-width: 1280px) {
+  .auth-split-pair {
+    gap: 96px;
+    width: min(100%, 1048px);
+  }
+}
+@media (max-height: 700px) and (min-width: 768px) {
+  .auth-split-logo-wrap { flex: 0 0 260px; width: 260px; }
+  .auth-split-logo { width: 260px; }
+  .auth-split-slogan { margin-top: 6px; font-size: 0.85rem; }
+  .auth-split-pair { gap: 48px; }
+  .auth-form-card { padding: 14px 18px 12px; }
+  .auth-form-card .auth-card.stack { gap: 10px; }
+  .auth-page-footer { padding-top: 12px; padding-bottom: 12px; }
+}
   .auth-form-card { width: 440px; max-width: 100%; flex: none; max-height: none; }
 }
 @media (max-width: 979px) {
@@ -913,18 +970,25 @@ textarea { min-height: 120px; resize: vertical; }
 }
 :root[data-look="taskspeck"] .rail button.tab[aria-current="page"],
 :root[data-look="taskspeck"] .tabbar button[aria-current="page"] {
-  background: var(--rail-active-bg);
-  color: var(--rail-active-ink);
+  background: #0a2149;
+  color: #ffffff;
   font-weight: var(--weight-medium);
   min-height: 44px;
   box-shadow: none;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent-bar);
+  border: 1px solid #0a2149;
+  border-radius: 8px;
+  border-left: 1px solid #0a2149;
   outline: none;
+}
+:root[data-theme="dark"][data-look="taskspeck"] .rail button.tab[aria-current="page"],
+:root[data-theme="dark"][data-look="taskspeck"] .tabbar button[aria-current="page"] {
+  background: #1f3358;
+  color: #e6ecf5;
+  border-color: #1f3358;
 }
 :root[data-look="taskspeck"] .rail button.tab[aria-current="page"] .ico,
 :root[data-look="taskspeck"] .tabbar button[aria-current="page"] .ico {
-  color: var(--rail-active-icon);
+  color: inherit;
 }
 :root[data-look="taskspeck"] .rail .help-tab,
 :root[data-look="taskspeck"] .rail .sign-out-tab,
@@ -1596,7 +1660,22 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .demo-banner {
   background: var(--sample-bg);
   color: var(--sample-ink);
-  border-bottom: 1px solid var(--line);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  margin: 0 0 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-look="taskspeck"] .demo-banner summary {
+  cursor: pointer;
+  list-style: none;
+}
+:root[data-look="taskspeck"] .demo-banner summary::-webkit-details-marker {
+  display: none;
 }
 :root[data-look="taskspeck"] .hero {
   background: var(--bg-soft);
@@ -1639,6 +1718,14 @@ button.stat { cursor: pointer; }
 }
 :root[data-look="taskspeck"] .btn-primary:hover {
   background: var(--btn-primary-hover);
+  filter: none;
+}
+:root[data-look="taskspeck"] .btn.btn-primary.page-shell-primary,
+:root[data-look="taskspeck"] .btn.btn-primary.page-shell-primary:hover,
+:root[data-look="taskspeck"] .btn.btn-primary.btn-yellow.request-bar[data-act="new-request"],
+:root[data-look="taskspeck"] .btn.btn-primary.btn-yellow.request-bar[data-act="new-request"]:hover {
+  background-color: #ffc93c;
+  background-image: none;
   filter: none;
 }
 :root[data-look="taskspeck"] .btn-primary[data-act="add-note"] {
@@ -2100,7 +2187,104 @@ button.stat { cursor: pointer; }
 }
 :root[data-look="taskspeck"] .cal .day:hover {
   background: #ffffff;
-  filter: brightness(0.98);
+  filter: none;
+}
+:root[data-look="taskspeck"] .cal > div:empty {
+  background: transparent;
+  border: none;
+  min-height: 0;
+  pointer-events: none;
+}
+:root[data-look="taskspeck"] .cal .day {
+  aspect-ratio: 1;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 6px;
+}
+:root[data-look="taskspeck"] .cal-legend {
+  font-size: 13px;
+  gap: 12px;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+:root[data-look="taskspeck"] .cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+:root[data-look="taskspeck"] .cal-legend .dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+}
+:root[data-look="taskspeck"] .cal-day-panel {
+  margin-top: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  text-align: center;
+}
+:root[data-look="taskspeck"] .cal-day-title {
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+:root[data-look="taskspeck"] .cal-day-empty {
+  margin: 8px 0;
+  text-align: center;
+}
+:root[data-look="taskspeck"] .budget-tier-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+:root[data-look="taskspeck"] .budget-tier-row .field {
+  flex: 1 1 160px;
+  max-width: 240px;
+  margin: 0;
+}
+:root[data-look="taskspeck"] .building-budget-tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+:root[data-look="taskspeck"] .reports-section-title {
+  margin: 24px 0 12px;
+}
+:root[data-look="taskspeck"] .profile-page-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  width: 100%;
+}
+@media (min-width: 900px) {
+  :root[data-look="taskspeck"] .profile-page-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+}
+:root[data-look="taskspeck"] .person-card {
+  padding: 12px 16px;
+  gap: 6px;
+}
+:root[data-look="taskspeck"] .person-card .business-label {
+  font-weight: 500;
+}
+:root[data-look="taskspeck"] .page-shell-search-inner {
+  height: 40px;
+  border-radius: 8px;
+  padding: 0 10px;
+}
+:root[data-look="taskspeck"] .page-shell-search-inner input {
+  height: 38px;
+  border: 0;
+  background: transparent;
 }
 :root[data-look="taskspeck"] .cal .day[aria-pressed="true"]:not(.today) {
   background: #ffffff;
@@ -2259,11 +2443,10 @@ button.stat { cursor: pointer; }
 }
 :root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .btn-primary.btn-yellow,
 :root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .btn-primary.page-shell-primary,
-:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .btn-primary.request-bar[data-act="new-request"],
-:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .diary-add-btn {
-  background: rgb(255, 201, 60);
+:root[data-theme="dark"]:not([data-look="grove"]):not([data-look="harbour"]):not([data-look="daylight"]):not([data-look="warm"]):not([data-look="modern"]) .btn-primary.request-bar[data-act="new-request"] {
+  background: #ffc93c;
   background-image: none;
-  color: rgb(16, 36, 29);
+  color: #10241d;
   box-shadow: none;
   filter: none;
 }
@@ -2598,17 +2781,15 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .page-shell-primary,
 :root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"],
 :root[data-look="taskspeck"] .auth-form-card .btn-primary[type="submit"],
-:root[data-look="taskspeck"] .auth-segment-tab.is-active,
-:root[data-look="taskspeck"] .diary-add-btn {
+:root[data-look="taskspeck"] .auth-segment-tab.is-active {
   background-image: none;
 }
 :root[data-look="taskspeck"] .btn-primary.btn-yellow,
 :root[data-look="taskspeck"] .page-shell-primary,
 :root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"],
 :root[data-look="taskspeck"] .auth-form-card .btn-primary[type="submit"],
-:root[data-look="taskspeck"] .auth-segment-tab.is-active,
-:root[data-look="taskspeck"] .diary-add-btn {
-  background-color: rgb(255, 201, 60);
+:root[data-look="taskspeck"] .auth-segment-tab.is-active {
+  background-color: #ffc93c;
   color: #10241d;
   border: 1px solid #e0a800;
   border-radius: var(--radius-control);
@@ -2621,18 +2802,25 @@ button.stat { cursor: pointer; }
 :root[data-look="taskspeck"] .page-shell-primary *,
 :root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"] *,
 :root[data-look="taskspeck"] .auth-form-card .btn-primary[type="submit"] *,
-:root[data-look="taskspeck"] .auth-segment-tab.is-active *,
-:root[data-look="taskspeck"] .diary-add-btn * {
+:root[data-look="taskspeck"] .auth-segment-tab.is-active * {
   color: #10241d;
 }
 :root[data-look="taskspeck"] .btn-primary.btn-yellow:hover,
 :root[data-look="taskspeck"] .page-shell-primary:hover,
 :root[data-look="taskspeck"] .btn-primary.request-bar[data-act="new-request"]:hover,
 :root[data-look="taskspeck"] .auth-form-card .btn-primary[type="submit"]:hover,
-:root[data-look="taskspeck"] .auth-segment-tab.is-active:hover,
-:root[data-look="taskspeck"] .diary-add-btn:hover {
-  background-color: #f2b820;
+:root[data-look="taskspeck"] .auth-segment-tab.is-active:hover {
+  background-color: #ffc93c;
   filter: none;
+}
+:root[data-look="taskspeck"] .diary-add-btn {
+  background: var(--card-bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-weight: 500;
+  opacity: 1;
+  filter: none;
+  box-shadow: none;
 }
 :root[data-look="taskspeck"] .btn[disabled],
 :root[data-look="taskspeck"] .btn[aria-disabled="true"] {
@@ -2690,8 +2878,16 @@ button.stat { cursor: pointer; }
   gap: 10px;
   min-height: 0;
   height: 100%;
+  max-height: 100%;
+  overflow: hidden;
   padding: 10px 12px;
   box-sizing: border-box;
+}
+:root[data-look="taskspeck"] .diary--dock .diary-pinned,
+:root[data-look="taskspeck"] .diary--dock .diary-day-nav {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 :root[data-look="taskspeck"] .diary-panel-head {
   display: flex;
@@ -2796,7 +2992,7 @@ button.stat { cursor: pointer; }
   display: flex;
   flex-direction: column;
   gap: 10px;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   max-height: none;
@@ -2865,8 +3061,11 @@ button.stat { cursor: pointer; }
   letter-spacing: normal;
   font-weight: 700;
 }
+:root[data-theme="dark"][data-look="taskspeck"] .page-shell-hint {
+  color: #b5c2d9;
+}
 :root[data-theme="dark"][data-look="taskspeck"] .page-shell-title {
-  font-weight: 500;
+  font-weight: 700;
 }
 :root[data-theme="dark"][data-look="taskspeck"] .shell,
 :root[data-theme="dark"][data-look="taskspeck"] .workspace,
@@ -2952,7 +3151,7 @@ button.stat { cursor: pointer; }
   min-height: 40px;
   height: 40px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border-radius: 8px;
   background: var(--field-bg);
   padding: 10px 12px;
   font-size: 14px;
@@ -2987,8 +3186,12 @@ button.stat { cursor: pointer; }
   margin: 0;
   box-sizing: border-box;
 }
-:root[data-look="taskspeck"] .page-shell--narrow { max-width: 720px; }
-:root[data-look="taskspeck"] .page-shell--wide { max-width: 1100px; }
+:root[data-look="taskspeck"] .page-shell--narrow { max-width: none; width: 100%; }
+:root[data-look="taskspeck"] .page-shell--wide { max-width: none; width: 100%; }
+:root[data-look="taskspeck"] .app-layout-main .page-shell {
+  max-width: none;
+  width: 100%;
+}
 :root[data-look="taskspeck"] .page-shell-head {
   display: flex;
   align-items: center;
@@ -2996,19 +3199,36 @@ button.stat { cursor: pointer; }
   gap: 16px;
   min-height: 56px;
   margin-bottom: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+:root[data-look="taskspeck"] .page-shell-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:root[data-look="taskspeck"] .page-shell-head-left .screen-nav {
+  margin: 0;
+  flex: none;
+}
+:root[data-look="taskspeck"] .page-shell-head-text {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 :root[data-look="taskspeck"] .page-shell-title {
   margin: 0;
-  font-size: 22px;
-  font-weight: 500;
-  line-height: 1.25;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
   color: var(--heading);
 }
 :root[data-look="taskspeck"] .page-shell-hint {
   margin: 4px 0 0;
   font-size: 14px;
   line-height: 1.35;
-  color: var(--muted);
+  color: #3d4844;
   max-width: 720px;
   white-space: nowrap;
   overflow: hidden;
@@ -3249,15 +3469,12 @@ button.stat { cursor: pointer; }
   :root[data-look="taskspeck"] .app-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 340px;
-    grid-template-areas:
-      "app-nav app-gap"
-      "app-main app-dock";
-    gap: 16px;
+    grid-template-areas: "app-main app-dock";
+    gap: 24px;
     align-items: start;
   }
   :root[data-look="taskspeck"] .app-layout-nav {
-    grid-area: app-nav;
-    min-width: 0;
+    display: none;
   }
   :root[data-look="taskspeck"] .app-layout-main {
     grid-area: app-main;
@@ -3282,9 +3499,11 @@ button.stat { cursor: pointer; }
     flex: 1 1 auto;
     min-height: 0;
     height: 100%;
+    max-height: 100%;
     display: flex;
     flex-direction: column;
     margin-bottom: 0;
+    overflow: hidden;
   }
   :root[data-look="taskspeck"] .diary--drawer,
   :root[data-look="taskspeck"] .notices-backdrop { display: none !important; }
@@ -4068,7 +4287,7 @@ const PHOTOS = {
       }, partial);
     }
     state.contractors = [
-      c({ id: "c-sam", name: "Sam Okonkwo", trades: ["plumbing", "handyman"], years: 12, gst: true, abn: "10000000021", licence: "Plumbing licence PL-20418", licenceUntil: yearOut, description: "I repair leaks, taps and small building jobs across inner Melbourne. I turn up when I say I will.", bankLast4: "4821" }),
+      c({ id: "c-sam", name: "Sam Okonkwo", businessName: "Okonkwo Plumbing Pty Ltd", trades: ["plumbing", "handyman"], years: 12, gst: true, abn: "10000000021", licence: "Plumbing licence PL-20418", licenceUntil: yearOut, description: "I repair leaks, taps and small building jobs across inner Melbourne. I turn up when I say I will.", bankLast4: "4821" }),
       c({ id: "c-priya", name: "Priya Shah", trades: ["electrical"], years: 9, gst: true, abn: "10000000022", licence: "Electrical licence EL-88310", licenceUntil: yearOut, description: "Licensed electrician for apartments, common areas and safety switches." }),
       c({ id: "c-jordan", name: "Jordan Blake", trades: ["painting", "handyman"], years: 6, gst: false, abn: "10000000023", licence: "Registered painter RP-4412", licenceUntil: yearOut, description: "Painter for stairwells, doors and common walls. I keep the site tidy." }),
       c({ id: "c-mei", name: "Mei Chen", trades: ["cleaning"], years: 4, gst: true, abn: "10000000024", licence: "ABN and insurance checked. No trade licence required.", licenceUntil: yearOut, description: "Carpet and common-area cleaning for owners corporations." }),
@@ -4240,6 +4459,11 @@ const PHOTOS = {
     }
     const main = document.getElementById("main");
     if (!main) return;
+    const alignDockHead = function () {
+      return document.querySelector(".page-shell-head")
+        || document.querySelector(".home-layout .hero h1")
+        || document.querySelector(".home-layout .home-request-row");
+    };
     const setStack = function () {
       const topbar = document.querySelector(".topbar");
       const stackTop = topbar
@@ -4250,19 +4474,25 @@ const PHOTOS = {
     setStack();
     const dock = document.querySelector(".diary--dock");
     if (dock) {
-      const alignHead = document.querySelector(".page-shell-head") || document.querySelector(".home-layout .home-request-row");
-      if (alignHead && window.scrollY < 48) {
-        for (let pass = 0; pass < 2; pass++) {
-          document.documentElement.style.setProperty("--dock-mt", "0px");
-          void dock.offsetHeight;
-          const delta = Math.round(alignHead.getBoundingClientRect().top - dock.getBoundingClientRect().top);
-          document.documentElement.style.setProperty("--dock-mt", delta + "px");
+      const alignHead = window.scrollY < 48 ? alignDockHead() : null;
+      dock.style.transform = "";
+      dock.style.marginTop = "0px";
+      dock.style.top = window.scrollY < 48 ? "0px" : "";
+      document.documentElement.style.setProperty("--dock-mt", "0px");
+      if (alignHead) {
+        let mt = 0;
+        for (let pass = 0; pass < 4; pass++) {
+          dock.style.marginTop = mt + "px";
+          document.documentElement.style.setProperty("--dock-mt", mt + "px");
+          const fix = Math.round(alignHead.getBoundingClientRect().top - dock.getBoundingClientRect().top);
+          if (Math.abs(fix) < 1) break;
+          mt += fix;
         }
-      } else {
-        document.documentElement.style.setProperty("--dock-mt", "0px");
+        dock.style.marginTop = mt + "px";
+        document.documentElement.style.setProperty("--dock-mt", mt + "px");
       }
       const dockTop = Math.round(dock.getBoundingClientRect().top);
-      const h = Math.max(240, window.innerHeight - dockTop - 16);
+      const h = Math.max(120, window.innerHeight - dockTop - 16);
       dock.style.height = h + "px";
       dock.style.maxHeight = h + "px";
     }
@@ -4272,19 +4502,25 @@ const PHOTOS = {
       setStack();
       const d = document.querySelector(".diary--dock");
       if (d) {
-        const alignHead = document.querySelector(".page-shell-head") || document.querySelector(".home-layout .home-request-row");
-        if (alignHead && window.scrollY < 48) {
-          for (let pass = 0; pass < 2; pass++) {
-            document.documentElement.style.setProperty("--dock-mt", "0px");
-            void d.offsetHeight;
-            const delta = Math.round(alignHead.getBoundingClientRect().top - d.getBoundingClientRect().top);
-            document.documentElement.style.setProperty("--dock-mt", delta + "px");
+        const headAlign = window.scrollY < 48 ? alignDockHead() : null;
+        d.style.transform = "";
+        d.style.marginTop = "0px";
+        d.style.top = window.scrollY < 48 ? "0px" : "";
+        document.documentElement.style.setProperty("--dock-mt", "0px");
+        if (headAlign) {
+          let mt = 0;
+          for (let pass = 0; pass < 4; pass++) {
+            d.style.marginTop = mt + "px";
+            document.documentElement.style.setProperty("--dock-mt", mt + "px");
+            const fix = Math.round(headAlign.getBoundingClientRect().top - d.getBoundingClientRect().top);
+            if (Math.abs(fix) < 1) break;
+            mt += fix;
           }
-        } else {
-          document.documentElement.style.setProperty("--dock-mt", "0px");
+          d.style.marginTop = mt + "px";
+          document.documentElement.style.setProperty("--dock-mt", mt + "px");
         }
         const dockTop = Math.round(d.getBoundingClientRect().top);
-        const h = Math.max(240, window.innerHeight - dockTop - 16);
+        const h = Math.max(120, window.innerHeight - dockTop - 16);
         d.style.height = h + "px";
         d.style.maxHeight = h + "px";
       }
@@ -4629,8 +4865,10 @@ const PHOTOS = {
       '<span class="brand-logo-slogan">Maintenance Made Smarter</span></a>';
   }
   function authSplitLogo() {
-    const src = state.mode === "dark" ? TASKSPECK_LOGO.fullReversed : TASKSPECK_LOGO.fullColour;
-    return '<img class="auth-split-logo" src="' + esc(src) + '" alt="TaskSpeck — Maintenance Made Smarter" width="400" height="114" decoding="async">';
+    const src = brandNameLogoSrc();
+    return '<div class="auth-split-brand brand-logo-stack">' +
+      '<img class="auth-split-logo brand-logo-img" src="' + esc(src) + '" alt="TaskSpeck" width="400" height="79" decoding="async">' +
+      '<span class="brand-logo-slogan auth-split-slogan">Maintenance Made Smarter</span></div>';
   }
   function authSplitPage(rightHtml) {
     return '<div class="auth-split auth-panel"><div class="auth-split-outer">' + rightHtml + "</div></div>";
@@ -4749,13 +4987,16 @@ const PHOTOS = {
     const askTab = onAuth ? "" : '<button class="tab ask-tab" type="button" data-act="chloe-open" aria-pressed="' + (state.chloeOpen ? "true" : "false") + '">' + icon("spark") + '<span class="tab-label">Ask ' + esc(askName) + "</span></button>";
     const drawer = !onAuth && state.chloeOpen ? '<aside class="chloe-drawer">' + chloeDock() + "</aside>" : "";
     const signedLine = state.account ? (state.account.banner || "Signed in.") : "";
-    const bannerDetails = (text) => {
+    const bannerDetails = (text, shortLabel) => {
       if (!text) return "";
-      if (text.length <= 42) return '<p class="samplebar demo-banner">' + esc(text) + "</p>";
-      return '<details class="samplebar demo-banner"><summary>' + esc(text.slice(0, 32)) + '…</summary><p class="demo-banner-copy">' + esc(text) + "</p></details>";
+      if (!shortLabel && text.length <= 56) return '<p class="samplebar demo-banner">' + esc(text) + "</p>";
+      const summary = shortLabel || text;
+      return '<details class="samplebar demo-banner"><summary>' + esc(summary) + '</summary><p class="demo-banner-copy">' + esc(text) + "</p></details>";
     };
-    const demoBanner = state.demo && !signedLine ? bannerDetails("Demo, test data only. Use Stripe test mode for payments. QR sheets cannot be printed.") : "";
-    const sample = demoBanner + (onAuth ? "" : bannerDetails(signedLine || "Sample data. The people, buildings and jobs are fictional."));
+    const demoBanner = state.demo && !signedLine && !onAuth
+      ? bannerDetails("Use Stripe test mode for payments. QR sheets cannot be printed.", "Demo, test data only")
+      : "";
+    const sample = onAuth ? "" : (demoBanner + bannerDetails(signedLine || "The people, buildings and jobs are fictional.", signedLine ? null : "Sample data"));
     const menuHelp = state.account ? '<button class="tab help-tab" type="button" data-act="open-help" aria-label="Help">' + icon("help") + '<span class="tab-label">Help</span></button>' : "";
     const menuSignOut = state.account ? '<button class="tab sign-out-tab" type="button" data-act="sign-out" aria-label="Sign out of this device">' + icon("logout") + '<span class="tab-label">Sign out</span></button>' : "";
     const emergencyTopBtn = onAuth || state.screen === "emergency" ? "" : '<button class="btn btn-emergency header-emergency" type="button" data-act="emergency" aria-label="Emergency">' + icon("alert") + '<span class="em-label">Emergency</span></button>';
@@ -4766,10 +5007,9 @@ const PHOTOS = {
     const stage = screenHtml();
     const sideNotices = !onAuth && (state.role === "manager" || state.role === "contractor");
     const noticeBell = sideNotices ? noticesBellHtml() : "";
-    const navBlock = screenNavHtml() + pagePhotoStrip();
     const stageBody = sideNotices
-      ? '<div class="app-layout"><div class="app-layout-nav">' + navBlock + '</div><div class="app-layout-main">' + stage + "</div>" + diaryPanel("dock") + "</div>" + diaryPanel("drawer")
-      : navBlock + stage;
+      ? '<div class="app-layout"><div class="app-layout-main">' + stage + "</div>" + diaryPanel("dock") + "</div>" + diaryPanel("drawer")
+      : stage;
     const mainStage = stageBody;
     return '<div class="shell' + (state.chloeOpen ? " chloe-open" : "") + (state.noticesDrawerOpen ? " notices-open" : "") + (onAuth ? " auth-shell" : "") + '" data-role="' + state.role + '" data-screen="' + state.screen + '">' +
       rail +
@@ -4953,7 +5193,10 @@ const PHOTOS = {
       : "";
     const tools = opts.tools ? '<div class="page-shell-tools">' + opts.tools + "</div>" : "";
     const mod = (opts.narrow ? " page-shell--narrow" : "") + (opts.wide ? " page-shell--wide" : "");
-    return '<div class="page-shell' + mod + '"><header class="page-shell-head"><div class="page-shell-head-text"><h1 class="page-shell-title">' + esc(opts.title || "") + "</h1>" + hint + '</div>' + primary + "</header>" + tools + '<div class="page-shell-body">' + (opts.body || "") + "</div></div>";
+    const nav = opts.hideNav ? "" : screenNavHtml();
+    return '<div class="page-shell' + mod + '"><header class="page-shell-head"><div class="page-shell-head-left">' + nav +
+      '<div class="page-shell-head-text"><h1 class="page-shell-title">' + esc(opts.title || "") + "</h1>" + hint + "</div></div>" + primary + "</header>" + tools +
+      '<div class="page-shell-body">' + (opts.body || "") + "</div></div>";
   }
   function searchFieldHtml(id, label, field, value, placeholder) {
     return '<label class="page-shell-search" for="' + id + '"><span class="sr">' + esc(label) + '</span><span class="page-shell-search-inner">' + icon("search") + '<input id="' + id + '" type="search" data-field="' + field + '" value="' + esc(value || "") + '" placeholder="' + esc(placeholder || "Search") + '" autocomplete="off"></span></label>';
@@ -5211,12 +5454,12 @@ const PHOTOS = {
       '<button class="btn btn-primary btn-yellow request-bar" type="button" data-act="new-request">New request</button>' +
       (state.manager.role === "property" ? "" : '<button class="btn btn-secondary btn-outlined request-bar" type="button" data-act="open-reports">Resident reports</button>') +
       '<button class="btn btn-secondary btn-outlined request-bar" type="button" data-act="open-pack">Maintenance reports</button></div>' +
-      (isPlatformOwner() ? '<div class="home-request-row home-request-row--two"><button class="btn btn-primary btn-yellow request-bar" type="button" data-act="open-office">Back office</button><a class="btn btn-primary btn-yellow request-bar" href="/admin">Admin console</a></div>' : "") +
+      (isPlatformOwner() ? '<div class="home-request-row home-request-row--two"><button class="btn btn-secondary request-bar" type="button" data-act="open-office">Back office</button><a class="btn btn-secondary request-bar" href="/admin">Admin console</a></div>' : "") +
       renderNeedsYouRow() +
       stats +
       '<div class="trade-grid">' + tiles + "</div>" +
       '<h2>More services</h2><div class="more-row">' + more + "</div></div>";
-    return primary;
+    return '<div class="home-layout">' + primary + "</div>";
   }
   function noticeReports() {
     const due = state.reportDue || {};
@@ -5353,7 +5596,7 @@ const PHOTOS = {
       (showDayNav ? diaryDateNavHtml(selected) : "") +
       '<div class="diary-list">' + diaryFeedHtml() + "</div>" +
       '<form class="diary-compose" data-form="notice"><div class="diary-compose-row">' + composeField +
-      '<button class="btn btn-primary btn-yellow diary-add-btn" type="submit" data-act="add-note">Add</button></div>' +
+      '<button class="btn btn-secondary diary-add-btn" type="submit" data-act="add-note">Add</button></div>' +
       (expanded ? '<p class="diary-compose-hint">It will be saved as ' + esc(diaryAuthorLabel()) + ".</p>" : "") +
       "</form></div>";
   }
@@ -5395,8 +5638,7 @@ const PHOTOS = {
       : '<div class="notice notice-ok"><strong>Your profile is complete</strong> <span class="small">You can create jobs.</span></div>';
     const roleBtn = (id, label) => '<button class="chip" type="button" data-act="set-manager-role" data-value="' + id + '" aria-pressed="' + (m.role === id ? "true" : "false") + '">' + label + "</button>";
     const payBtn = (id, label) => '<button class="chip" type="button" data-act="set-manager-pay" data-value="' + id + '" aria-pressed="' + (m.payment === id ? "true" : "false") + '">' + label + "</button>";
-    const head = '<div class="list-head"><div><h1>Profile</h1><p class="muted">' + (missing.length ? "Finish the items below to post jobs." : "Your manager profile is complete.") + "</p></div></div>";
-    return '<div class="stack profile-page">' + head + check +
+    const body = '<div class="profile-page-grid">' + '<div class="profile-page-col">' + check +
       '<div class="card stack"><span class="field">Your role</span><div class="row" role="group" aria-label="Your role">' + roleBtn("building", "Building manager") + roleBtn("oc", "Owners Corporation manager") + roleBtn("property", "Property manager") + "</div>" +
       field("Your name", "text", "manager.name", m.name) +
       field("OC or company", "text", "manager.company", m.company) +
@@ -5406,8 +5648,8 @@ const PHOTOS = {
       '<span class="field">How you pay</span><div class="row" role="group" aria-label="How you pay">' + payBtn("bank", "Bank transfer") + payBtn("card", "Card") + "</div>" +
       '<label class="check"><input type="checkbox" data-field="manager.consent"' + (m.consent ? " checked" : "") + '> <span>I consent to pay approved payment requests through Stripe within the agreed terms. ' + appName() + ' does not hold the money.</span></label>' +
       '<p class="small muted">Chargebacks are charged to the OC or manager under the terms, and the manager pays no ' + appName() + ' fee.</p></div>' +
-      '<p class="small muted">You have ' + state.buildings.length + (state.buildings.length === 1 ? " building" : " buildings") + " saved.</p>" +
-      '<div class="card stack"><h2>My account</h2><p class="small">' + esc(state.account ? state.account.email : m.email) + " · " + esc(state.account ? state.account.roleLabel : "Not signed in") + "</p>" +
+      '<p class="small muted">You have ' + state.buildings.length + (state.buildings.length === 1 ? " building" : " buildings") + " saved.</p></div>" +
+      '<div class="profile-page-col"><div class="card stack"><h2>My account</h2><p class="small">' + esc(state.account ? state.account.email : m.email) + " · " + esc(state.account ? state.account.roleLabel : "Not signed in") + "</p>" +
       '<button class="btn btn-secondary" type="button" data-act="open-password">Change password</button>' +
       '<button class="btn btn-secondary" type="button" data-act="download-data">Download my data</button>' +
       '<button class="btn btn-secondary" type="button" data-act="privacy-request" data-kind="copy">Send a privacy request</button>' +
@@ -5421,7 +5663,13 @@ const PHOTOS = {
       '<button class="btn btn-secondary" type="button" data-act="save-assistant">Save assistant</button>' +
       '<div id="memory-list"></div><button class="btn btn-ghost" type="button" data-act="load-memory">Show what Chloe remembers</button></div>' +
       helpLinks() +
-      (state.account && state.account.role === "platform_owner" ? '<button class="owner-link" type="button" data-act="owner">Owner settings</button>' : "") + "</div>";
+      (state.account && state.account.role === "platform_owner" ? '<button class="owner-link" type="button" data-act="owner">Owner settings</button>' : "") + "</div></div>";
+    return pageShell({
+      title: "Profile",
+      hint: missing.length ? "Finish the items below to post jobs." : "Your manager profile is complete.",
+      wide: true,
+      body: body
+    });
   }
 
   function passwordToggleButton(id) {
@@ -5606,35 +5854,39 @@ const PHOTOS = {
         ? '<img src="/api/places/' + esc(code.id) + '/qr.svg" width="180" height="180" alt="QR code for ' + esc(label) + '">'
         : '<p class="notice notice-warn">This code is switched off. An old sticker no longer works.</p>';
       const downloads = code.active
-        ? '<a class="btn btn-secondary" href="/api/places/' + esc(code.id) + '/qr.png" download>Download PNG</a><a class="btn btn-secondary" href="/api/places/' + esc(code.id) + '/qr.svg" download>Download SVG</a>'
+        ? '<div class="row qr-code-actions"><a class="btn btn-secondary auto" href="/api/places/' + esc(code.id) + '/qr.png" download>Download PNG</a><a class="btn btn-secondary auto" href="/api/places/' + esc(code.id) + '/qr.svg" download>Download SVG</a></div>'
         : "";
-      return '<article class="card stack"><div class="between"><h2>' + esc(code.buildingName) + '</h2><span class="pill pill-muted">' + (code.active ? "On" : "Off") + "</span></div><p>" + esc(label) + "</p>" + picture + downloads +
-        '<button class="btn btn-secondary" type="button" data-act="code-active" data-id="' + esc(code.id) + '" data-on="' + (code.active ? "0" : "1") + '">' + (code.active ? "Switch off" : "Switch on") + "</button>" +
-        '<button class="btn btn-ghost" type="button" data-act="code-replace" data-id="' + esc(code.id) + '">Make a new code</button>' +
+      const codeActions = '<div class="row qr-code-actions">' +
+        (code.active ? '<button class="btn btn-secondary auto" type="button" data-act="code-active" data-id="' + esc(code.id) + '" data-on="0">Switch off</button>' : '<button class="btn btn-secondary auto" type="button" data-act="code-active" data-id="' + esc(code.id) + '" data-on="1">Switch on</button>') +
+        '<button class="btn btn-secondary auto" type="button" data-act="code-replace" data-id="' + esc(code.id) + '">Make a new code</button></div>';
+      return '<article class="card stack reports-code-card"><div class="between"><h2>' + esc(code.buildingName) + '</h2><span class="pill pill-muted">' + (code.active ? "On" : "Off") + "</span></div><p>" + esc(label) + "</p>" + picture + downloads + codeActions +
         '<p class="small muted">A new code switches this one off. Printing a label sheet stays off.</p></article>';
     }).join("") || emptyState("No QR codes yet.", "Add a place, then print its code.");
     const reportFilter = state.reportFilter || "all";
     const reportList = (state.residentReports || []).filter(item => reportFilter === "all" || item.status === reportFilter);
+    let primaryReportUsed = false;
     const reports = reportList.map(item => {
       const open = state.reportOpenId === item.id && state.reportDetail && state.reportDetail.id === item.id;
       const detail = open
         ? '<p>Name: ' + esc(state.reportDetail.reporterName || "Not given") + "</p><p>Unit: " + esc(state.reportDetail.unit || "Not given") + "</p><p>Contact: " + esc(state.reportDetail.reporterContact || "Not given") + "</p>"
         : "";
+      const turnPrimary = item.status === "NEW" && !primaryReportUsed;
+      if (turnPrimary) primaryReportUsed = true;
       const actions = item.status === "NEW"
-        ? '<button class="btn btn-primary" type="button" data-act="convert-report" data-id="' + esc(item.id) + '">Turn into a job</button><button class="btn btn-secondary" type="button" data-act="dismiss-report" data-id="' + esc(item.id) + '">Dismiss</button>'
+        ? '<div class="row report-inbox-actions"><button class="btn ' + (turnPrimary ? "btn-primary" : "btn-secondary") + '" type="button" data-act="convert-report" data-id="' + esc(item.id) + '">Turn into a job</button><button class="btn btn-secondary auto" type="button" data-act="dismiss-report" data-id="' + esc(item.id) + '">Dismiss</button></div>'
         : "";
-      return '<article class="card stack"><div class="between"><h2>' + esc(item.reference) + '</h2><span class="pill pill-muted">' + esc(reportStatusLabel(item.status)) + "</span></div><p>" + esc(item.buildingName || "") + " · " + esc(item.placeName || "") + "</p><p>" + esc(item.description) + "</p>" +
-        '<button class="btn btn-ghost" type="button" data-act="open-report" data-id="' + esc(item.id) + '">Details</button>' + detail + actions + "</article>";
+      return '<article class="card stack reports-inbox-card"><div class="between"><h2>' + esc(item.reference) + '</h2><span class="pill pill-muted">' + esc(reportStatusLabel(item.status)) + "</span></div><p>" + esc(item.buildingName || "") + " · " + esc(item.placeName || "") + "</p><p>" + esc(item.description) + "</p>" +
+        '<button class="btn btn-secondary auto" type="button" data-act="open-report" data-id="' + esc(item.id) + '">Details</button>' + detail + actions + "</article>";
     }).join("") || emptyState("No resident reports yet.", "Reports show up here after someone scans a code.");
     const body = '<div class="card stack"><h2>New code</h2><label class="field">Building<select data-field="qr.buildingId">' + opts + "</select></label>" +
       field("Place, if this code is not for the whole building", "text", "qr.name", draft.name, "Lift 1") +
       field("Level (optional)", "text", "qr.level", draft.level, "Ground") +
       '<button class="btn btn-secondary" type="button" data-act="create-code">Create a QR code</button></div>' +
-      "<h2>Codes</h2>" + codes + "<h2>Inbox</h2>" + reports;
+      '<h2 class="reports-section-title">Codes</h2>' + codes + '<h2 class="reports-section-title">Inbox</h2>' + reports;
     return pageShell({
       title: "Resident reports",
       hint: "Residents scan a QR code to report maintenance — no account needed.",
-      narrow: true,
+      wide: true,
       body: body
     });
   }
@@ -5749,6 +6001,14 @@ const PHOTOS = {
       '<label class="field">Code<select data-field="jobBudgetCode.' + job.id + '">' + opts + "</select></label>" +
       '<button class="btn btn-secondary" type="button" data-act="save-job-budget" data-id="' + job.id + '">Save code</button></div>';
   }
+  function buildingBudgetTierRow(b, n) {
+    const tKey = "tier" + n;
+    const qKey = "q" + n;
+    return '<div class="budget-tier-row">' +
+      field("Budget " + n + ", up to $", "number", "building." + b.id + "." + tKey, b[tKey] != null ? b[tKey] : "") +
+      field("Quotes for budget " + n, "number", "building." + b.id + "." + qKey, b[qKey] != null ? b[qKey] : "") +
+      "</div>";
+  }
   function buildingsScreen() {
     const title = state.manager.role === "property" ? "Properties" : "Buildings";
     const query = String(state.buildingQuery || "").trim().toLowerCase();
@@ -5775,7 +6035,7 @@ const PHOTOS = {
         "<p>" + esc(b.streetNumber + " " + b.street + ", " + b.suburb + " VIC") + "</p>" +
         '<p class="small">OC or plan ' + esc(b.oc) + " · " + kmText(km) + " from the CBD</p>" +
         (outside ? '<p class="notice notice-bad">We do not cover this area yet. It is ' + kmText(km) + " from Flinders Street Station.</p>" : "") +
-        (state.manager.role === "property" ? field("Quotes you usually want", "number", "building." + b.id + ".quotesWanted", b.quotesWanted || 1) : (b.tiersConfirmed ? "" : '<p class="notice notice-warn">Set all three budgets and the quotes needed before a quote can be approved.</p>') + field("Budget 1, up to $", "number", "building." + b.id + ".tier1", b.tier1 != null ? b.tier1 : "") + field("Quotes for budget 1", "number", "building." + b.id + ".q1", b.q1 != null ? b.q1 : "") + field("Budget 2, up to $", "number", "building." + b.id + ".tier2", b.tier2 != null ? b.tier2 : "") + field("Quotes for budget 2", "number", "building." + b.id + ".q2", b.q2 != null ? b.q2 : "") + field("Budget 3, up to $", "number", "building." + b.id + ".tier3", b.tier3 != null ? b.tier3 : "") + field("Quotes for budget 3", "number", "building." + b.id + ".q3", b.q3 != null ? b.q3 : "") + field("Annual maintenance budget ($)", "number", "building." + b.id + ".annualMaintenanceBudget", b.annualMaintenanceBudget != null ? b.annualMaintenanceBudget : "") + field("Budget year starts", "date", "building." + b.id + ".budgetYearStarts", b.budgetYearStarts || "") + '<p class="small">Optional. Used on the Monthly Maintenance Report only. Approval tiers above are only for quotes.</p>') +
+        (state.manager.role === "property" ? field("Quotes you usually want", "number", "building." + b.id + ".quotesWanted", b.quotesWanted || 1) : (b.tiersConfirmed ? "" : '<p class="notice notice-warn">Set all three budgets and the quotes needed before a quote can be approved.</p>') + '<div class="building-budget-tiers">' + buildingBudgetTierRow(b, 1) + buildingBudgetTierRow(b, 2) + buildingBudgetTierRow(b, 3) + "</div>" + field("Annual maintenance budget ($)", "number", "building." + b.id + ".annualMaintenanceBudget", b.annualMaintenanceBudget != null ? b.annualMaintenanceBudget : "") + field("Budget year starts", "date", "building." + b.id + ".budgetYearStarts", b.budgetYearStarts || "") + '<p class="small">Optional. Used on the Monthly Maintenance Report only. Approval tiers above are only for quotes.</p>') +
         '<div class="row">' + field("Opening time", "time", "building." + b.id + ".open", b.open) + field("Closing time", "time", "building." + b.id + ".close", b.close) + "</div>" +
         '<p class="small">' + esc(daysLabel(b.weekends) + ", " + prettyHours(b.open, b.close)) + "</p>" +
         '<label class="check"><input type="checkbox" data-field="building.' + b.id + '.weekends"' + (b.weekends ? " checked" : "") + "> <span>Contractors can work weekends</span></label>" +
@@ -5848,10 +6108,12 @@ const PHOTOS = {
           ? "Public liability insurance expired"
           : "Insurance to " + fmtDateShort(c.insuranceUntil) + ", $" + (c.cover != null ? c.cover : "—") + "m cover";
       const favTag = c.favourite ? '<span class="pill pill-muted">Favourite</span>' : "";
+      const biz = c.businessName || c.name;
       return '<article class="card stack person-card"><div class="between"><h2>' + esc(c.name) + "</h2><div class=\"row\">" + favTag + (managerLive ? badge : (insuranceExpired(c) ? '<span class="pill pill-warn">Check insurance</span>' : badge)) + "</div></div>" +
         '<p><span class="pill pill-trade" style="--hue:' + lookHue(tradeById(tradeIds[0]).hue) + '">' + esc(names) + "</span></p>" +
+        '<p class="cred"><span class="business-label">Business</span> ' + esc(biz) + "</p>" +
         (managerLive ? "" : '<p class="cred">' + esc(c.licence || "") + (c.licenceUntil ? " · valid to " + fmtDateShort(c.licenceUntil) : "") + "</p>" + (ins ? '<p class="cred">' + esc(ins) + "</p>" : "")) +
-        (show ? "<p>" + esc(c.years) + " years in the trade</p><p>" + esc(c.description) + "</p>" : '<p class="muted">Profile hidden until the contractor agrees to share it.</p>') +
+        (show ? (c.years > 0 ? "<p>" + esc(c.years) + " years in the trade</p>" : "") + "<p>" + esc(c.description) + "</p>" : '<p class="muted">Profile hidden until the contractor agrees to share it.</p>') +
         '<div class="row"><button class="btn btn-secondary" type="button" data-act="open-person" data-id="' + c.id + '">View profile</button>' +
         (state.remote && state.role === "manager" ? '<button class="btn btn-secondary" type="button" data-act="toggle-favourite" data-id="' + c.id + '">' + (c.favourite ? "Remove favourite" : "Add favourite") + "</button>" : "") +
         "</div></article>";
@@ -5978,11 +6240,11 @@ const PHOTOS = {
         ? '<div class="job-list">' + items.map(jobCardManager).join("") + "</div>"
         : emptyState("Nothing in this group.", "Post a job from Home when you are ready.");
     }
-    if (state.needsYouKey && filter === "all" && !query) {
+    if (state.needsYouKey && !query) {
       const filtered = owned.filter(j => jobMatchesNeedsYou(j, state.needsYouKey));
       const label = needsYouLabel(state.needsYouKey, "manager");
       body = (filtered.length
-        ? '<p class="small muted">Filtered: ' + esc(label) + '</p><div class="job-list">' + filtered.map(jobCardManager).join("") + "</div>"
+        ? '<p class="small muted">' + esc(label) + '</p><button class="btn btn-ghost" type="button" data-act="jobs-show-all">Show all</button><div class="job-list">' + filtered.map(jobCardManager).join("") + "</div>"
         : emptyState("Nothing matches this counter.", "The list updates when job statuses change."));
     }
     return pageShell({
@@ -6079,24 +6341,23 @@ const PHOTOS = {
         let when = whenText(job);
         if (q) when = rangeText(q.date, q.time, q.duration, p.open, p.close);
         return '<button class="btn btn-secondary" type="button" data-act="open-job" data-id="' + job.id + '">' + esc(job.title) + " · " + esc(when) + "</button>";
-      }).join("") || emptyState("Nothing on this day.", "Pick another day, or add a notice.");
+      }).join("") || '<p class="cal-day-empty muted">Nothing on this day.</p>';
       let book = "";
       if (role === "manager") {
         const closed = dayClosedForAll(selected);
         book = closed
           ? '<p role="alert">Contractors are not on site this day. Buildings are closed to contractors.</p>'
-          : '<button class="btn btn-primary" type="button" data-act="book-day" data-date="' + selected + '">Book a job for this day</button>';
+          : '<button class="btn btn-secondary" type="button" data-act="book-day" data-date="' + selected + '">Book a job for this day</button>';
       }
-      panel = '<div class="card stack"><h2>' + esc(fmtDateLong(selected)) + "</h2>" + rows + book + "</div>";
+      panel = '<div class="cal-day-panel"><h2 class="cal-day-title">' + esc(fmtDateLong(selected)) + "</h2>" + rows + book + "</div>";
     }
     const countLine = selected
       ? dayCount + (dayCount === 1 ? " job" : " jobs") + " on " + fmtDateLong(selected) + "."
       : "Pick a day to see what is booked.";
-    const head = '<div class="list-head"><div><h1>Calendar</h1><p class="muted">' + esc(countLine) + '</p></div></div>';
     const view = state.cal.view || "month";
     const toggle = '<div class="list-toolbar" role="group"><button class="chip" type="button" data-act="cal-view" data-view="month" aria-pressed="' + (view === "month" ? "true" : "false") + '">Month</button>' +
       '<button class="chip" type="button" data-act="cal-view" data-view="list" aria-pressed="' + (view === "list" ? "true" : "false") + '">List</button></div>';
-    const legend = '<p class="small muted cal-legend">Filled = booked · Outlined = quote date · Teal = planned maintenance · Red = overdue · Grey = public holiday (Victoria).</p>';
+    const legend = '<p class="cal-legend"><span class="cal-legend-item"><span class="dot filled" aria-hidden="true"></span> Booked</span><span class="cal-legend-item"><span class="dot outlined" aria-hidden="true"></span> Quote date</span><span class="cal-legend-item"><span class="dot planned" aria-hidden="true"></span> Planned</span><span class="cal-legend-item"><span class="dot overdue" aria-hidden="true"></span> Overdue</span><span class="cal-legend-item"><span class="dot holiday" aria-hidden="true"></span> Public holiday</span></p>';
     let listPanel = "";
     if (view === "list") {
       const feed = state.calendarFeed || {};
@@ -6110,8 +6371,14 @@ const PHOTOS = {
         : '<p class="small muted">Nothing this month yet.</p>';
       listPanel = '<div class="card stack"><h2>' + MONTHS[state.cal.month] + " " + state.cal.year + "</h2>" + listPanel + "</div>";
     }
-    return '<div class="stack">' + head + toggle + legend +
-      (view === "month" ? renderMonth({ year: state.cal.year, month: state.cal.month, selected: selected, dots: dots, pick: "cal-day", nav: "cal-nav", disable: () => "" }) + panel : listPanel) + "</div>";
+    const body = toggle + legend +
+      (view === "month" ? renderMonth({ year: state.cal.year, month: state.cal.month, selected: selected, dots: dots, pick: "cal-day", nav: "cal-nav", disable: () => "" }) + panel : listPanel);
+    return pageShell({
+      title: "Calendar",
+      hint: countLine,
+      wide: true,
+      body: body
+    });
   }
   function dayClosedForAll(iso) {
     if (!isWeekend(iso)) return false;
@@ -6639,7 +6906,7 @@ const PHOTOS = {
       '<button class="btn btn-ghost" type="button" data-act="open-job" data-id="' + job.id + '" style="justify-content:flex-start;padding-left:0"><strong>' + esc(job.title) + "</strong></button>" +
       "<p>" + esc(p.suburb) + " · " + esc(p.street) + "</p><p>" + esc(job.area) + "</p>" +
       '<p class="small muted">' + kmText(jobKm(job)) + " from the CBD · " + esc(ago(job.postedAt)) + "</p>" +
-      '<button class="btn ' + (act === "Make an offer" ? "btn-primary" : "btn-secondary") + '" type="button" data-act="card-action" data-id="' + job.id + '"' + (act === "Outside your licence" ? ' aria-disabled="true"' : "") + ">" + esc(act) + "</button></article>";
+      '<button class="btn btn-secondary" type="button" data-act="card-action" data-id="' + job.id + '"' + (act === "Outside your licence" ? ' aria-disabled="true"' : "") + ">" + esc(act) + "</button></article>";
   }
   function findJobs() {
     const f = state.find;
@@ -7607,6 +7874,7 @@ const PHOTOS = {
     if (act === "people-trade") { state.peopleTrade = t.dataset.trade; render({ keepScroll: true }); return; }
     if (act === "needs-you") { openNeedsYou(t.dataset.key || ""); return; }
     if (act === "jobs-filter") { state.jobsFilter = t.dataset.filter || "all"; state.needsYouKey = ""; render({ keepScroll: true }); return; }
+    if (act === "jobs-show-all") { state.needsYouKey = ""; state.jobsFilter = "all"; render({ keepScroll: true }); return; }
     if (act === "building-filter") { state.buildingFilter = t.dataset.filter || "all"; render({ keepScroll: true }); return; }
     if (act === "open-invite-contractor") {
       state.inviteDraft = { name: "", email: "", tradeId: "plumbing", mobile: "", buildingId: state.preferredBuildingId || (state.buildings[0] && state.buildings[0].id) || "" };

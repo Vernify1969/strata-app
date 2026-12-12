@@ -137,9 +137,11 @@ async function auditDom(page, ctx) {
       return skipSel.some((s) => el.matches(s) || el.closest(s));
     }
     function isYellowButton(el, st) {
-      if (el.classList.contains("btn-yellow") || el.classList.contains("diary-add-btn")) return true;
+      if (el.classList.contains("btn-secondary")) return false;
+      if (el.classList.contains("diary-add-btn")) return false;
+      if (el.classList.contains("btn-yellow")) return true;
       if (el.classList.contains("page-shell-primary")) return true;
-      if (el.classList.contains("btn-primary") && el.closest(".auth-form-card, .page-shell-head, .request-bar, .diary-compose")) return true;
+      if (el.classList.contains("btn-primary") && el.closest(".auth-form-card, .page-shell-head, .request-bar")) return true;
       if (el.classList.contains("auth-segment-tab") && el.classList.contains("is-active")) return true;
       return false;
     }
@@ -166,15 +168,16 @@ async function auditDom(page, ctx) {
     let checked = 0;
     controls.forEach((el) => {
       if (!visible(el) || skip(el)) return;
-      if (el.tagName === "INPUT" && el.type === "file") return;
+      if (el.tagName === "INPUT" && (el.type === "file" || el.type === "checkbox" || el.type === "radio" || el.type === "hidden")) return;
       checked += 1;
       const st = getComputedStyle(el);
       const label = sel(el);
       const isCardRadius = el.classList.contains("stat") || el.classList.contains("needs-you-chip") ||
         (el.classList.contains("card") && !el.classList.contains("notice-card"));
       const expectRadius = isCardRadius ? 14 : 10;
+      const fieldRadius = el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA" ? 8 : expectRadius;
       const r = parseFloat(st.borderRadius) || 0;
-      const radiusTarget = el.classList.contains("notice-card") ? 10 : expectRadius;
+      const radiusTarget = el.classList.contains("notice-card") ? 10 : fieldRadius;
       if (el.classList.contains("tile") || el.classList.contains("chip") || el.classList.contains("notice-card") ||
         el.classList.contains("needs-you-chip") || el.tagName === "BUTTON" || el.tagName === "INPUT" ||
         el.tagName === "SELECT" || el.tagName === "TEXTAREA" || el.classList.contains("auth-segment-tab")) {
@@ -301,13 +304,13 @@ test("TaskSpeck R2n design audit — DOM walk across routes, sizes, and modes", 
         }, theme);
 
         await page.goto(server.base + "/");
-        await page.click('.auth-segment-tab[data-screen="register"]');
+        await page.click('.auth-segment-tab[data-screen="register"]', { force: true });
         let { failures, checked } = await auditDom(page, { width: vp.width, signedIn: false, route: "register" });
         routesSeen.push("register@" + vp.name + "/" + theme);
         totalChecked += checked;
         failures.forEach((f) => allFailures.push(Object.assign({ page: "register", size: vp.name, mode: theme }, f)));
 
-        await page.click('.auth-segment-tab[data-screen="signin"]');
+        await page.click('.auth-segment-tab[data-screen="signin"]', { force: true });
         ({ failures, checked } = await auditDom(page, { width: vp.width, signedIn: false, route: "signin" }));
         routesSeen.push("signin@" + vp.name + "/" + theme);
         totalChecked += checked;

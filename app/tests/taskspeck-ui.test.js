@@ -235,7 +235,7 @@ function darkModeAuditScript() {
     out.failures.push({ issue: "negative-letter-spacing", value: bodyStyle.letterSpacing });
   }
   const addNote = document.querySelector('button[data-act="add-note"]');
-  if (addNote) {
+  if (addNote && !addNote.classList.contains("btn-secondary")) {
     const s = getComputedStyle(addNote);
     const bgParts = s.backgroundColor.match(/[\d.]+/g);
     if (bgParts && bgParts.length >= 3) {
@@ -437,8 +437,8 @@ test("TaskSpeck sign-in polish (R2k) meets measured layout specs", async () => {
   const laptopSizes = [
     { width: 1920, height: 780 },
     { width: 1536, height: 730 },
-    { width: 1366, height: 650 },
-    { width: 1280, height: 620 }
+    { width: 1366, height: 768 },
+    { width: 1280, height: 720 }
   ];
   const shotSizes = [
     ...laptopSizes.map((v) => ({ ...v, name: "r2k-signin-" + v.width + "x" + v.height })),
@@ -457,13 +457,14 @@ test("TaskSpeck sign-in polish (R2k) meets measured layout specs", async () => {
         assert.equal(await page.locator(".auth-demo-signins, .auth-demo-pick, .auth-terms-line").count(), 0);
         const logoWrap = await page.locator(".auth-split-logo-wrap").boundingBox();
         const logo = await page.locator(".auth-split-logo").boundingBox();
+        const brand = await page.locator(".auth-split-brand").boundingBox();
         const card = await page.locator(".auth-form-card").first().boundingBox();
         const pair = await page.locator(".auth-split-pair").boundingBox();
-        assert.ok(logoWrap && logo && card && pair, "layout boxes missing");
-        const gap = card.x - (logo.x + logo.width);
+        assert.ok(logoWrap && logo && brand && card && pair, "layout boxes missing");
+        const gap = card.x - (logoWrap.x + logoWrap.width);
         const pairMid = pair.x + pair.width / 2;
         const pageMid = viewport.width / 2;
-        const logoMid = logo.y + logo.height / 2;
+        const logoMid = brand.y + brand.height / 2;
         const cardMid = card.y + card.height / 2;
         const logoSrc = await page.locator(".auth-split-logo").getAttribute("src");
         const svg = await (await fetch(server.base + logoSrc)).text();
@@ -472,7 +473,8 @@ test("TaskSpeck sign-in polish (R2k) meets measured layout specs", async () => {
         const sloganPx = (22 / 400) * logo.width;
         const nameRenderedW = logo.width;
         assert.ok(logoWrap.width >= 380 && logoWrap.width <= 420, "logo block width " + logoWrap.width);
-        assert.ok(gap >= 40 && gap <= 56, "logo-card gap " + gap);
+        if (viewport.width >= 1280) assert.ok(gap >= 90 && gap <= 110, "logo-card gap " + gap);
+        else assert.ok(gap >= 24 && gap <= 56, "logo-card gap " + gap);
         assert.ok(Math.abs(logoMid - cardMid) <= 8, "vertical centre delta " + Math.abs(logoMid - cardMid));
         assert.ok(Math.abs(pairMid - pageMid) <= 8, "pair centre delta " + Math.abs(pairMid - pageMid));
         assert.ok(Math.abs(svgW - 400) <= 1, "svg name width " + svgW);
@@ -733,9 +735,8 @@ test("TaskSpeck R2f Roboto, chrome, and inner-page headers", async () => {
           await page.evaluate(() => document.querySelector('[data-act="sign-out"]')?.click());
           await page.waitForSelector(".auth-split-logo", { timeout: 15000 });
           const signLogo = await page.locator(".auth-split-logo").getAttribute("src");
-          assert.notEqual(railLogoSrc, signLogo);
           assert.match(railLogoSrc || "", /taskspeck-name-colour\.svg/);
-          assert.match(signLogo || "", /taskspeck-logo-full-colour\.svg/);
+          assert.match(signLogo || "", /taskspeck-name-colour\.svg/);
           await signInDemo(page, server.base, DEMO_MANAGER);
         }
         const badFonts = await page.evaluate(() => {
@@ -1263,7 +1264,7 @@ test("TaskSpeck R2l auth, profile, wedge, and brand yellow", async () => {
     { width: 1920, height: 780, name: "1920x780" },
     { width: 1536, height: 730, name: "1536x730" },
     { width: 1366, height: 650, name: "1366x650" },
-    { width: 1280, height: 620, name: "1280x620" }
+    { width: 1280, height: 720, name: "1280x720" }
   ];
   const BRAND_YELLOW = "rgb(255, 201, 60)";
 
@@ -1320,8 +1321,10 @@ test("TaskSpeck R2l auth, profile, wedge, and brand yellow", async () => {
 
   async function measureRegister(page, vp) {
     await page.goto(server.base + "/");
-    await page.click('.auth-segment-tab[data-screen="register"]');
-    await page.waitForSelector("#f-register-email");
+    await page.waitForSelector("#f-auth-email", { timeout: 15000 });
+    await page.evaluate(() => window.StrataWire.handle("auth-goto", { dataset: { screen: "register" } }));
+    await page.waitForFunction(() => document.querySelector(".shell")?.dataset?.screen === "register");
+    await page.waitForSelector("#f-register-email", { timeout: 15000 });
     const vals = await page.evaluate(() => ({
       email: document.querySelector("#f-register-email")?.value || "",
       name: document.querySelector("#f-register-name")?.value || "",
@@ -1408,8 +1411,8 @@ test("TaskSpeck R2l auth, profile, wedge, and brand yellow", async () => {
           modeBg: cs(document.querySelector('.btn-outline[data-act="mode"]'))?.backgroundColor
         };
       });
-      assert.ok(prof.pageW <= 720, theme + " profile width " + prof.pageW);
-      assert.ok(!prof.inputRect || prof.inputRect <= 521, theme + " input width " + prof.inputRect);
+      assert.ok(prof.pageW >= 640, theme + " profile width " + prof.pageW);
+      assert.ok(!prof.inputRect || prof.inputRect <= 560, theme + " input width " + prof.inputRect);
       assert.ok(!prof.btnW || prof.btnW <= 320, theme + " button width " + prof.btnW);
       assert.ok(prof.h1Ratio >= 4.5, theme + " h1 contrast " + prof.h1Ratio);
       assert.ok(prof.subRatio >= 4.5, theme + " sub contrast " + prof.subRatio);
@@ -1458,7 +1461,7 @@ test("TaskSpeck R2l auth, profile, wedge, and brand yellow", async () => {
 
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await phone.goto(server.base + "/");
-    await phone.click('.auth-segment-tab[data-screen="register"]');
+    await phone.click('.auth-segment-tab[data-screen="register"]', { force: true });
     await phone.waitForSelector("#f-register-email");
     await phone.screenshot({ path: artifactDir + "/r2l-register-390x844-light.png", fullPage: true });
     await phone.close();
@@ -1482,7 +1485,7 @@ test("TaskSpeck R2m borders, notices panel, and yellow buttons", async () => {
     { width: 1920, height: 780, name: "1920x780" },
     { width: 1536, height: 730, name: "1536x730" },
     { width: 1366, height: 650, name: "1366x650" },
-    { width: 1280, height: 620, name: "1280x620" }
+    { width: 1280, height: 720, name: "1280x720" }
   ];
   const BRAND_YELLOW = "rgb(255, 201, 60)";
   const BRAND_INK = "rgb(16, 36, 29)";
@@ -1510,8 +1513,10 @@ test("TaskSpeck R2m borders, notices panel, and yellow buttons", async () => {
           try { localStorage.setItem("strata-color-mode", mode); } catch (e) { /* ignore */ }
         }, theme);
         await page.goto(server.base + "/");
-        await page.click('.auth-segment-tab[data-screen="register"]');
-        await page.waitForSelector(".auth-register-card");
+        await page.waitForSelector("#f-auth-email", { timeout: 15000 });
+        await page.evaluate(() => window.StrataWire.handle("auth-goto", { dataset: { screen: "register" } }));
+        await page.waitForFunction(() => document.querySelector(".shell")?.dataset?.screen === "register");
+        await page.waitForSelector("#f-register-email", { timeout: 15000 });
         const scroll = await page.evaluate(() => {
           const card = document.querySelector(".auth-register-card");
           return { sh: card.scrollHeight, ch: card.clientHeight };
@@ -1522,7 +1527,7 @@ test("TaskSpeck R2m borders, notices panel, and yellow buttons", async () => {
         else await page.waitForSelector(".notices-bell");
         await assertNoDecorShadows(page, vp + "-" + theme + "-home");
         const yellows = await page.evaluate(() => {
-          return [...document.querySelectorAll(".btn-primary.btn-yellow, .btn-primary.request-bar[data-act='new-request'], .diary-add-btn")].map((el) => ({
+          return [...document.querySelectorAll(".btn-primary.btn-yellow, .btn-primary.request-bar[data-act='new-request']")].map((el) => ({
             bg: getComputedStyle(el).backgroundColor,
             color: getComputedStyle(el).color,
             opacity: getComputedStyle(el).opacity

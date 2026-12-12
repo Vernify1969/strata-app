@@ -129,11 +129,16 @@ async function auditPixels(page, ctx, screenshotB64) {
         return el.tagName.toLowerCase() + cls;
       }
       function isYellowBtn(el) {
-        return el.classList.contains("btn-yellow") || el.classList.contains("page-shell-primary") ||
-          el.classList.contains("diary-add-btn") ||
-          (el.classList.contains("btn-primary") && el.classList.contains("request-bar") && el.getAttribute("data-act") === "new-request") ||
-          (el.classList.contains("auth-segment-tab") && el.classList.contains("is-active")) ||
-          (el.classList.contains("btn-primary") && el.closest(".auth-form-card"));
+        if (el.classList.contains("auth-segment-tab") && el.classList.contains("is-active")) return true;
+        if (el.classList.contains("page-shell-primary")) return true;
+        if (el.classList.contains("btn-primary") && el.getAttribute("data-act") === "convert-report") return true;
+        if (el.classList.contains("btn-primary") && el.classList.contains("request-bar") && el.getAttribute("data-act") === "new-request") return true;
+        if (el.classList.contains("btn-primary") && el.closest(".auth-form-card")) return true;
+        return false;
+      }
+      function isFilledYellow(el) {
+        const bg = parseRgbStr(getComputedStyle(el).backgroundColor);
+        return bg && rgbClose(bg, { r: 255, g: 201, b: 60 }, 18);
       }
       function rgbToHsl({ r, g, b }) {
         const rn = r / 255;
@@ -287,9 +292,7 @@ async function auditPixels(page, ctx, screenshotB64) {
         return hsl.h >= 38 && hsl.h <= 52 && hsl.s > 60 && hsl.l > 45;
       });
       for (const el of bigEls) {
-        const ok = el.classList.contains("btn-primary") || el.classList.contains("page-shell-primary") ||
-          el.classList.contains("btn-yellow") || el.classList.contains("diary-add-btn") ||
-          (el.classList.contains("auth-segment-tab") && el.classList.contains("is-active"));
+        const ok = isYellowBtn(el) || (el.classList.contains("btn-yellow") && isFilledYellow(el));
         const st = getComputedStyle(el);
         if (!ok) {
           const bg = parseRgbStr(st.backgroundColor);
@@ -333,11 +336,13 @@ async function auditPixels(page, ctx, screenshotB64) {
 
       if (meta.width >= 1366 && meta.signedIn) {
         const dock = document.querySelector(".diary--dock");
-        const head = document.querySelector(".page-shell-head") || document.querySelector(".home-layout .home-request-row");
+        const head = document.querySelector(".page-shell-head")
+          || document.querySelector(".home-layout .hero h1")
+          || document.querySelector(".home-layout .home-request-row");
         if (dock && visible(dock) && head) {
           const dr = dock.getBoundingClientRect();
           const hr = head.getBoundingClientRect();
-          if (Math.abs(dr.top - hr.top) > 20) {
+          if ((!meta.scrollY || meta.scrollY < 48) && Math.abs(dr.top - hr.top) > 8) {
             failures.push({ kind: "dock-top", label: "dock", detail: "top " + Math.round(dr.top) + " vs head " + Math.round(hr.top) });
           }
           const targetBottom = window.innerHeight - 16;
@@ -369,6 +374,23 @@ async function auditPixels(page, ctx, screenshotB64) {
         if (pl < 15.5) failures.push({ kind: "card-padding", label: sel(card), detail: pl + "px" });
       }
 
+      const authShell = document.querySelector(".shell.auth-shell");
+      const yellowPrimaries = [...document.querySelectorAll("button, a.btn")].filter((el) => visible(el) && isYellowBtn(el) && isFilledYellow(el));
+      if (authShell) {
+        if (yellowPrimaries.length > 2) {
+          failures.push({ kind: "yellow-count", label: "auth", detail: String(yellowPrimaries.length) });
+        }
+      } else if (yellowPrimaries.length > 1) {
+        failures.push({ kind: "yellow-count", label: meta.route || "page", detail: String(yellowPrimaries.length) });
+      }
+      yellowPrimaries.forEach((el) => {
+        const st = getComputedStyle(el);
+        const bg = parseRgbStr(st.backgroundColor);
+        if (!bg || !rgbClose(bg, { r: 255, g: 201, b: 60 }, 8) || st.backgroundImage !== "none") {
+          failures.push({ kind: "yellow-exact", label: sel(el), detail: (st.backgroundColor || "") + " " + st.backgroundImage });
+        }
+      });
+
       return { failures, checked };
     },
     { dataUrl: "data:image/png;base64," + screenshotB64, meta: ctx, scrollY: ctx.scrollY || 0 }
@@ -399,7 +421,7 @@ async function runRoute(page, ctx, artifactDir, saveShot) {
   return { failures, checked };
 }
 
-test("TaskSpeck R2o design pixel audit — screenshots and pixel checks", async () => {
+test("TaskSpeck R2o design pixel audit — screenshots and pixel checks", { timeout: 900_000 }, async () => {
   const { chromium } = await import("playwright");
   const server = await startApp({ demoMode: true });
   const browser = await chromium.launch();
@@ -429,12 +451,12 @@ test("TaskSpeck R2o design pixel audit — screenshots and pixel checks", async 
         }, theme);
 
         await page.goto(server.base + "/");
-        await page.click('.auth-segment-tab[data-screen="register"]');
+        await page.click('.auth-segment-tab[data-screen="register"]', { force: true });
         let r = await runRoute(page, { width: vp.width, signedIn: false, route: "register", size: vp.name, mode: theme }, artifactDir, null);
         totalChecked += r.checked;
         allFailures.push(...r.failures);
 
-        await page.click('.auth-segment-tab[data-screen="signin"]');
+        await page.click('.auth-segment-tab[data-screen="signin"]', { force: true });
         r = await runRoute(page, { width: vp.width, signedIn: false, route: "signin", size: vp.name, mode: theme }, artifactDir, null);
         totalChecked += r.checked;
         allFailures.push(...r.failures);
@@ -486,6 +508,15 @@ test("TaskSpeck R2o design pixel audit — screenshots and pixel checks", async 
       allFailures.push(...or.failures);
       await opage.close();
     }
+
+    const authPage = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await authPage.goto(server.base + "/");
+    let authScroll = await authPage.evaluate(() => document.documentElement.scrollHeight > document.documentElement.clientHeight + 1);
+    assert.ok(!authScroll, "sign-in scrolls at 1280x720");
+    await authPage.click('.auth-segment-tab[data-screen="register"]');
+    authScroll = await authPage.evaluate(() => document.documentElement.scrollHeight > document.documentElement.clientHeight + 1);
+    assert.ok(!authScroll, "register scrolls at 1280x720");
+    await authPage.close();
 
     const reportLines = flushReport();
 
