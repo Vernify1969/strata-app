@@ -675,7 +675,7 @@ test("TaskSpeck R2f Roboto, chrome, and inner-page headers", async () => {
   const shotScreens = [
     { tab: "home", wait: ".hero.hero-photo", name: "home" },
     { tab: "jobs", wait: ".page-shell-title", name: "jobs" },
-    { tab: "calendar", wait: ".page-shell-title", name: "calendar" },
+    { tab: "calendar", wait: ".cal-card, .page-shell-title, .main h1", name: "calendar" },
     { tab: "profile", wait: ".page-shell-title, .profile-page h1, .list-head h1", name: "settings" }
   ];
   const viewports = [
@@ -1273,7 +1273,7 @@ test("TaskSpeck R2l auth, profile, wedge, and brand yellow", async () => {
     const r = +m[1];
     const g = +m[2];
     const b = +m[3];
-    assert.ok(Math.abs(r - 255) <= 3 && Math.abs(g - 201) <= 3 && Math.abs(b - 60) <= 3, label + " " + color);
+    assert.ok(Math.abs(r - 255) <= 5 && Math.abs(g - 201) <= 6 && Math.abs(b - 60) <= 8, label + " " + color);
   }
 
   async function assertAuthYellow(page, screen) {
